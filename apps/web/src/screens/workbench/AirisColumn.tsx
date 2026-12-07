@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { AirisPanel, Journey } from "@dairis/contracts";
 import airisLogo from "../../brand/logos/Airis_Logo_Colour.png";
 import { StatusPill, sentenceCase, titleCase, type Tone } from "../../ui";
+import { caseActionLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
 import type { Loadable } from "./useWorkbench";
 
@@ -86,7 +87,7 @@ export function AirisColumn({ chatSelected, panel, journey }: { chatSelected: bo
           )}
           {p.closed && (
             <Card title="Chat Closed" tone="neutral" right={p.closed.label}>
-              {[p.closed.caseAction && `Case: ${p.closed.caseAction}`, p.closed.ticketId && `Ticket: ${p.closed.ticketId}`, p.closed.linkedTicket && `Linked to: ${p.closed.linkedTicket}`, p.closed.incidentId && `Incident: ${p.closed.incidentId}`].filter(Boolean).join("\n")}
+              {[p.closed.caseAction && `Case: ${caseActionLabel(p.closed.caseAction)}`, p.closed.ticketId && `Ticket: ${p.closed.ticketId}`, p.closed.linkedTicket && `Linked to: ${p.closed.linkedTicket}`, p.closed.incidentId && `Incident: ${p.closed.incidentId}`].filter(Boolean).join("\n")}
             </Card>
           )}
           {p.surveyOnClose && <Card title="Caira Survey" tone={toneOf(p.surveyOnClose.tone)} right={p.surveyOnClose.status}>{p.surveyOnClose.explanation}</Card>}
