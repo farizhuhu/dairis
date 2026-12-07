@@ -1,0 +1,177 @@
+# WhatsApp reply consolidation: rates, business numbers, phrase lists, wording, history generator and simulated invoices.
+# See docs/reply-consolidation.md. Everything here is fictional. Business numbers use the 000 block.
+
+rateRm: 0.0564
+freeAllowance: 1000
+chargingStarts: "2026-10-01"
+currency: RM
+
+businessNumbers:
+  - id: KM-CARE
+    name: Kirana Care
+    number: "+60 3-0000 1000"
+    queues: [Kirana Care EN, Kirana Care BM]
+  - id: KM-BIZ
+    name: Kirana Business
+    number: "+60 3-0000 2000"
+    queues: [Kirana Business Care]
+
+periods:
+  - { month: "2026-09", label: Sep 2026, period: baseline }
+  - { month: "2026-10", label: Oct 2026, period: baseline }
+  - { month: "2026-11", label: Nov 2026, period: pilot, pilotQueues: [Kirana Care EN], mode: warn }
+  - { month: "2026-12", label: Dec 2026, period: live, historyUntil: "2026-12-06" }
+
+baselineLock:
+  lockedAt: "2026-11-02T10:00:00+08:00"
+  lockedBy: Rina K.
+  definition: >-
+    An avoidable reply is an outbound service message that is only a greeting or thanks, a waiting note later
+    followed by the answer, or a reply sent within 10 seconds of the previous outbound message in the same
+    conversation, unless it carries a link, a document, payment instructions, a legal disclaimer or a change of topic.
+
+# Phrase lists (lower case, matched as whole words after removing punctuation and emoji).
+greetingPhrases:
+  - hi
+  - hello
+  - hey
+  - good morning
+  - good afternoon
+  - good evening
+  - thanks
+  - thank you
+  - thank you so much
+  - many thanks
+  - thanks for waiting
+  - thank you for waiting
+  - thanks for contacting us
+  - thank you for contacting kirana mobile
+  - you're welcome
+  - welcome
+  - have a nice day
+  - take care
+  - hai
+  - helo
+  - selamat pagi
+  - selamat petang
+  - terima kasih
+  - sama-sama
+# Small words allowed between greeting phrases ("Hi and thanks so much again") without making it more than a greeting.
+greetingFillerWords: [and, for, so, much, very, again, the, us, you, your, all, kerana, menunggu]
+waitingNotePhrases:
+  - let me check
+  - let me check that for you
+  - let me check the price for you
+  - please hold on
+  - please hold
+  - one moment
+  - one moment please
+  - give me a moment
+  - bear with me
+  - checking now
+  - i'll check
+  - sebentar ya
+  - mohon tunggu sebentar
+  - saya semak dulu
+
+exceptions:
+  - kind: link
+    label: Link
+    enabled: true
+    patterns: ["http://", "https://", "www."]
+  - kind: document
+    label: Document
+    enabled: true
+    patterns: ["[Document:"]
+  - kind: payment
+    label: Payment Instructions
+    enabled: true
+    patterns: [bank transfer, account number, DuitNow, FPX, pay to, payment reference]
+  - kind: legal
+    label: Legal Disclaimer
+    enabled: true
+    patterns: ["Terms and conditions apply", "This message is confidential", "Charges are subject to"]
+  - kind: topic_change
+    label: Change of Topic
+    enabled: true
+    patterns: []
+
+# Composer wording. Titles in Title Case, text in sentence case.
+notices:
+  greetingWarning:
+    title: Greeting Only
+    text: This reply is only a greeting. Add the answer or next step so the customer gets one message.
+  greetingBlocked:
+    title: Greeting Only · Blocked
+    text: Greeting-only replies are blocked for this queue. Add the answer or next step, then send.
+  waitingNote:
+    title: Waiting Note
+    text: This note will be held and merged with your answer, so the customer gets one message.
+  bundledQuestions:
+    title: Ask Everything in One Message
+  held:
+    title: Held
+  exceptionSent:
+    title: Sent Separately
+  suggestionLabel: One Reply · Greeting, Context and Answer
+tags:
+  merged: "{agent} · {count} Replies Sent as 1"
+  afterHold: "{agent} · Sent After Hold"
+  exception: "{agent} · Sent Separately · {label}"
+
+# History generator (deterministic). Counts are conversations per queue per month; the generator
+# writes the outbound service messages for each conversation from the templates below.
+generator:
+  seed: 20261208
+  conversations:
+    "2026-09": { Kirana Care EN: 205, Kirana Care BM: 120, Kirana Business Care: 270 }
+    "2026-10": { Kirana Care EN: 215, Kirana Care BM: 125, Kirana Business Care: 280 }
+    "2026-11": { Kirana Care EN: 220, Kirana Care BM: 128, Kirana Business Care: 285 }
+    "2026-12": { Kirana Care EN: 44, Kirana Care BM: 26, Kirana Business Care: 57 }
+  # Share of conversations that contain each avoidable pattern before consolidation.
+  patterns:
+    greetingOnlyOpener: 0.42
+    waitingNoteThenAnswer: 0.35
+    splitWithin10s: 0.28
+    botGreetingThenMenu: 0.30
+  # Effect of consolidation where it is on (pilot queue in November, all queues in December).
+  effect:
+    warnMode: { greetingOnlyOpener: 0.55, waitingNoteThenAnswer: 0.85, splitWithin10s: 0.80, botGreetingThenMenu: 1.0 }
+    blockMode: { greetingOnlyOpener: 0.95, waitingNoteThenAnswer: 0.85, splitWithin10s: 0.80, botGreetingThenMenu: 1.0 }
+  templates:
+    agentGreeting: ["Hi, thanks for waiting!", "Hello! Thank you for contacting Kirana Mobile.", "Hai, terima kasih kerana menunggu."]
+    waitingNote: ["Let me check that for you.", "Please hold on.", "One moment please.", "Sebentar ya."]
+    answer:
+      - "Your bill this month is higher because the Asia Roam add-on started on 3 Nov. It costs RM 38 for 7 days."
+      - "Your replacement SIM was sent by courier today. Tracking: KM-SIM-000-4471. It should arrive within 2 working days."
+      - "I have reset your line remotely. Please restart the router and let me know if the drops continue."
+      - "Postpaid 89 gives you 80 GB instead of 40 GB, plus 5 GB of roaming data each month."
+      - "Pelan anda telah dikemas kini. Caj baharu bermula pada kitaran bil seterusnya."
+    followUp: ["Is there anything else I can help with?", "Could you confirm the delivery address on your account?", "Boleh sahkan alamat penghantaran?"]
+    botGreeting: ["Thank you for contacting Kirana Mobile!", "Terima kasih kerana menghubungi Kirana Mobile!"]
+    botMenu: ["Please choose: 1 Billing, 2 Roaming, 3 Broadband, 4 SIM and delivery, 5 Agent.", "Sila pilih: 1 Bil, 2 Perayauan, 3 Jalur lebar, 4 SIM, 5 Ejen."]
+  # Simulated LLM calls per conversation where consolidation is on.
+  llm:
+    model: mock-airis-1
+    contextAnalysisPerCustomerMessage: 1
+    avgTokensIn: 640
+    avgTokensOut: 90
+    avgTokensCached: 420
+    avgFullHistoryTokens: 2100
+
+# Simulated BSP (ADA) invoices. billed must equal our charged count, except where note explains a variance.
+# The API builder fills billed and amountRm from the generator's counts (see docs/reply-consolidation.md section 6).
+bspInvoices:
+  - { month: "2026-10", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-10-0001, billed: null, amountRm: null, note: null }
+  - { month: "2026-10", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-10-0002, billed: null, amountRm: null, note: null }
+  - { month: "2026-11", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-11-0001, billed: null, amountRm: null, note: null }
+  - { month: "2026-11", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-11-0002, billed: null, amountRm: null, variance: 4, note: "4 marketing template messages billed to this number; not service replies." }
+
+settingsDefaults:
+  greetingMode: warn
+  holdSeconds: 10
+  waitingNoteMaxHoldSeconds: 45
+  debounceSeconds: 2
+  retentionDays: 2555
+  devCostRm: 18000
+  runningCostRmPerMonth: 250

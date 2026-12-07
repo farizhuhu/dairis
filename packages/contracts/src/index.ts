@@ -43,7 +43,8 @@ export const WhatsAppWebhook = z.object({
 });
 
 export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity"]), auto: z.boolean().optional() });
-export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional() });
+/** sendAnyway: send a greeting-only reply in warn mode (refused in block mode). See docs/reply-consolidation.md section 3. */
+export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional() });
 export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]) });
 /** no_response: the customer did not reply after the reminders (Airis closes it), or the agent chose No Response. */
 export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]) });
@@ -90,6 +91,8 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.reminder_sent"), chatId: z.string(), number: z.number().int().min(1).max(3), of: z.number().int().min(1).max(3) }),
   /** Published by the scheduler when a chat's waitingOn or waitLevel changes, so the inbox never computes it. */
   z.object({ type: z.literal("chat.waiting_changed"), chatId: z.string(), waitingOn: z.enum(["agent", "customer"]).nullable(), waitLevel: z.enum(["ok", "overdue", "critical"]).nullable() }),
+  // Reply consolidation: the hold changed (added, merged, delivered, cancelled). The open chat refetches ChatDetail.
+  z.object({ type: z.literal("reply.hold_changed"), chatId: z.string(), status: z.enum(["held", "delivered", "cancelled"]) }),
 ]);
 export type Event = z.infer<typeof Event>;
 
@@ -196,10 +199,58 @@ export const ChatDetail = ChatSummary.extend({
   messages: z.array(ChatMessage),
   /** Demo control (Simulator mode): while true the simulator sends no customer replies for this chat. */
   customerQuiet: z.boolean().default(false),
+  /** Reply consolidation: the agent's held reply, if any. */
+  hold: z.lazy(() => HeldReply).nullable().default(null),
+  /** Reply consolidation is on for this chat's queue. */
+  consolidationOn: z.boolean().default(false),
 });
 
 /** POST /v1/chats/{id}/messages. message is null when Airis blocked the draft. */
-export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck });
+// ---------- Reply consolidation: shapes used by sending (docs/reply-consolidation.md sections 2 and 3) ----------
+export const ReplyRule = z.enum(["greeting_only", "waiting_note", "hold", "merge", "exception_link", "exception_document", "exception_payment", "exception_legal", "exception_topic_change"]);
+export const InterventionKind = z.enum(["greeting_warned", "greeting_blocked", "greeting_sent_anyway", "held", "merged", "merged_sent", "sent_after_hold", "exception_sent", "hold_cancelled", "waiting_note_replaced"]);
+export const ExceptionKind = z.enum(["link", "document", "payment", "legal", "topic_change"]);
+/** A reply waiting in the chat's hold. dueAt moves on each new part; it never passes capAt (first part + 60 s). */
+export const HeldReply = z.object({
+  parts: z.array(z.object({ text: z.string(), at: z.string(), kind: z.enum(["reply", "waiting_note"]) })),
+  /** What the customer will receive: parts joined, pure waiting notes dropped once a later part arrives. */
+  mergedText: z.string(),
+  dueAt: z.string(),
+  capAt: z.string(),
+  reason: z.enum(["hold", "waiting_note"]),
+});
+export type HeldReply = z.infer<typeof HeldReply>;
+/**
+ * What happened to a send after the Airis message check passed.
+ * sent: delivered now (queue off, or an exception). held: in the hold (see hold). greeting_warning / greeting_blocked: nothing sent.
+ * debounced: the same text again within the debounce time; nothing changed and no model call was made.
+ */
+export const ConsolidationOutcome = z.object({
+  status: z.enum(["sent", "held", "greeting_warning", "greeting_blocked", "debounced"]),
+  rule: ReplyRule.nullable(),
+  /** Title Case heading and sentence-case text for the composer notice, from whatsapp-cost.yaml. */
+  title: z.string().nullable(),
+  text: z.string().nullable(),
+  hold: HeldReply.nullable(),
+  /** Messages delivered by this call (an exception can flush the hold first, then send itself). */
+  delivered: z.array(z.lazy(() => ChatMessage)),
+});
+export type ConsolidationOutcome = z.infer<typeof ConsolidationOutcome>;
+/** Returned by the draft check: advice only, nothing is sent. */
+export const DraftAdvisories = z.object({
+  greetingOnly: z.object({ mode: z.enum(["warn", "block"]), title: z.string(), text: z.string() }).nullable(),
+  waitingNote: z.object({ title: z.string(), text: z.string() }).nullable(),
+  /** FR5: questions this step still needs that the draft does not ask. Empty when the draft asks none of them. */
+  bundledQuestions: z.object({ title: z.string(), missing: z.array(z.string()) }).nullable(),
+  /** FR6: this draft will go out on its own, not merged. */
+  exception: z.object({ kind: ExceptionKind, label: z.string() }).nullable(),
+  /** LM4: true when this check reused a cached result (no model call). */
+  cacheHit: z.boolean(),
+});
+export type DraftAdvisories = z.infer<typeof DraftAdvisories>;
+
+/** consolidation is null only when the Airis message check blocked the draft. */
+export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck, consolidation: ConsolidationOutcome.nullable().default(null) });
 
 /** GET /v1/customers/{id}/journey */
 export const Journey = z.object({
@@ -937,7 +988,7 @@ export type ImprovementsMetrics = z.infer<typeof ImprovementsMetrics>;
  * The web app uses it after Use Rewrite; sending still re-checks on the server.
  */
 export const CheckDraft = z.object({ text: z.string().min(1).max(4000) });
-export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck });
+export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck, advisories: DraftAdvisories.nullable().default(null) });
 
 /**
  * POST /v1/chats/{id}/case: opens (new), reopens (reopen) or attaches to (follow_up) the case Airis recommends,
@@ -1454,3 +1505,144 @@ export type AssistGoldCase = z.infer<typeof AssistGoldCase>;
 /** POST /v1/chats/{id}/playbook/confirm: the agent confirms an item or picks the path at a decision point. Audited playbook.item_confirmed. */
 export const ConfirmPlaybookItem = z.object({ playbookId: z.string(), itemId: z.string(), branch: z.number().int().nonnegative().optional() });
 export const ConfirmPlaybookResponse = z.object({ chatId: z.string(), panel: z.lazy(() => AirisPanel), run: PlaybookRun });
+
+
+// ---------- Reply consolidation: hold routes, settings, dashboard and audit (docs/reply-consolidation.md) ----------
+
+/** POST /v1/chats/{id}/hold/send (Send Now) and POST /v1/chats/{id}/hold/cancel (Edit: the parts go back to the composer). Both audited. */
+export const HoldSendResponse = z.object({ chatId: z.string(), message: ChatMessage, messagesAvoided: z.number().int().nonnegative() });
+export const HoldCancelResponse = z.object({ chatId: z.string(), parts: z.array(z.string()), composerText: z.string() });
+
+const seconds = (min: number, max: number) => z.number().int().min(min).max(max);
+/** GET and PUT /v1/settings/reply-consolidation (each changed key audited settings.updated). REPLY_CONSOLIDATION=off turns every queue off by default. */
+export const ReplyConsolidationSettings = z.object({
+  greetingMode: z.enum(["warn", "block"]),
+  holdSeconds: seconds(3, 30),
+  waitingNoteMaxHoldSeconds: seconds(10, 60),
+  debounceSeconds: seconds(1, 5),
+  exceptions: z.array(z.object({ kind: ExceptionKind, label: z.string(), enabled: z.boolean(), patterns: z.array(z.string().min(1).max(80)).max(40) })),
+  queues: z.array(z.object({ queue: z.string(), enabled: z.boolean() })),
+  retentionDays: z.number().int().min(30).max(3650),
+  devCostRm: z.number().min(0).max(10_000_000),
+  runningCostRmPerMonth: z.number().min(0).max(1_000_000),
+});
+export type ReplyConsolidationSettings = z.infer<typeof ReplyConsolidationSettings>;
+export const ReplyConsolidationSettingsUpdate = ReplyConsolidationSettings.partial();
+
+export const WaPeriod = z.enum(["baseline", "pilot", "live"]);
+export const WaSender = z.enum(["agent", "airis", "bot"]);
+export const BusinessNumber = z.object({ id: z.string(), name: z.string(), number: z.string(), queues: z.array(z.string()) });
+
+/** One month on one business number. Money in RM, rounded to 2 places by the API; the web only formats. */
+export const WaMonthNumber = z.object({
+  month: z.string(), // "2026-10"
+  monthLabel: z.string(), // "Oct 2026"
+  period: WaPeriod,
+  numberId: z.string(),
+  serviceMessages: z.number().int().nonnegative(),
+  freeAllowance: z.number().int().nonnegative(),
+  freeUsed: z.number().int().nonnegative(),
+  charged: z.number().int().nonnegative(),
+  chargingActive: z.boolean(),
+  metaCostRm: z.number().nonnegative(),
+});
+
+/** GET /v1/whatsapp-cost/overview?queue= (optional). */
+export const WaOverview = z.object({
+  rateRm: z.number(),
+  freeAllowance: z.number().int(),
+  numbers: z.array(BusinessNumber),
+  queues: z.array(z.string()),
+  queue: z.string().nullable(),
+  months: z.array(z.object({
+    month: z.string(),
+    monthLabel: z.string(),
+    period: WaPeriod,
+    conversations: z.number().int().nonnegative(),
+    serviceMessages: z.number().int().nonnegative(),
+    repliesPerConversation: z.number().nonnegative(),
+    avoidableReplies: z.number().int().nonnegative(),
+    avoidableRate: z.number().min(0).max(1),
+    messagesAvoided: z.number().int().nonnegative(),
+    metaCostRm: z.number().nonnegative(),
+    metaSavingRm: z.number().nonnegative(),
+    llm: z.object({ calls: z.number().int().nonnegative(), cacheHits: z.number().int().nonnegative(), tokensIn: z.number().int().nonnegative(), tokensOut: z.number().int().nonnegative(), tokensCached: z.number().int().nonnegative(), fullHistoryTokensEst: z.number().int().nonnegative(), costRm: z.number().nonnegative(), costPerConversationRm: z.number().nonnegative() }),
+    netSavingRm: z.number(),
+    byNumber: z.array(WaMonthNumber),
+  })),
+  simulated: z.literal(true),
+});
+export type WaOverview = z.infer<typeof WaOverview>;
+
+/** A link to the log rows behind a figure: the web passes it to the log routes as query parameters. */
+export const WaDrill = z.object({ log: z.enum(["interventions", "llm-calls", "service-messages"]), query: z.record(z.string()) });
+
+/** GET /v1/whatsapp-cost/roi */
+export const WaRoi = z.object({
+  fromMonth: z.string(),
+  toMonth: z.string(),
+  lines: z.array(z.object({ key: z.enum(["messages_avoided", "meta_saving", "llm_spend", "running_cost", "net_monthly", "dev_cost", "net_benefit", "payback"]), label: z.string(), value: z.number(), valueLabel: z.string(), drill: WaDrill.nullable() })),
+  monthly: z.array(z.object({ month: z.string(), monthLabel: z.string(), messagesAvoided: z.number().int(), metaSavingRm: z.number(), llmSpendRm: z.number(), runningCostRm: z.number(), netRm: z.number() })),
+  paybackMonths: z.number().nullable(),
+  formula: z.string(),
+  simulated: z.literal(true),
+});
+export type WaRoi = z.infer<typeof WaRoi>;
+
+/** GET /v1/whatsapp-cost/baseline. PUT always returns 409 "The baseline is locked" (audited whatsapp_cost.baseline_change_refused). */
+export const WaBaseline = z.object({
+  months: z.array(z.string()),
+  locked: z.literal(true),
+  lockedAt: z.string(),
+  lockedBy: z.string(),
+  method: z.object({ definition: z.string(), rules: z.array(z.object({ rule: ReplyRule, description: z.string() })), phraseListsSha256: z.string() }),
+  figures: z.array(z.object({ month: z.string(), numberId: z.string(), conversations: z.number().int(), serviceMessages: z.number().int(), avoidableReplies: z.number().int(), charged: z.number().int(), potentialSavingRm: z.number() })),
+  sha256: z.string(),
+});
+export type WaBaseline = z.infer<typeof WaBaseline>;
+
+/** GET /v1/whatsapp-cost/reconciliation: our charged count against the simulated BSP invoice. */
+export const WaReconciliation = z.object({
+  rows: z.array(z.object({
+    month: z.string(),
+    monthLabel: z.string(),
+    numberId: z.string(),
+    counted: z.number().int().nonnegative(),
+    billed: z.number().int().nonnegative().nullable(),
+    billedRm: z.number().nonnegative().nullable(),
+    invoiceNo: z.string().nullable(),
+    variance: z.number().int().nullable(),
+    status: z.enum(["matched", "explained_variance", "unexplained_variance", "not_charged", "invoice_due"]),
+    statusLabel: z.string(),
+    note: z.string().nullable(),
+  })),
+  simulated: z.literal(true),
+});
+export type WaReconciliation = z.infer<typeof WaReconciliation>;
+
+/** GET /v1/whatsapp-cost/interventions?month=&queue=&kind=&rule=&chatId=&page= (50 per page, newest first). */
+export const WaInterventionQuery = z.object({ month: z.string().optional(), queue: z.string().optional(), kind: InterventionKind.optional(), rule: ReplyRule.optional(), chatId: z.string().optional(), page: z.coerce.number().int().min(1).default(1) });
+export const WaIntervention = z.object({
+  id: z.string(), at: z.string(), chatId: z.string(), queue: z.string(), numberId: z.string(),
+  actorType: WaSender, actorId: z.string(), kind: InterventionKind, rule: ReplyRule.nullable(),
+  originals: z.array(z.string()), finalText: z.string().nullable(), messagesAvoided: z.number().int().nonnegative(),
+  live: z.boolean(),
+});
+export const WaInterventionList = z.object({ total: z.number().int(), page: z.number().int(), pageSize: z.number().int(), items: z.array(WaIntervention) });
+
+/** GET /v1/whatsapp-cost/llm-calls?month=&chatId=&task=&page= (50 per page, newest first). Rows are ai_usage rows. */
+export const WaLlmCallQuery = z.object({ month: z.string().optional(), chatId: z.string().optional(), task: z.string().optional(), page: z.coerce.number().int().min(1).default(1) });
+export const WaLlmCall = z.object({
+  id: z.string(), at: z.string(), chatId: z.string().nullable(), task: z.string(), model: z.string(),
+  tokensIn: z.number().int(), tokensOut: z.number().int(), tokensCached: z.number().int(), fullHistoryTokensEst: z.number().int().nullable(),
+  cacheHit: z.boolean(), costRm: z.number(),
+});
+export const WaLlmCallList = z.object({ total: z.number().int(), page: z.number().int(), pageSize: z.number().int(), items: z.array(WaLlmCall) });
+
+/** GET /v1/whatsapp-cost/service-messages?month=&numberId=&avoidable=&page= */
+export const WaServiceMessageQuery = z.object({ month: z.string().optional(), numberId: z.string().optional(), avoidable: z.enum(["true", "false"]).optional(), page: z.coerce.number().int().min(1).default(1) });
+export const WaServiceMessage = z.object({ id: z.string(), at: z.string(), month: z.string(), numberId: z.string(), queue: z.string(), conversationId: z.string(), sender: WaSender, text: z.string(), avoidableRule: ReplyRule.nullable(), charged: z.boolean() });
+export const WaServiceMessageList = z.object({ total: z.number().int(), page: z.number().int(), pageSize: z.number().int(), items: z.array(WaServiceMessage) });
+
+/** GET /v1/whatsapp-cost/export/{interventions|llm-calls|service-messages|roi}.csv: text/csv with a header row, same filters as the lists. Audited whatsapp_cost.exported. */
+export const WaExportKind = z.enum(["interventions", "llm-calls", "service-messages", "roi"]);
