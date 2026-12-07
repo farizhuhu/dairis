@@ -337,7 +337,7 @@ describe("LLM metering (LM1 to LM7)", () => {
 describe("settings (section 8)", () => {
   it("returns the defaults, validates, merges queues and exceptions, and audits each changed key", async () => {
     const get = async () => (await app.inject("/v1/settings/reply-consolidation")).json();
-    expect(await get()).toMatchObject({ greetingMode: "warn", holdSeconds: 10, waitingNoteMaxHoldSeconds: 45, debounceSeconds: 2, retentionDays: 2555, devCostRm: 18000, runningCostRmPerMonth: 250 });
+    expect(await get()).toMatchObject({ greetingMode: "warn", holdSeconds: 10, waitingNoteMaxHoldSeconds: 45, debounceSeconds: 2, retentionDays: 2555, devCostRm: 8000, runningCostRmPerMonth: 150 });
     const put = (payload: unknown) => app.inject({ method: "PUT", url: "/v1/settings/reply-consolidation", payload: payload as object });
     for (const bad of [{ holdSeconds: 2 }, { holdSeconds: 31 }, { waitingNoteMaxHoldSeconds: 9 }, { debounceSeconds: 6 }, { greetingMode: "off" }, { retentionDays: 5 }, { devCostRm: -1 }, { holdSeconds: 30, waitingNoteMaxHoldSeconds: 20 }, { queues: [{ queue: "Nowhere", enabled: true }] }, { exceptions: [{ kind: "link", label: "Link", enabled: true, patterns: [""] }] }]) expect((await put(bad)).statusCode, JSON.stringify(bad)).toBe(400);
     const ok = await put({ holdSeconds: 15, queues: [{ queue: "Kirana Care BM", enabled: false }], devCostRm: 20000 });
@@ -388,17 +388,16 @@ describe("FR1 and FR5", () => {
 });
 
 describe("service-message rows", () => {
-  it("records each delivery in the live month, flags avoidable text by the locked rules, and charges after 1,000 on the number", async () => {
+  it("records each delivery in the live month, flags avoidable text by the locked rules, and charges them once the number is past 1,000", async () => {
     await start();
     await send("Hi Nadia!", 0, { sendAnyway: true });
     await tick(app.ctx, at(10));
     const row = rows.service().find((r) => r.sender === "agent")!;
-    expect(row).toMatchObject({ month: "2026-12", numberId: "KM-CARE", queue: "Kirana Care EN", conversationId: ID, avoidableRule: "greeting_only", charged: false });
+    expect(row).toMatchObject({ month: "2026-12", numberId: "KM-CARE", queue: "Kirana Care EN", conversationId: ID, avoidableRule: "greeting_only", charged: true });
     // Airis messages count too (the Pulse Check)
     expect(rows.service().some((r) => r.sender === "airis")).toBe(true);
-    // fill the allowance, then the next message is charged
-    const have = app.ctx.db.select().from(schema.waServiceMessages).all().filter((r) => r.month === "2026-12" && r.numberId === "KM-CARE").length;
-    app.ctx.sqlite!.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${1000 - have}) INSERT INTO wa_service_messages SELECT 'wa-live-fill-' || i, '2026-12-07T09:00:00Z', '2026-12', 'KM-CARE', 'Kirana Care EN', 'fill', 'agent', 'x', NULL, 0 FROM n`);
+    // the seeded December already used up the 1,000 free messages on this number, so what is sent now is charged
+    expect(app.ctx.db.select().from(schema.waServiceMessages).all().filter((r) => r.month === "2026-12" && r.numberId === "KM-CARE" && r.id.startsWith("wa-h-")).length).toBeGreaterThan(1000);
     await send("Asia Roam is RM 38 for 7 days.", 100);
     await tick(app.ctx, at(110));
     expect(rows.service().filter((r) => r.conversationId === ID && r.sender === "agent").at(-1)!.charged).toBe(true);

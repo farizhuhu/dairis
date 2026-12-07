@@ -217,8 +217,16 @@ type WaCost = ReturnType<typeof loadScenarios>["waCost"];
 /** Simulated WhatsApp service messages, intervention log and LLM calls for Sep to 6 Dec (docs/reply-consolidation.md section 6). */
 function seedWaHistory(db: BetterSQLite3Database<typeof s>, wa: WaCost) {
   const h = generateWaHistory(wa);
-  const chunk = <T,>(rows: T[], n: number) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, (i + 1) * n));
-  for (const c of chunk(h.messages, 400)) db.insert(s.waServiceMessages).values(c).run();
-  for (const c of chunk(h.interventions, 400)) db.insert(s.replyInterventions).values(c).run();
-  for (const c of chunk(h.usage, 400)) db.insert(s.aiUsage).values(c.map((u) => ({ id: u.id, evaluationId: null, task: u.task, provider: "mock", model: u.model, tokensIn: u.tokensIn, tokensOut: u.tokensOut, transcriptionMin: 0, costRm: u.costRm, at: u.at, chatId: u.chatId, tokensCached: u.tokensCached, fullHistoryTokensEst: u.fullHistoryTokensEst, cacheHit: u.cacheHit }))).run();
+  // Hundreds of thousands of rows: prepared statements inside the caller's transaction, no query building per row.
+  const raw = (db as unknown as { $client: import("better-sqlite3").Database }).$client;
+  // Building an index once over the finished table is much faster than keeping nine of them up to date row by row.
+  const indexes = raw.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name IN ('wa_service_messages', 'reply_interventions', 'ai_usage')").all() as { name: string; sql: string }[];
+  for (const i of indexes) raw.exec(`DROP INDEX ${i.name}`);
+  const msg = raw.prepare("INSERT INTO wa_service_messages (id, at, month, number_id, queue, conversation_id, sender, text, avoidable_rule, charged) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const m of h.messages) msg.run(m.id, m.at, m.month, m.numberId, m.queue, m.conversationId, m.sender, m.text, m.avoidableRule, m.charged ? 1 : 0);
+  const iv = raw.prepare("INSERT INTO reply_interventions (id, at, chat_id, queue, number_id, actor_type, actor_id, kind, rule, originals, final_text, messages_avoided) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const r of h.interventions) iv.run(r.id, r.at, r.chatId, r.queue, r.numberId, r.actorType, r.actorId, r.kind, r.rule, r.originals, r.finalText, r.messagesAvoided);
+  const use = raw.prepare("INSERT INTO ai_usage (id, evaluation_id, task, provider, model, tokens_in, tokens_out, transcription_min, cost_rm, at, chat_id, tokens_cached, full_history_tokens_est, cache_hit) VALUES (?, NULL, ?, 'mock', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)");
+  for (const u of h.usage) use.run(u.id, u.task, u.model, u.tokensIn, u.tokensOut, u.costRm, u.at, u.chatId, u.tokensCached, u.fullHistoryTokensEst, u.cacheHit ? 1 : 0);
+  for (const i of indexes) raw.exec(i.sql);
 }

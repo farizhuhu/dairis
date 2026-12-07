@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WaBaseline, WaInterventionList, WaLlmCallList, WaOverview, WaReconciliation, WaRoi, WaServiceMessageList } from "@dairis/contracts";
 import { schema } from "@dairis/db";
 import { makeTestApp } from "../testing.js";
-import { metaSaving, toCsv } from "./cost.js";
+import { breakEvenVolume, metaSaving, toCsv } from "./cost.js";
 import type { App } from "../app.js";
 
 let app: App;
@@ -38,8 +38,18 @@ describe("overview", () => {
     expect(sep.metaCostRm).toBe(0);
     expect(sep.byNumber.every((n) => !n.chargingActive)).toBe(true);
     expect(o.months[1].metaCostRm).toBeGreaterThan(0);
-    // the history sits in the stated range: about 1,100 to 1,600 service messages per number in a full month
-    for (const m of o.months.slice(0, 3)) for (const n of m.byNumber) expect(n.serviceMessages).toBeGreaterThan(1100), expect(n.serviceMessages).toBeLessThan(1600);
+    // a mid-size telco line: about 40,000 service messages a month on KM-CARE and about 25,000 on KM-BIZ
+    for (const m of o.months.slice(0, 3)) {
+      const by = (id: string) => m.byNumber.find((n) => n.numberId === id)!.serviceMessages;
+      expect(by("KM-CARE")).toBeGreaterThan(35_000);
+      expect(by("KM-CARE")).toBeLessThan(45_000);
+      expect(by("KM-BIZ")).toBeGreaterThan(22_000);
+      expect(by("KM-BIZ")).toBeLessThan(28_000);
+    }
+    // December runs to 6 Dec: about 6/31 of a month
+    const dec = o.months[3];
+    expect(dec.byNumber.reduce((a, n) => a + n.serviceMessages, 0)).toBeGreaterThan(10_000);
+    expect(dec.byNumber.reduce((a, n) => a + n.serviceMessages, 0)).toBeLessThan(14_000);
   });
 
   it("shows the pilot saving and the avoided replies falling where consolidation is on", async () => {
@@ -47,7 +57,7 @@ describe("overview", () => {
     const [, oct, nov, dec] = o.months;
     expect(oct.messagesAvoided).toBe(0);
     expect(oct.metaSavingRm).toBe(0);
-    expect(nov.messagesAvoided).toBeGreaterThan(200);
+    expect(nov.messagesAvoided).toBeGreaterThan(3000);
     expect(nov.metaSavingRm).toBeGreaterThan(0);
     expect(nov.avoidableRate).toBeLessThan(oct.avoidableRate);
     expect(nov.llm.calls).toBeGreaterThan(0);
@@ -107,23 +117,100 @@ describe("reconciliation (AU3)", () => {
 });
 
 describe("ROI report", () => {
-  it("adds up the months, reads the admin inputs, and shows payback as not reached when the net is negative", async () => {
+  it("adds up the months, reads the admin inputs, and pays back in 10 to 14 months at December's run rate", async () => {
     const r = WaRoi.parse(await get("/v1/whatsapp-cost/roi"));
     expect([r.fromMonth, r.toMonth]).toEqual(["2026-11", "2026-12"]);
     const line = (k: string) => r.lines.find((l) => l.key === k)!;
     expect(line("messages_avoided").value).toBe(r.monthly.reduce((a, m) => a + m.messagesAvoided, 0));
     expect(line("meta_saving").value).toBeCloseTo(r.monthly.reduce((a, m) => a + m.metaSavingRm, 0), 2);
-    expect(line("running_cost").value).toBe(500);
-    expect(line("dev_cost").value).toBe(18000);
+    // November is a whole month; December ran 6 days of 31, so its running cost is pro rata
+    expect(r.monthly.map((m) => m.runningCostRm)).toEqual([150, 29.03]);
+    expect(line("running_cost").value).toBeCloseTo(179.03, 2);
+    expect(line("dev_cost").value).toBe(8000);
     expect(line("meta_saving").drill).toEqual({ log: "interventions", query: { kind: "merged_sent" } });
     expect(line("llm_spend").value).toBeGreaterThan(0);
+    expect(r.paybackMonths).toBeGreaterThanOrEqual(10);
+    expect(r.paybackMonths).toBeLessThanOrEqual(14);
+    expect(line("payback").valueLabel).toBe(`${r.paybackMonths!.toFixed(1)} months`);
+    // payback = development cost / net per month, the net being December scaled to a whole month
+    expect(line("net_monthly").value).toBeGreaterThan(500);
+    expect(r.paybackMonths).toBeCloseTo(8000 / line("net_monthly").value, 1);
+    expect(line("net_benefit").value).toBeCloseTo(r.monthly.reduce((a, m) => a + m.netRm, 0) - 8000, 1);
+    // the avoided share stays plausible: no more than about a quarter of the replies sent
+    const o = WaOverview.parse(await get("/v1/whatsapp-cost/overview"));
+    expect(o.months[3].messagesAvoided / o.months[3].serviceMessages).toBeLessThan(0.26);
+    expect(o.months[3].messagesAvoided / o.months[3].serviceMessages).toBeGreaterThan(0.15);
+  });
+
+  it("shows the break-even volume, and it is where the net per month is zero", async () => {
+    const r = WaRoi.parse(await get("/v1/whatsapp-cost/roi"));
+    const be = r.lines.find((l) => l.key === "break_even")!;
+    expect(be.label).toBe("Break-Even Volume");
+    expect(r.breakEvenMessagesPerMonth).toBeGreaterThan(0);
+    expect(be.value).toBe(r.breakEvenMessagesPerMonth);
+    expect(be.valueLabel).toBe(`${r.breakEvenMessagesPerMonth!.toLocaleString("en-MY")} Messages a Month`);
+    // December sends more than the break-even volume, which is why it pays back
+    const o = WaOverview.parse(await get("/v1/whatsapp-cost/overview"));
+    expect(o.months[3].serviceMessages / (6 / 31)).toBeGreaterThan(r.breakEvenMessagesPerMonth!);
+    // the figure follows the admin inputs
+    await app.inject({ method: "PUT", url: "/v1/settings/reply-consolidation", payload: { runningCostRmPerMonth: 300 } });
+    const higher = WaRoi.parse(await get("/v1/whatsapp-cost/roi"));
+    expect(higher.breakEvenMessagesPerMonth!).toBeGreaterThan(r.breakEvenMessagesPerMonth!);
+  });
+
+  it("shows payback as not reached when the net per month is not positive, and follows the admin inputs", async () => {
+    await app.inject({ method: "PUT", url: "/v1/settings/reply-consolidation", payload: { runningCostRmPerMonth: 5000 } });
+    const r = WaRoi.parse(await get("/v1/whatsapp-cost/roi"));
     expect(r.paybackMonths).toBeNull();
-    expect(line("payback").valueLabel).toBe("Not Reached");
-    // the admin inputs drive it
+    expect(r.lines.find((l) => l.key === "payback")!.valueLabel).toBe("Not Reached");
+    expect(r.lines.find((l) => l.key === "running_cost")!.value).toBeCloseTo(5000 * (1 + 6 / 31), 2);
     await app.inject({ method: "PUT", url: "/v1/settings/reply-consolidation", payload: { devCostRm: 100, runningCostRmPerMonth: 0 } });
     const r2 = WaRoi.parse(await get("/v1/whatsapp-cost/roi"));
     expect(r2.lines.find((l) => l.key === "dev_cost")!.value).toBe(100);
     expect(r2.paybackMonths).toBeGreaterThan(0);
+    expect(r2.paybackMonths).toBeLessThan(1);
+    expect(r2.breakEvenMessagesPerMonth).toBe(0);
+  });
+});
+
+describe("break-even volume", () => {
+  const base = { rate: 0.0564, allowance: 1000, numbers: 2, runningCostRm: 150 };
+  it("is running cost / (avoided share x rate - LLM cost per message) once each number is past its allowance", () => {
+    const v = breakEvenVolume({ ...base, avoidedShare: 0.25, llmPerMessageRm: 0.0006 });
+    expect(v).toBe(Math.ceil(150 / (0.25 * 0.0564 - 0.0006)));
+    // at that volume the saving covers the cost: net is zero to within one message
+    const s = v! / 2;
+    const net = 2 * metaSaving(s, 0.25 * s, 1000, 0.0564) - 0.0006 * v! - 150;
+    expect(Math.abs(net)).toBeLessThan(0.0564);
+  });
+  it("adds the free allowance back in when the volume is that low", () => {
+    const o = { ...base, runningCostRm: 150, avoidedShare: 0.25, llmPerMessageRm: 0.0006, allowance: 8000 };
+    const v = breakEvenVolume(o)!;
+    expect(v).toBe(Math.ceil((150 + 2 * 8000 * 0.0564) / (0.0564 * 1.25 - 0.0006)));
+    const s = v / 2;
+    expect(Math.abs(2 * metaSaving(s, 0.25 * s, 8000, 0.0564) - 0.0006 * v - 150)).toBeLessThan(0.1);
+  });
+  it("does not exist when nothing is avoided or the LLM costs more than it saves", () => {
+    expect(breakEvenVolume({ ...base, avoidedShare: 0, llmPerMessageRm: 0.0006 })).toBeNull();
+    expect(breakEvenVolume({ ...base, avoidedShare: 0.01, llmPerMessageRm: 0.01 })).toBeNull();
+    expect(breakEvenVolume({ ...base, avoidedShare: 0.2, llmPerMessageRm: 0.0006, runningCostRm: 0 })).toBe(0);
+  });
+});
+
+describe("speed on the seeded history", () => {
+  it("answers the overview and the ROI report in under 300 ms, the first time too", async () => {
+    for (const url of ["/v1/whatsapp-cost/overview", "/v1/whatsapp-cost/roi", "/v1/whatsapp-cost/overview?queue=Kirana%20Care%20EN", "/v1/whatsapp-cost/reconciliation", "/v1/whatsapp-cost/baseline"]) {
+      const t = performance.now();
+      expect((await app.inject(url)).statusCode).toBe(200);
+      expect(performance.now() - t, url).toBeLessThan(300);
+    }
+  });
+  it("pages the logs quickly", async () => {
+    for (const url of ["/v1/whatsapp-cost/interventions?page=40", "/v1/whatsapp-cost/llm-calls?page=100", "/v1/whatsapp-cost/service-messages?month=2026-10&avoidable=true&page=40", "/v1/whatsapp-cost/service-messages?page=300"]) {
+      const t = performance.now();
+      expect((await app.inject(url)).statusCode).toBe(200);
+      expect(performance.now() - t, url).toBeLessThan(300);
+    }
   });
 });
 

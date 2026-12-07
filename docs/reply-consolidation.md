@@ -120,7 +120,8 @@ All rules live in one API module, `replies/rules.ts`. They are pure functions ov
 
 - **Service messages.** The new table `wa_service_messages` holds one row per outbound service message: id, at, month, business number, queue, conversation id, sender type (agent, airis or bot), text, `avoidable_rule` (null or the locked rule that classes it avoidable) and `charged`.
   - The seed generates Sep to Dec history deterministically, with a fixed seed, from the YAML templates and counts.
-  - The volume is small but realistic: about 1,100 to 1,600 service messages per number per month, so the free allowance matters.
+  - The volume is a mid-size telco support line: about 40,000 service messages a month on KM-CARE and about 25,000 on KM-BIZ before consolidation. December runs to 6 Dec, so it holds about 6/31 of a month. Past the 1,000 free messages the rest are charged.
+  - The ROI report scales December to a whole month for the net per month, payback and break-even volume.
   - Live demo deliveries add rows for December.
   - `charged` is decided in time order: the first 1,000 per number per month are free. September is never charged.
 - **Baseline (AU5).** `GET /v1/whatsapp-cost/baseline` returns the locked Sep–Oct figures and method, with `sha256` of both, `lockedAt` and `lockedBy`.
@@ -177,8 +178,8 @@ The new card **Reply Consolidation** in Settings uses `GET` and `PUT /v1/setting
 | Exceptions | each on or off, with its patterns |
 | Queues | Kirana Care EN, Kirana Care BM and Kirana Business Care, each on or off; all on |
 | Log retention | 2,555 days |
-| Development cost | RM 18,000 |
-| Monthly running cost | RM 250 |
+| Development cost | RM 8,000 |
+| Monthly running cost | RM 150 |
 
 The env `REPLY_CONSOLIDATION=off` turns every queue off by default. The e2e stacks for specs 01 to 08 and the unit tests use it, so their timings do not change. Spec 09 turns it on.
 

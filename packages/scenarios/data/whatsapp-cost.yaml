@@ -124,20 +124,20 @@ tags:
 generator:
   seed: 20261208
   conversations:
-    "2026-09": { Kirana Care EN: 205, Kirana Care BM: 120, Kirana Business Care: 270 }
-    "2026-10": { Kirana Care EN: 215, Kirana Care BM: 125, Kirana Business Care: 280 }
-    "2026-11": { Kirana Care EN: 220, Kirana Care BM: 128, Kirana Business Care: 285 }
-    "2026-12": { Kirana Care EN: 44, Kirana Care BM: 26, Kirana Business Care: 57 }
+    "2026-09": { Kirana Care EN: 5900, Kirana Care BM: 3450, Kirana Business Care: 5800 }
+    "2026-10": { Kirana Care EN: 6180, Kirana Care BM: 3590, Kirana Business Care: 5990 }
+    "2026-11": { Kirana Care EN: 6260, Kirana Care BM: 3650, Kirana Business Care: 6090 }
+    "2026-12": { Kirana Care EN: 1285, Kirana Care BM: 745, Kirana Business Care: 1275 }
   # Share of conversations that contain each avoidable pattern before consolidation.
   patterns:
-    greetingOnlyOpener: 0.42
-    waitingNoteThenAnswer: 0.35
-    splitWithin10s: 0.28
-    botGreetingThenMenu: 0.30
+    greetingOnlyOpener: 0.38
+    waitingNoteThenAnswer: 0.32
+    splitWithin10s: 0.25
+    botGreetingThenMenu: 0.27
   # Effect of consolidation where it is on (pilot queue in November, all queues in December).
   effect:
-    warnMode: { greetingOnlyOpener: 0.55, waitingNoteThenAnswer: 0.85, splitWithin10s: 0.80, botGreetingThenMenu: 1.0 }
-    blockMode: { greetingOnlyOpener: 0.95, waitingNoteThenAnswer: 0.85, splitWithin10s: 0.80, botGreetingThenMenu: 1.0 }
+    warnMode: { greetingOnlyOpener: 0.45, waitingNoteThenAnswer: 0.80, splitWithin10s: 0.75, botGreetingThenMenu: 1.0 }
+    blockMode: { greetingOnlyOpener: 0.95, waitingNoteThenAnswer: 0.80, splitWithin10s: 0.75, botGreetingThenMenu: 1.0 }
   templates:
     agentGreeting: ["Hi, thanks for waiting!", "Hello! Thank you for contacting Kirana Mobile.", "Hai, terima kasih kerana menunggu."]
     waitingNote: ["Let me check that for you.", "Please hold on.", "One moment please.", "Sebentar ya."]
@@ -162,10 +162,10 @@ generator:
 # Simulated BSP (ADA) invoices. billed must equal our charged count, except where note explains a variance.
 # billed and amountRm are filled from the generator's charged counts (a test in packages/db pins them); KM-BIZ November adds the +4 variance.
 bspInvoices:
-  - { month: "2026-10", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-10-0001, billed: 519, amountRm: 29.27, note: null }
-  - { month: "2026-10", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-10-0002, billed: 250, amountRm: 14.10, note: null }
-  - { month: "2026-11", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-11-0001, billed: 368, amountRm: 20.76, note: null }
-  - { month: "2026-11", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-11-0002, billed: 298, amountRm: 16.81, variance: 4, note: "4 marketing template messages billed to this number; not service replies." }
+  - { month: "2026-10", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-10-0001, billed: 41710, amountRm: 2352.44, note: null }
+  - { month: "2026-10", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-10-0002, billed: 25229, amountRm: 1422.92, note: null }
+  - { month: "2026-11", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-11-0001, billed: 36725, amountRm: 2071.29, note: null }
+  - { month: "2026-11", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-11-0002, billed: 25742, amountRm: 1451.85, variance: 4, note: "4 marketing template messages billed to this number; not service replies." }
 
 settingsDefaults:
   greetingMode: warn
@@ -173,5 +173,5 @@ settingsDefaults:
   waitingNoteMaxHoldSeconds: 45
   debounceSeconds: 2
   retentionDays: 2555
-  devCostRm: 18000
-  runningCostRmPerMonth: 250
+  devCostRm: 8000
+  runningCostRmPerMonth: 150

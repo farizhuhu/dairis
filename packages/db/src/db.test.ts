@@ -99,14 +99,20 @@ describe("WhatsApp reply consolidation history", () => {
   sqlite.transaction(() => seed(db))();
   const wa = loadScenarios().waCost;
 
-  it("seeds about 1,100 to 1,600 service messages per number in each full month, and charges only above 1,000 from October", () => {
+  it("seeds a mid-size telco line (about 40,000 and 25,000 service messages a month), and charges only above 1,000 from October", () => {
     const rows = sqlite.prepare("SELECT month, number_id AS n, COUNT(*) AS sent, SUM(charged) AS charged FROM wa_service_messages GROUP BY month, number_id").all() as { month: string; n: string; sent: number; charged: number }[];
     for (const r of rows.filter((x) => x.month < "2026-12")) {
-      expect(r.sent).toBeGreaterThan(1100);
-      expect(r.sent).toBeLessThan(1600);
+      const [lo, hi] = r.n === "KM-CARE" ? [35_000, 45_000] : [22_000, 28_000];
+      expect(r.sent).toBeGreaterThan(lo);
+      expect(r.sent).toBeLessThan(hi);
       expect(r.charged).toBe(r.month < "2026-10" ? 0 : r.sent - 1000);
     }
-    expect(rows.filter((x) => x.month === "2026-12").every((x) => x.sent < 1000 && x.charged === 0)).toBe(true);
+    // December runs to 6 Dec (6/31 of a month), and past the allowance everything is charged
+    for (const r of rows.filter((x) => x.month === "2026-12")) {
+      expect(r.sent).toBeGreaterThan(1000);
+      expect(r.sent).toBeLessThan(r.n === "KM-CARE" ? 9000 : 6000);
+      expect(r.charged).toBe(r.sent - 1000);
+    }
   });
 
   it("is deterministic: the same seed gives the same rows", () => {

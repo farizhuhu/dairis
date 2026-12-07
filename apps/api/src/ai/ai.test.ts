@@ -194,9 +194,6 @@ describe("buildApp env", () => {
 });
 
 async function memory() {
-  const { DDL, openDb, seed } = await import("@dairis/db");
-  const { sqlite, db } = openDb(":memory:");
-  sqlite.exec(DDL);
-  sqlite.transaction(() => seed(db))();
-  return { db, sqlite };
+  const { freshDb } = await import("../testing.js");
+  return freshDb();
 }
