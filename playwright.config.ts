@@ -49,7 +49,7 @@ export default defineConfig({
   timeout: RECORD ? 900_000 : 180_000,
   expect: { timeout: 10_000 },
   reporter: [["list"]],
-  outputDir: `${SCRATCH}/${RECORD ? "backup-video" : "e2e-results"}`,
+  outputDir: `${SCRATCH}/${RECORD ? "backup-video-raw" : "e2e-results"}`,
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     viewport: { width: 1440, height: 900 },

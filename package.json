@@ -11,8 +11,10 @@
     "db:reset": "pnpm --filter @dairis/db reset",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "demo": "pnpm db:reset && pnpm dev",
-    "e2e": "playwright test --trace off"
+    "demo": "node scripts/demo.mjs",
+    "demo:check": "pnpm typecheck && pnpm test && pnpm e2e",
+    "e2e": "playwright test --trace off",
+    "e2e:video": "RECORD_VIDEO=1 playwright test --trace off"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
