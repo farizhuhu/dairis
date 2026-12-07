@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { AirisPanel, Journey } from "@dairis/contracts";
 import airisLogo from "../../brand/logos/Airis_Logo_Colour.png";
 import { StatusPill, sentenceCase, titleCase, type Tone } from "../../ui";
-import { caseActionLabel } from "./labels";
+import { caseActionLabel, intentLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
 import type { Loadable } from "./useWorkbench";
 
@@ -97,7 +97,7 @@ export function AirisColumn({ chatSelected, panel, journey }: { chatSelected: bo
       {p && (
         <>
           {p.handover && (
-            <Card title="Handover Summary">{`Path: ${p.handover.path}\nSummary: ${p.handover.summary}\nIntent: ${p.handover.intent}\nLanguage: ${p.handover.language}`}</Card>
+            <Card title="Handover Summary">{`Path: ${p.handover.path}\nSummary: ${p.handover.summary}\nIntent: ${intentLabel(p.handover.intent)}\nLanguage: ${p.handover.language}`}</Card>
           )}
           <Card title="Identity Verification" tone={!p.verification.required ? "neutral" : p.verification.verified ? "ok" : "watch"} right={`${p.verification.passed} of ${p.verification.of}`}>
             {!p.verification.required ? "No identity check needed for this request." : p.verification.verified ? "Verified by Airis. The agent sees the result, never the answers." : "Waiting for the customer to pass three approved questions."}

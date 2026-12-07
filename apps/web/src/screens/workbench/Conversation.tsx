@@ -7,6 +7,7 @@ import { RevealButton } from "./RevealButton";
 import { clock, initialsOf } from "./Inbox";
 import { initialCloseReason, sendPayloadFor } from "./actions";
 import { emotionTone } from "./tone";
+import { blockReasonLabel } from "./labels";
 import type { Loadable, Revealed } from "./useWorkbench";
 
 const REASONS: { id: CloseReason; label: string }[] = [
@@ -97,7 +98,7 @@ export function Conversation(props: {
         <div role="alert" style={{ margin: "0 16px 8px", border: "1.5px solid var(--status-critical-bg)", background: "var(--status-alert-bg)", borderRadius: 14, padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
           <strong style={{ color: "var(--status-alert-ink)", fontSize: 15, display: "flex", gap: 8, alignItems: "center" }}>
             <StatusPill tone="critical" blink>Message Blocked</StatusPill>
-            {p.block.reason}
+            {blockReasonLabel(p.block.reason)}
           </strong>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 200px", border: "1px solid var(--status-critical-bg)", borderRadius: 10, padding: "6px 10px", background: "#fff", fontSize: 13.5 }}>
