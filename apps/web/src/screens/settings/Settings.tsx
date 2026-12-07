@@ -8,7 +8,7 @@ import { Button, Card, Toggle } from "../../ui";
 
 type NumberKey = "firstReminderAfterMin" | "reminderCount" | "betweenRemindersMin" | "closeAfterFinalMin" | "agentWaitAlertMin";
 const FIELDS: { key: NumberKey; label: string; hint: string; step: number; min: number; max: number }[] = [
-  { key: "firstReminderAfterMin", label: "First Reminder After (Min)", hint: "Silence from the agent before Airis sends the first reminder.", step: 0.5, min: 0.5, max: 60 },
+  { key: "firstReminderAfterMin", label: "First Reminder After (Min)", hint: "Customer silence before Airis sends the first reminder.", step: 0.5, min: 0.5, max: 60 },
   { key: "reminderCount", label: "Number of Reminders", hint: "From 0 to 3. The last one warns that the chat will close.", step: 1, min: 0, max: 3 },
   { key: "betweenRemindersMin", label: "Time Between Reminders (Min)", hint: "Gap between one reminder and the next.", step: 0.5, min: 0.5, max: 60 },
   { key: "closeAfterFinalMin", label: "Close After Final Reminder (Min)", hint: "Airis closes the chat as No Response after this wait.", step: 0.5, min: 0.5, max: 60 },

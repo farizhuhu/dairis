@@ -169,9 +169,9 @@ export function Conversation(props: {
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "var(--surface-convo)" }}>
-      <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12 }}>
         <MoodAvatar key={detail.id} chatId={detail.id} emotion={p?.emotion ?? detail.emotion} />
-        <span style={{ flex: "1 1 150px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
+        <span style={{ flex: "0 1 auto", minWidth: 130, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
           <span style={{ fontSize: 19, lineHeight: "24px" }}>
             <RevealButton chatId={detail.id} field="name" masked={detail.customer.nameMasked} label="customer name" revealed={revealed} onReveal={onReveal} size={19} />
           </span>
@@ -181,7 +181,7 @@ export function Conversation(props: {
           </span>
           {!waiting && <span style={{ fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
         </span>
-        <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           <StatusPill tone={vChip.tone}>{vChip.tone === "ok" ? <Check size={12} /> : null}{vChip.label}</StatusPill>

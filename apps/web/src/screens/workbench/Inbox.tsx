@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ChatSummaryT } from "../../api/types";
-import { Avatar, StatusPill, sentenceCase, titleCase } from "../../ui";
+import { StatusPill, sentenceCase, titleCase } from "../../ui";
 import { ChannelIcon, Chevron, Search, SentimentIcon, Sparkle, channelName } from "./icons";
 import { StateMessage } from "./StateMessage";
 import { emotionTone } from "./tone";
+import { MoodAvatar } from "./MoodAvatar";
+import { waitLabel } from "./waitLabel";
 
 export const initialsOf = (name: string) => {
   const parts = name.split(/\s+/).map((p) => p.replace(/[^A-Za-z]/g, "")).filter(Boolean);
@@ -45,11 +47,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 export const mmss = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, Math.floor(seconds)) % 60).padStart(2, "0")}`;
 const secondsSince = (iso: string, now: number) => Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
 const secondsUntil = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
-/** "3 min" from a minute on, otherwise seconds. */
-const spanText = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min` : `${s} s`);
-
-/** "Waiting 3 Min" or "Waiting 30 s". */
-const waitLabel = (s: number) => titleCase(`Waiting ${spanText(s)}`).replace(/(\d) S\b/, "$1 s");
 
 function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -142,7 +139,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                   return (
                     <button key={c.id} type="button" data-chat-id={c.id} aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
                       style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
-                      <Avatar initials={initialsOf(c.customerName)} size={40} />
+                      <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={40} decorative />
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                         <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                           <strong style={{ fontSize: 16, color: "#fff" }}>{c.customerName}</strong>

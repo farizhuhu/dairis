@@ -257,7 +257,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click().catch(() => undefined);
   await caption(page, "Chiew nominates the closed Resolved chat as a Gold Case. It still needs a second person");
   await airis(page).getByRole("link", { name: "Nominate as Gold Case" }).click();
-  await expect(page.getByText(/Resolved Case DEMO-104233/)).toBeVisible({ timeout: T });
+  await expect(page.locator("strong").filter({ hasText: /Resolved Case DEMO-104233/ })).toBeVisible({ timeout: T });
   await beat(page, 3500);
   await page.getByLabel("Title", { exact: true }).fill("Short Trip: Quote Asia Roam 7D and Schedule It");
   await page.getByLabel("When It Applies", { exact: true }).fill(APPLIES);

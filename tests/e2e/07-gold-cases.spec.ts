@@ -287,7 +287,7 @@ test("Path 1, Case review: closing Nadia as Resolved offers Nominate as Gold Cas
   await expect(nominate).toBeVisible();
   await nominate.click();
   await expect(page).toHaveURL(/\/gold-cases\/new\?sourceType=resolved_case&sourceRef=DEMO-\d+/);
-  await expect(page.getByText(/Resolved Case DEMO-104233/)).toBeVisible({ timeout: T });
+  await expect(page.locator("strong").filter({ hasText: /Resolved Case DEMO-104233/ })).toBeVisible({ timeout: T });
   await expect(page.getByLabel("Category", { exact: true })).toHaveValue("roaming");
   await expect(page.getByLabel("Scenario", { exact: true })).toHaveValue("roaming-activation");
   await expect(page.getByText("A high QA score does not publish a Gold Case. A different authorised reviewer must approve it.")).toBeVisible();

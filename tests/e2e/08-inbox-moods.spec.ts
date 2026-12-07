@@ -34,7 +34,7 @@ async function api<R = unknown>(method: "GET" | "PUT" | "POST", path: string, bo
 const chats = async () => (await api<{ chats: Summary[] }>("GET", "/v1/chats")).json.chats;
 const inbox = () => page.getByRole("navigation", { name: "My chats" });
 const header = () => page.locator("main").first();
-const avatar = () => page.locator("img[data-mood]");
+const avatar = () => page.locator("main img[data-mood]");
 const filterButton = (name: RegExp) => page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name });
 
 test.beforeAll(async ({ browser }) => {
@@ -87,9 +87,10 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   const box = await avatar().boundingBox();
   expect(Math.round(box?.height ?? 0)).toBe(64);
   await expect(row(page, NADIA)).toContainText("Neutral");
-  // The initials stay in the inbox row; the face is only in the header.
-  await expect(row(page, NADIA).locator("img")).toHaveCount(0);
-  await expect(page.locator("img[data-mood]")).toHaveCount(1);
+  // The inbox row shows the face too, with empty alt text because its pill carries the word.
+  await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "");
+  await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("data-mood", "Neutral");
+  expect(Math.round((await row(page, NADIA).locator("img[data-mood]").boundingBox())?.height ?? 0)).toBe(40);
   await shot("mood-neutral");
 
   await clickAction(page, "Verify Identity");
@@ -145,11 +146,15 @@ test("Filters and order: counts follow the API, the filters cut every section bu
   await filterButton(/^All/).click();
   await expect(row(page, PRIYA)).toBeVisible();
   await shot("inbox-filters");
+  const faces = await inbox().locator("img[data-mood]").evaluateAll((els) => els.map((e) => e.getAttribute("data-mood")));
+  expect(new Set(faces).size, `rows show different mood faces: ${faces}`).toBeGreaterThanOrEqual(3);
+  await inbox().evaluate((el) => { el.scrollTop = 0; });
+  await shot("inbox-moods");
 });
 
 test("Overdue: a chat waiting on the agent past the alert time gets the amber Waiting pill, and the row timer ticks", async () => {
   // agentWaitAlertMin is 0.5 (set in the Settings test): the pill shows 30 s after the customer's last message.
-  const pill = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting \d+ (Min|s)$/).first();
+  const pill = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting \d+ (Min|Sec)$/).first();
   await expect(pill).toBeVisible({ timeout: 90_000 });
   const line = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting on you · \d+:\d{2}$/).first();
   await expect(line).toBeVisible();
