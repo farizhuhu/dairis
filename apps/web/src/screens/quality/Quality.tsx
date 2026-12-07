@@ -41,7 +41,7 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
             <span className="caption" style={{ fontSize: 12 }}>{cov.disclosure}</span>
           </section>
         ) : q.coverage.state !== "loading" && <Unavailable what="Coverage figures" unavailable={q.coverage.state === "unavailable"} error={q.coverage.error} />}
-        <Tabs label="Views" tabs={[...C.tabs]} value={tab} onChange={setTab} />
+        <div className="q-tabs"><Tabs label="Views" tabs={[...C.tabs]} value={tab} onChange={setTab} /></div>
         {tab === "roi" && <Roi q={q} />}
         {tab === "voice" && <Voice voice={q.voice} />}
         {tab === "cal" && <Calibration q={q} />}
