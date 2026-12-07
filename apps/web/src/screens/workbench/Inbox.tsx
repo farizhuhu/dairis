@@ -140,7 +140,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                   const meta = c.waitingOn ? null : metaFor(c, s.key);
                   const sub = on ? "#F2F0FF" : "var(--on-chrome-2)";
                   return (
-                    <button key={c.id} type="button" aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
+                    <button key={c.id} type="button" data-chat-id={c.id} aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
                       style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
                       <Avatar initials={initialsOf(c.customerName)} size={40} />
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>

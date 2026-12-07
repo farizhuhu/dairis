@@ -1,0 +1,216 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { JASON, MEI, NADIA, PRIYA, SCRATCH, T, action, airis, clickAction, composer, dbRowsFrom, row, select, thread } from "./helpers";
+import { MOODS_WEB, PORTS, startStack, type Stack } from "./moods-stack";
+
+/**
+ * Customer moods, the inbox waiting filters and chat reminders (docs/inbox-reminders-moods.md section 5).
+ * It runs on its own stack (see moods-stack.ts) with CHAT_REMINDERS=off; the quiet-customer walk turns reminders on
+ * through PUT /v1/settings/chat-timing. The people only click what the UI offers; the browser may ask only this machine.
+ * Screenshots (1366 x 768, deviceScaleFactor 2) go to <E2E_OUT_DIR>/moods.
+ */
+let stack: Stack;
+let page: Page;
+const external: string[] = [];
+const pageErrors: string[] = [];
+const SHOTS = `${SCRATCH}/moods`;
+const DB = `${SCRATCH}/e2e-moods.db`;
+const rows = <R = Record<string, unknown>>(sql: string, ...p: unknown[]) => dbRowsFrom<R>(DB, sql, ...p);
+const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}.png` });
+
+test.describe.configure({ mode: "serial" });
+test.setTimeout(300_000);
+
+type Summary = { id: string; customerName: string; section: string; queued: boolean; waitingOn: "agent" | "customer" | null; waitingSince: string | null; lastCustomerAt: string | null; waitLevel: string | null; reminders: { sent: number; of: number; closesAt: string | null } | null };
+
+/** Calls the Airis API from the signed-in page, with the session token the page holds. */
+async function api<R = unknown>(method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<{ status: number; json: R }> {
+  return page.evaluate(async ({ method, path, body }) => {
+    const token = JSON.parse(sessionStorage.getItem("airis.session") ?? "{}").token as string;
+    const res = await fetch(path, { method, headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, json: await res.json() };
+  }, { method, path, body }) as Promise<{ status: number; json: R }>;
+}
+const chats = async () => (await api<{ chats: Summary[] }>("GET", "/v1/chats")).json.chats;
+const header = () => page.locator("main").first();
+const avatar = () => page.locator("img[data-mood]");
+const filterButton = (name: RegExp) => page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name });
+
+test.beforeAll(async ({ browser }) => {
+  mkdirSync(SHOTS, { recursive: true });
+  stack = await startStack();
+  const ctx = await browser.newContext({ baseURL: MOODS_WEB, viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2 });
+  page = await ctx.newPage();
+  page.on("request", (r) => { const u = r.url(); if (/^(data|blob|about):/.test(u)) return; const h = new URL(u).hostname; if (h !== "127.0.0.1" && h !== "localhost") external.push(u); });
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Simulator", exact: true }).click();
+  await page.getByRole("button", { name: "Enter the Simulator" }).click();
+  await expect(page.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
+});
+test.afterAll(async () => { await page?.context().close(); stack?.stop(); });
+
+test("Settings: Chat Timing shows the seven settings, saves a change and shows the API's message for a bad value", async () => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Chat Timing Settings" }).click();
+  const card = page.getByRole("region", { name: "Chat Timing" });
+  await expect(card).toBeVisible({ timeout: T });
+  for (const sw of ["Reminders", "Demo Speed"]) await expect(card.getByRole("switch", { name: sw, exact: true })).toBeVisible();
+  for (const n of ["First Reminder After (Min)", "Number of Reminders", "Time Between Reminders (Min)", "Close After Final Reminder (Min)", "Agent Wait Alert (Min)"]) await expect(card.getByRole("spinbutton", { name: n, exact: true })).toBeVisible();
+  // CHAT_REMINDERS=off: reminders start off on this stack.
+  await expect(card.getByRole("switch", { name: "Reminders", exact: true })).toHaveAttribute("aria-checked", "false");
+
+  const alert = card.getByLabel("Agent Wait Alert (Min)", { exact: true });
+  await alert.fill("0.25");
+  await card.getByRole("button", { name: "Save Chat Timing" }).click();
+  const err = card.getByRole("alert");
+  await expect(err).toBeVisible({ timeout: T });
+  expect((await err.textContent())?.trim().length).toBeGreaterThan(5);
+
+  await alert.fill("0.5");
+  await card.getByRole("button", { name: "Save Chat Timing" }).click();
+  await expect(card.getByRole("status")).toContainText("Saved", { timeout: T });
+  expect((await api<{ agentWaitAlertMin: number }>("GET", "/v1/settings/chat-timing")).json.agentWaitAlertMin).toBe(0.5);
+  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'settings.updated'")[0].n).toBeGreaterThan(0);
+  await page.screenshot({ path: `${SHOTS}/settings-chat-timing.png` });
+  await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Workbench", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
+});
+
+test("Mood: Nadia starts Neutral and moves to Concerned on her price question, in the avatar and the pill", async () => {
+  await page.getByRole("button", { name: /Go Available/ }).click();
+  await expect(row(page, NADIA)).toBeVisible({ timeout: T });
+  await select(page, NADIA);
+  await expect(avatar()).toHaveAttribute("alt", "Customer mood: Neutral", { timeout: T });
+  await expect(header().getByText("Neutral", { exact: true }).first()).toBeVisible();
+  const box = await avatar().boundingBox();
+  expect(Math.round(box?.height ?? 0)).toBe(64);
+  await expect(row(page, NADIA)).toContainText("Neutral");
+  // The initials stay in the inbox row; the face is only in the header.
+  await expect(row(page, NADIA).locator("img")).toHaveCount(0);
+  await expect(page.locator("img[data-mood]")).toHaveCount(1);
+  await shot("mood-neutral");
+
+  await clickAction(page, "Verify Identity");
+  await expect(avatar()).toHaveAttribute("alt", "Customer mood: Concerned", { timeout: T });
+  await expect(header().getByText("Concerned", { exact: true }).first()).toBeVisible();
+  await expect(row(page, NADIA)).toContainText("Concerned");
+  await expect(avatar()).toHaveAttribute("data-phase", "loop", { timeout: 6000 });
+  await expect(thread(page).getByText(/How much is it/)).toBeVisible({ timeout: T });
+  await shot("mood-concerned");
+
+  // Switching chats shows the other chat's mood with no transition.
+  await expect(row(page, MEI)).toBeVisible({ timeout: T });
+  await select(page, MEI);
+  await expect(avatar()).toHaveAttribute("data-phase", "loop");
+  await expect(avatar()).toHaveAttribute("alt", /^Customer mood: (Frustrated|Neutral|Reassured)$/);
+});
+
+test("Filters and order: counts follow the API, the filters cut every section but Ended Chats, and the most active customer is on top", async () => {
+  await expect(row(page, JASON)).toBeVisible({ timeout: T });
+  await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
+  await expect(row(page, PRIYA)).toBeVisible({ timeout: T });
+  await expect(filterButton(/^All \(4\)$/)).toBeVisible({ timeout: T });
+
+  const list = await chats();
+  const live = list.filter((c) => c.section !== "ended");
+  const count = (w: "agent" | "customer") => live.filter((c) => c.waitingOn === w).length;
+  await expect(filterButton(/^All \(/)).toHaveText(`All (${live.length})`);
+  await expect(filterButton(/^Waiting on Agent \(/)).toHaveText(`Waiting on Agent (${count("agent")})`, { timeout: T });
+  await expect(filterButton(/^Waiting on Customer \(/)).toHaveText(`Waiting on Customer (${count("customer")})`);
+  expect(count("agent"), "someone is waiting on Chiew").toBeGreaterThan(0);
+
+  // Order: the DOM follows the API. Waiting on Agent comes first, newest customer message on top.
+  const domIds = await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")));
+  const waitingAgent = list.filter((c) => c.waitingOn === "agent");
+  const byActivity = [...waitingAgent].sort((a, b) => Date.parse(b.lastCustomerAt ?? "") - Date.parse(a.lastCustomerAt ?? "")).map((c) => c.id);
+  expect(waitingAgent.map((c) => c.id), "API order: most active first").toEqual(byActivity);
+  expect(domIds.filter((id) => byActivity.includes(id!)), "inbox order: most active first").toEqual(byActivity);
+  const listIds = list.map((c) => c.id);
+  expect(domIds.filter((id) => listIds.includes(id!)).length).toBe(list.length);
+
+  // Waiting on Agent keeps only those chats; Priya (kept warm, not assigned) goes; Ended Chats stays as a section.
+  await filterButton(/^Waiting on Agent/).click();
+  await expect(filterButton(/^Waiting on Agent/)).toHaveAttribute("aria-pressed", "true");
+  const shown = await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")));
+  expect(shown.sort()).toEqual(byActivity.slice().sort());
+  await expect(row(page, PRIYA)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Ended Chats/ })).toBeVisible();
+  await filterButton(/^Waiting on Customer/).click();
+  const cust = list.filter((c) => c.waitingOn === "customer").map((c) => c.id).sort();
+  expect((await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")))).sort()).toEqual(cust);
+  await filterButton(/^All/).click();
+  await expect(row(page, PRIYA)).toBeVisible();
+  await shot("inbox-filters");
+});
+
+test("Overdue: a chat waiting on the agent past the alert time gets the amber Waiting pill, and the row timer ticks", async () => {
+  // agentWaitAlertMin is 0.5 (set in the Settings test): the pill shows 30 s after the customer's last message.
+  const pill = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting \d+ (Min|s)$/).first();
+  await expect(pill).toBeVisible({ timeout: 90_000 });
+  const line = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting on you · \d+:\d{2}$/).first();
+  await expect(line).toBeVisible();
+  const a = await line.textContent();
+  await expect.poll(async () => line.textContent(), { timeout: 5000 }).not.toBe(a);
+  const w = (await chats()).filter((c) => c.waitingOn === "agent");
+  expect(w.some((c) => c.waitLevel === "overdue" || c.waitLevel === "critical")).toBe(true);
+  await shot("inbox-overdue");
+});
+
+test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2 with Closes in, then ends as No Response", async () => {
+  // Chiew closes Mei Ling to free a slot, so Priya is assigned.
+  await select(page, MEI);
+  await clickAction(page, "Use Suggested Reply");
+  await expect(thread(page).getByText(/booked a technician for tomorrow/)).toBeVisible({ timeout: T });
+  await clickAction(page, "Close Chat");
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Resolved", "Pending Technician", "Pending Delivery", "Abuse Policy", "No Response"]);
+  await page.getByRole("menuitemradio", { name: "Pending Technician", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm Close", exact: true }).click();
+  await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
+  await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
+  await select(page, PRIYA);
+  const priyaId = (await chats()).find((c) => /Priya|P•+ N\./.test(c.customerName))!.id;
+  await expect(action(page, "Use Suggested Reply")).toBeVisible({ timeout: T });
+
+  // Reminders on, 0.5 minute first reminder, demo speed (one setting minute is 10 s).
+  const put = await api("PUT", "/v1/settings/chat-timing", { remindersEnabled: true, firstReminderAfterMin: 0.5, reminderCount: 2, betweenRemindersMin: 1, closeAfterFinalMin: 1, agentWaitAlertMin: 0.5, demoSpeed: true });
+  expect(put.status).toBe(200);
+
+  await page.getByRole("button", { name: "More Chat Actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Customer Replies Again (Demo)" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Customer Goes Quiet (Demo)" }).click();
+  await expect.poll(async () => (await api<{ customerQuiet: boolean }>("GET", `/v1/chats/${priyaId}`)).json.customerQuiet).toBe(true);
+  await page.getByRole("button", { name: "More Chat Actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Customer Goes Quiet (Demo)" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Customer Replies Again (Demo)" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+
+  await clickAction(page, "Use Suggested Reply");
+  const priya = row(page, PRIYA);
+  await expect(priya).toContainText("Waiting on customer", { timeout: T });
+  await expect(priya).toContainText(/Reminder 1 of 2/, { timeout: 60_000 });
+  await expect(priya).toContainText(/Reminder 2 of 2 · Closes in \d+:\d{2}/, { timeout: 60_000 });
+  await expect(thread(page).getByText(/Reminder 2 of 2/).first()).toBeVisible({ timeout: T });
+  await shot("reminders");
+  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'chat.reminder_sent' AND target = ?", priyaId)[0].n).toBe(2);
+
+  // Auto-close: Priya moves to Ended Chats as No Response and the slot is free.
+  const ended = page.locator("#inbox-ended");
+  await expect(ended.locator(`[data-chat-id="${priyaId}"]`)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Using 2 of 3 chat slots/)).toBeVisible({ timeout: T });
+  await select(page, PRIYA);
+  await expect(page.getByText("Chat Closed · No Response").first()).toBeVisible({ timeout: T });
+  await expect(composer(page)).toBeDisabled();
+  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'chat.closed_no_response' AND target = ?", priyaId)[0].n).toBe(1);
+  // Ended Chats always show, whatever the filter says.
+  await filterButton(/^Waiting on Agent/).click();
+  await expect(ended.locator(`[data-chat-id="${priyaId}"]`)).toBeVisible();
+  await filterButton(/^All/).click();
+  await shot("closed-no-response");
+});
+
+test("No outside requests and no page errors", async () => {
+  expect(external, "Wi-Fi off: the browser asked only this machine").toEqual([]);
+  expect(pageErrors).toEqual([]);
+  expect(PORTS.web).toBe(5186);
+});

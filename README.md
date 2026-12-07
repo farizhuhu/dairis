@@ -81,6 +81,20 @@ Gold Cases are approved examples of good handling; Playbooks are short checklist
 - **In the Workbench.** The Agent Brief is first in the Airis column (Now, So Far, Next, a recommended Knowledge Article and a recommended Playbook, with the Handover Summary and View Full Timeline inside it); Case Check comes right below. Open Playbook shows numbered steps that Daisy ticks itself from the conversation and system records, and the Gold Case behind them. Open Article and View Gold Case also open inside the Airis column; real cases and worked examples are labelled differently. Back to Agent Brief keeps the conversation and any unsent draft.
 - **Check it.** `tests/e2e/07-gold-cases.spec.ts` walks the demo (section 9 of the design) on its own stack; the backup video runbook ends with the same walk.
 
+## Moods, Inbox Filters and Reminders
+
+The customer's mood shows as a 64 px animated face in the chat header (the DAISY sentiment animations, bundled with the app, so they work with Wi-Fi off). The design is in `docs/inbox-reminders-moods.md`. Simulated data only.
+
+- **Inbox.** Under search, All, Waiting on Agent and Waiting on Customer filter every section except Ended Chats. A chat waiting on you shows `Waiting on you` with a timer; past the alert time it gets an amber pill, and a bold amber one at twice that (it blinks only when Blinking Alerts is on).
+- **Settings.** Open Settings (gear) and choose Chat Timing Settings. The reminders, their timing, the agent wait alert and demo speed are administrator settings. Reminders are on by default; `CHAT_REMINDERS=off` starts them off (the test stacks use it).
+- **Quiet-customer walk.**
+  1. Open Priya and choose the ⋮ menu, Customer Goes Quiet (Demo). It is shown in Simulator mode only.
+  2. Press Use Suggested Reply. The inbox row reads Waiting on customer.
+  3. With the defaults and demo speed on, `Reminder 1 of 2` appears after 30 s, then `Reminder 2 of 2 · Closes in 0:20` 30 s later.
+  4. Airis closes the chat as No Response ("Chat Closed · No Response"); it moves to Ended Chats and its slot is free for the next waiting chat.
+  5. Customer Replies Again (Demo) lets the customer talk again.
+- **Check it.** `tests/e2e/08-inbox-moods.spec.ts` runs on its own stack; the backup video runbook includes the quiet-customer walk.
+
 ## Workbench Design Notes (Option 1, Enterprise Split)
 
 - Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.

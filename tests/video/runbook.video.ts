@@ -138,6 +138,45 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await caption(page, "Polite closure under policy, incident logged, support card for the agent");
   await beat(page, 8000);
 
+  // ---- Priya goes quiet: moods, waiting filters, reminders and the automatic No Response close (1:30)
+  await expect(row(page, PRIYA)).not.toContainText("Waiting for a free slot", { timeout: 40_000 });
+  await caption(page, "Chat Timing: reminders are an administrator setting. Switch them on, with demo speed");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Chat Timing Settings" }).click();
+  const timing = page.getByRole("region", { name: "Chat Timing" });
+  await expect(timing).toBeVisible({ timeout: T });
+  await beat(page, 3000);
+  const reminders = timing.getByRole("switch", { name: "Reminders", exact: true });
+  if ((await reminders.getAttribute("aria-checked")) !== "true") await reminders.click();
+  await timing.getByRole("button", { name: "Save Chat Timing" }).click();
+  await expect(timing.getByRole("status")).toContainText("Saved", { timeout: T });
+  await beat(page, 4000);
+  await goTo(page, "Workbench");
+  await select(page, PRIYA);
+  await caption(page, "Priya: the face shows her mood, and the inbox filters sort who is waiting on whom");
+  await expect(page.getByRole("button", { name: "Use Suggested Reply", exact: true })).toBeVisible({ timeout: T });
+  await beat(page, 4000);
+  await page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name: /^Waiting on Customer/ }).click();
+  await beat(page, 3000);
+  await page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name: /^All/ }).click();
+  await caption(page, "Presenter control: Customer Goes Quiet, so the simulated customer stops replying");
+  await page.getByRole("button", { name: "More Chat Actions" }).click();
+  await beat(page, 2500);
+  await page.getByRole("menuitem", { name: "Customer Goes Quiet (Demo)" }).click();
+  await beat(page, 2000);
+  await clickAction(page, "Use Suggested Reply");
+  await expect(row(page, PRIYA)).toContainText("Waiting on customer", { timeout: T });
+  await caption(page, "Waiting on Customer: Airis sends Reminder 1 of 2 for the agent");
+  await expect(row(page, PRIYA)).toContainText(/Reminder 1 of 2/, { timeout: 90_000 });
+  await beat(page, 3000);
+  await caption(page, "Reminder 2 of 2 warns that the chat will close, with a countdown");
+  await expect(row(page, PRIYA)).toContainText(/Reminder 2 of 2 · Closes in/, { timeout: 90_000 });
+  await beat(page, 5000);
+  await caption(page, "No reply: Airis closes the chat as No Response and the slot is free for the next customer");
+  await expect(page.locator("#inbox-ended").getByRole("button", { name: PRIYA })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText("Chat Closed · No Response").first()).toBeVisible({ timeout: T });
+  await beat(page, 6000);
+
   // ---- Caira: read the mailbox, evaluation with escalation and approval (1:30)
   await goTo(page, "Caira Survey Insights");
   await caption(page, "Caira Survey Insights: Nadia's survey was sent; Mei Ling's and Jason's are held");
