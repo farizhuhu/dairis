@@ -18,10 +18,12 @@ export interface ChatState {
   handover: HandoverOut | null;
   caseCheck: CaseCheckOut | null;
   lastBlock: { original: string; reason: string; rewrite: string } | null;
+  /** Workbench Option 1: the case opened through POST /v1/chats/{id}/case. Closing reuses it. */
+  openedCase: { ticketId: string; action: "new" | "reopen" | "follow_up"; linkedTicket: string | null } | null;
   close: { ticketId: string; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
 }
 
-export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, close: null });
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, close: null });
 
 export function parseState(raw: string | null | undefined): ChatState {
   try {

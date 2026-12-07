@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { schema } from "@dairis/db";
 import { CloseChatResponse, type CloseChat } from "@dairis/contracts";
 import type { z } from "zod";
-import { CaseCheckOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
 import { announceHeld, HELD_DEFAULT, sendSurveyEmail } from "../caira/index.js";
 import { assignWaitingChats } from "../chats/assign.js";
 import { HttpError, type AppContext } from "../context.js";
+import { applyCaseAction, caseCheckOf, setTicketStatus } from "./cases.js";
 import { scenarioOf } from "./panel.js";
 import { parseTicketDraft, ticketStepIndex } from "./scripts.js";
 import { patchState, stateOf } from "./state.js";
@@ -28,29 +28,18 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
 
   const sc = scenarioOf(ctx, chat);
   const state = stateOf(chat);
-  const check =
-    state.caseCheck ??
-    (await ctx.ai.run("case_check", { scenarioId: sc?.id ?? null, step: chat.step }, CaseCheckOut, { chatId })).output;
+  const check = await caseCheckOf(ctx, chat);
   const draft = sc ? parseTicketDraft(sc) : null;
   const now = new Date().toISOString();
   const resolved = reason === "resolved";
 
   // ---- case action ----
-  let ticketId: string;
-  let linkedTicket: string | null = null;
-  const ticketRow = (id: string) => db.select().from(schema.tickets).where(eq(schema.tickets.id, id)).get();
-  if (check.action === "new") {
-    const count = db.select({ n: sql<number>`count(*)` }).from(schema.tickets).get()!.n;
-    ticketId = draft?.ticketId ?? `DEMO-${104300 + count}`;
-    linkedTicket = draft?.linkedTicket ?? check.linkedTicket ?? null;
-    if (ticketRow(ticketId)) db.update(schema.tickets).set({ status: resolved ? "resolved" : "open", closedAt: resolved ? now : null }).where(eq(schema.tickets.id, ticketId)).run();
-    else db.insert(schema.tickets).values({ id: ticketId, customerId: chat.customerId, status: resolved ? "resolved" : "open", category: draft?.category ?? "General › Enquiry", assignedTo: chat.agentId, openedAt: now, closedAt: resolved ? now : null }).run();
-  } else {
-    ticketId = check.linkedTicket ?? draft?.ticketId ?? "";
-    if (!ticketId) throw new HttpError(409, "No ticket to attach this chat to");
-    // reopen puts the ticket back to open; follow-up keeps it open. Only an explicit "resolved" close resolves it.
-    db.update(schema.tickets).set({ status: resolved ? "resolved" : "open", closedAt: resolved ? now : null }).where(eq(schema.tickets.id, ticketId)).run();
-  }
+  // A case opened earlier through POST /v1/chats/{id}/case is reused: no second ticket. Its status follows the close reason as before.
+  const opened = state.openedCase;
+  const applied = opened
+    ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket, ...setTicketStatus(ctx, opened.ticketId, resolved ? "resolved" : "open", now) }
+    : applyCaseAction(ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, resolved ? "resolved" : "open", now);
+  const { ticketId, linkedTicket } = applied;
 
   // ---- incident (abuse policy) ----
   let incidentId: string | null = null;

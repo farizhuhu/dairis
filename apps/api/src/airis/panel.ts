@@ -4,6 +4,7 @@ import { AirisPanel, Emotion } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import type { AppContext } from "../context.js";
 import { airisOf, DEFAULTS, expectedReplies, parseHandover, parseScen, splitPair, suggestedCloseReason } from "./scripts.js";
+import { ticketStatusOf } from "./cases.js";
 import { stateOf } from "./state.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
@@ -43,6 +44,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     closed: null,
     surveyOnClose: null,
     suggestedCloseReason: sc ? suggestedCloseReason(sc) : null,
+    openedCase: state.openedCase ? { ticketId: state.openedCase.ticketId, action: state.openedCase.action, status: ticketStatusOf(ctx, state.openedCase.ticketId) ?? "open" } : null,
   };
   if (!sc) return AirisPanel.parse(base);
 

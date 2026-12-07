@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, ChatList, CloseChat, CloseChatResponse, Intervention, Journey, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, ChatList, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
@@ -60,6 +60,14 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     const chat = mustChat(req.params.id);
     const panel = await ctx.engine.intervene(chat.id, body.number, chat.agentId ?? "unassigned");
     return ChatActionResponse.parse({ chatId: chat.id, panel });
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/case", async (req) => {
+    const body = parseInput(OpenCase, req.body);
+    const chat = mustChat(req.params.id);
+    if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
+    if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
+    return OpenCaseResponse.parse(await ctx.engine.openCase(chat.id, body.action, chat.agentId));
   });
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/close", async (req) => {

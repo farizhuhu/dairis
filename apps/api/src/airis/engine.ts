@@ -2,16 +2,17 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { CheckDraftResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type RevealField } from "@dairis/contracts";
+import { CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import { AbuseOut, CaseCheckOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
 import { checkMessage } from "./check.js";
+import { applyCaseAction, caseCheckOf, ticketStatusOf } from "./cases.js";
 import { closeChat } from "./close.js";
 import { postMessage } from "./messages.js";
 import { buildPanel, scenarioOf } from "./panel.js";
-import { airisOf, DEFAULTS, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
+import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
 import { patchState, stateOf } from "./state.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
@@ -375,6 +376,32 @@ export class Engine {
       const { confidence: _confidence, ...check } = await checkMessage(this.ctx, chat, text);
       this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length });
       return CheckDraftResponse.parse({ chatId, text, check });
+    });
+  }
+
+  // ---------- open case ----------
+
+  /**
+   * POST /v1/chats/:id/case: opens, reopens or attaches to the case Airis recommends, with the ticket logic Close Chat uses.
+   * The action must match the Case Check. Idempotent per chat: the opened case is kept in the chat state and Close Chat reuses it.
+   */
+  openCase(chatId: string, action: "new" | "reopen" | "follow_up", actor: string) {
+    return this.lock(chatId, async () => {
+      const chat = this.live(chatId);
+      const sc = scenarioOf(this.ctx, chat);
+      const check = await caseCheckOf(this.ctx, chat);
+      if (check.action !== action) throw new HttpError(409, `Airis recommends "${check.action}" for this chat, not "${action}"`);
+      const existing = stateOf(chat).openedCase;
+      const view = (c: { ticketId: string; action: typeof action; linkedTicket: string | null }, alreadyOpen: boolean) =>
+        OpenCaseResponse.parse({ chatId, caseAction: c.action, ticketId: c.ticketId, ticketStatus: ticketStatusOf(this.ctx, c.ticketId) ?? "open", linkedTicket: c.linkedTicket, linkedTicketStatus: ticketStatusOf(this.ctx, c.linkedTicket), alreadyOpen });
+      if (existing) return view(existing, true);
+      const draft = sc ? parseTicketDraft(sc) : null;
+      const { ticketId, linkedTicket } = applyCaseAction(this.ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, action === "follow_up" ? "unchanged" : "open", new Date().toISOString());
+      const opened = { ticketId, action, linkedTicket };
+      patchState(this.ctx.db, chatId, { openedCase: opened });
+      this.audit(actor, "case.opened", chatId, { action, ticketId, linkedTicket });
+      this.ctx.bus.publish({ type: "airis.updated", chatId });
+      return view(opened, false);
     });
   }
 
