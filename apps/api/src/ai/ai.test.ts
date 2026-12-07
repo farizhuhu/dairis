@@ -1,0 +1,154 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { loadScenarios } from "@dairis/scenarios";
+import { schema } from "@dairis/db";
+import { buildApp } from "../app.js";
+import { makeTestApp } from "../testing.js";
+import { MockAirisModel } from "./mock.js";
+import { costRm, PRICES_RM_PER_1K } from "./prices.js";
+import { runWithEscalation } from "./escalation.js";
+import { createModels } from "./service.js";
+import { AbuseOut, CaseCheckOut, EmotionOut, HandoverOut, MessageCheckOut, SuggestOut, type AirisModel, type AirisRunResult, type AirisTask } from "./types.js";
+
+const scenarios = loadScenarios().chats;
+const mock = () => new MockAirisModel({ scenarios });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Mock provider", () => {
+  it("is deterministic: the same input gives the same output, tokens, cost and latency", async () => {
+    const m = mock();
+    const input = { scenarioId: "nadia-roaming", step: 3, text: "I guarantee you won’t pay anything extra." };
+    const a = await m.run("message_check", input, MessageCheckOut);
+    const b = await mock().run("message_check", input, MessageCheckOut);
+    expect(a).toEqual(b);
+    expect(a.model).toBe("mock-airis-1");
+    expect(a.tokensIn).toBeGreaterThan(100);
+    expect(a.tokensOut).toBeGreaterThan(0);
+    expect(a.costRm).toBe(costRm("mock-airis-1", a.tokensIn, a.tokensOut));
+    expect(a.latencyMs).toBeGreaterThan(0);
+  });
+
+  it("answers each task from the scenario script", async () => {
+    const m = mock();
+    const at = { scenarioId: "nadia-roaming", step: 3 };
+    expect((await m.run("handover_summary", at, HandoverOut)).output).toMatchObject({ intent: "roaming_activation", language: "English" });
+    expect((await m.run("emotion", at, EmotionOut)).output.emotion).toBe("Concerned");
+    expect((await m.run("emotion", { ...at, step: 5 }, EmotionOut)).output.emotion).toBe("Positive");
+    expect((await m.run("suggest_reply", { ...at, step: 2 }, SuggestOut)).output.reply).toContain("you’re verified");
+    expect((await m.run("abuse_detect", { ...at, text: "How much is it?" }, AbuseOut)).output.abusive).toBe(false);
+    expect((await m.run("abuse_detect", { ...at, text: "[abusive language removed]" }, AbuseOut)).output.abusive).toBe(true);
+    const verdicts = await Promise.all(["nadia-roaming", "mei-ling-wifi", "jason-sim-abuse"].map((scenarioId) => m.run("case_check", { scenarioId, step: 0 }, CaseCheckOut)));
+    expect(verdicts.map((v) => v.output.action)).toEqual(["new", "reopen", "follow_up"]);
+    expect(verdicts.map((v) => v.output.confidence)).toEqual([0.94, 0.96, 0.97]);
+  });
+
+  it("blocks promises, passes ordinary replies, and rewrites from the script", async () => {
+    const m = mock();
+    const check = (text: string) => m.run("message_check", { scenarioId: "nadia-roaming", step: 3, text }, MessageCheckOut).then((r) => r.output);
+    expect(await check("I guarantee you won't pay anything extra")).toMatchObject({ result: "blocked", reason: "unconfirmed_promise", rewrite: expect.stringContaining("RM 38") });
+    expect((await check("I promise it will be fixed today")).result).toBe("blocked");
+    expect((await check("Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.")).result).toBe("passed");
+  });
+
+  it("leaves survey_insight and evaluate for Phase 5", async () => {
+    await expect(mock().run("survey_insight", {}, z.unknown())).rejects.toThrow(/Phase 5/);
+  });
+
+  it("makes no network call", async () => {
+    const f = vi.fn(() => Promise.reject(new Error("network is off")));
+    vi.stubGlobal("fetch", f);
+    await mock().run("emotion", { scenarioId: "jason-sim-abuse", step: 3 }, EmotionOut);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("has a price for every mock model", () => {
+    expect(Object.keys(PRICES_RM_PER_1K)).toEqual(["mock-airis-1", "mock-airis-ref-1"]);
+    expect(() => costRm("nope", 1, 1)).toThrow();
+  });
+});
+
+/** A fake model that answers with the next scripted confidence. */
+const fake = (name: string, confidences: number[]): AirisModel & { calls: number } => {
+  const m = {
+    provider: "mock" as const,
+    model: name,
+    calls: 0,
+    async run<T>(_t: AirisTask, _i: unknown, schema: z.ZodType<T>): Promise<AirisRunResult<T>> {
+      const confidence = confidences[m.calls++] ?? 0;
+      return { output: schema.parse("ok"), confidence, model: name, tokensIn: 10, tokensOut: 2, costRm: 0.001, latencyMs: 5 };
+    },
+  };
+  return m;
+};
+
+describe("escalation routing", () => {
+  const route = async (primary: number, reference: number, threshold = 0.8) => {
+    const p = fake("distilled", [primary]);
+    const r = fake("reference", [reference]);
+    const out = await runWithEscalation(p, r, "emotion", {}, z.string(), threshold);
+    return { route: out.route, models: out.calls.map((c) => c.result.model), used: out.result.model };
+  };
+  it("stays on the distilled model at or above the threshold", async () => {
+    expect(await route(0.8, 0.99)).toEqual({ route: "distilled_only", models: ["distilled"], used: "distilled" });
+  });
+  it("re-runs on the reference model below the threshold", async () => {
+    expect(await route(0.79, 0.9)).toEqual({ route: "reference_model", models: ["distilled", "reference"], used: "reference" });
+  });
+  it("marks for a human reviewer when the reference model is still below", async () => {
+    expect(await route(0.5, 0.79)).toEqual({ route: "human_reviewer", models: ["distilled", "reference"], used: "reference" });
+  });
+  it("honours a different threshold", async () => {
+    expect((await route(0.85, 0.99, 0.9)).route).toBe("reference_model");
+  });
+});
+
+describe("provider selection and metering", () => {
+  it("picks the mock by default and refuses providers that are not configured", () => {
+    expect(createModels({}, scenarios).primary.model).toBe("mock-airis-1");
+    expect(() => createModels({ AI_PROVIDER: "openai" }, scenarios)).toThrow(/not configured/);
+    expect(() => createModels({ AI_PROVIDER: "anthropic" }, scenarios)).toThrow(/not configured/);
+    expect(() => createModels({ AI_PROVIDER: "banana" }, scenarios)).toThrow(/Unknown AI_PROVIDER/);
+  });
+
+  it("the API will not start on a provider that is not configured, and does not call the network", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    await expect(makeTestApp({ AI_PROVIDER: "openai" })).rejects.toThrow(/not configured/);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("every call writes one ai_usage row and one audit row (provider mock, model mock-airis-1)", async () => {
+    const app = await makeTestApp();
+    try {
+      const before = { usage: app.ctx.db.select().from(schema.aiUsage).all().length, audit: app.ctx.db.select().from(schema.auditEvents).all().length };
+      const out = await app.ctx.ai.run("emotion", { scenarioId: "mei-ling-wifi", step: 2 }, EmotionOut, { chatId: "C-1002" });
+      expect(out).toMatchObject({ route: "distilled_only", model: "mock-airis-1", output: { emotion: "Calm" } });
+      const usage = app.ctx.db.select().from(schema.aiUsage).all();
+      const audit = app.ctx.db.select().from(schema.auditEvents).all();
+      expect(usage).toHaveLength(before.usage + 1);
+      expect(audit).toHaveLength(before.audit + 1);
+      expect(usage.at(-1)).toMatchObject({ task: "emotion", provider: "mock", model: "mock-airis-1", transcriptionMin: 0 });
+      expect(usage.at(-1)!.costRm).toBeGreaterThan(0);
+      const row = audit.at(-1)!;
+      expect(row).toMatchObject({ action: "ai.call", target: "C-1002" });
+      expect(JSON.parse(row.payload!)).toMatchObject({ task: "emotion", provider: "mock", model: "mock-airis-1", route: "distilled_only" });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe("buildApp env", () => {
+  it("reads the provider from the environment passed in", async () => {
+    await expect(buildApp({ env: { AI_PROVIDER: "openai" }, ...(await memory()) })).rejects.toThrow(/not configured/);
+  });
+});
+
+async function memory() {
+  const { DDL, openDb, seed } = await import("@dairis/db");
+  const { sqlite, db } = openDb(":memory:");
+  sqlite.exec(DDL);
+  sqlite.transaction(() => seed(db))();
+  return { db, sqlite };
+}

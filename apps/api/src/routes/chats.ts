@@ -1,17 +1,20 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { ChatDetail, ChatList, Journey, SendMessage, SendMessageResponse } from "@dairis/contracts";
-import { writeAudit } from "../audit/index.js";
-import { checkMessage } from "../airis/check.js";
+import { AirisPanel, ChatAction, ChatActionResponse, ChatDetail, ChatList, CloseChat, CloseChatResponse, Intervention, Journey, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
 
 export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
+  const mustChat = (id: string) => {
+    const chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, id)).get();
+    if (!chat) throw new HttpError(404, `Chat ${id} not found`);
+    return chat;
+  };
+
   app.get("/v1/chats", async (req) => {
     const { agent } = parseInput(z.object({ agent: z.string().min(1).optional() }), req.query, "query");
     return ChatList.parse({ chats: listChats(ctx.db, agent) });
@@ -25,23 +28,39 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/messages", async (req) => {
     const body = parseInput(SendMessage, req.body);
-    const chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, req.params.id)).get();
-    if (!chat) throw new HttpError(404, `Chat ${req.params.id} not found`);
+    const chat = mustChat(req.params.id);
     if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
-
-    const check = await checkMessage(chat, body.text);
-    let message: { id: string; sender: "agent"; text: string; tag: null; sentAt: string } | null = null;
-    if (check.result === "passed") {
-      message = { id: `msg-${randomUUID()}`, sender: "agent", text: body.text, tag: null, sentAt: new Date().toISOString() };
-      ctx.db.insert(schema.messages).values({ id: message.id, chatId: chat.id, sender: "agent", text: body.text, tag: null, checkResult: check.result, sentAt: message.sentAt }).run();
-    }
-    ctx.bus.publish({ type: "airis.check", chatId: chat.id, check });
-    if (message) ctx.bus.publish({ type: "message.received", chatId: chat.id, from: "agent", text: body.text });
-
-    writeAudit(ctx.db, { actor: chat.agentId, action: "chat.message_sent", target: chat.id, payload: { messageId: message?.id ?? null, check: check.result, length: body.text.length, useRewrite: body.useRewrite ?? false } });
-    return SendMessageResponse.parse({ message, check });
+    return SendMessageResponse.parse(await ctx.engine.send(chat.id, body, chat.agentId));
   });
+
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/actions", async (req) => {
+    const body = parseInput(ChatAction, req.body);
+    const chat = mustChat(req.params.id);
+    const panel = await ctx.engine.action(chat.id, body.type, chat.agentId ?? "unassigned", body.auto ?? false);
+    return ChatActionResponse.parse({ chatId: chat.id, panel });
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/reveal", async (req) => {
+    const { field } = parseInput(RevealFieldBody, req.body);
+    const chat = mustChat(req.params.id);
+    return RevealResponse.parse(await ctx.engine.reveal(chat.id, field, chat.agentId ?? "unassigned"));
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/interventions", async (req) => {
+    const body = parseInput(Intervention, req.body);
+    const chat = mustChat(req.params.id);
+    const panel = await ctx.engine.intervene(chat.id, body.number, chat.agentId ?? "unassigned");
+    return ChatActionResponse.parse({ chatId: chat.id, panel });
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/close", async (req) => {
+    const body = parseInput(CloseChat, req.body);
+    const chat = mustChat(req.params.id);
+    return CloseChatResponse.parse(await ctx.engine.close(chat.id, body.reason, chat.agentId ?? "unassigned"));
+  });
+
+  app.get<{ Params: { id: string } }>("/v1/chats/:id/airis", async (req) => AirisPanel.parse(ctx.engine.panel(mustChat(req.params.id).id)));
 
   app.get<{ Params: { id: string } }>("/v1/customers/:id/journey", async (req) => {
     const customer = ctx.db.select().from(schema.customers).where(eq(schema.customers.id, req.params.id)).get();

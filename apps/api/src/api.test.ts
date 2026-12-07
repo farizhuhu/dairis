@@ -93,7 +93,8 @@ describe("POST /v1/channels/whatsapp/webhook", () => {
     expect(r.statusCode).toBe(200);
     const body = WebhookResponse.parse(r.json());
     expect(body.results[0]).toMatchObject({ chatId: "C-1001", assignedTo: "chiew", duplicate: false });
-    expect(seen).toEqual(["message.received", "chat.assigned"]);
+    // Airis also publishes airis.updated (emotion, case check) once it has read the chat.
+    expect(seen.filter((t) => t !== "airis.updated")).toEqual(["message.received", "chat.assigned"]);
     const chat = ChatDetail.parse((await app.inject("/v1/chats/C-1001")).json());
     expect(chat.section).toBe("pulse");
     expect(chat.messages).toHaveLength(1);
@@ -121,11 +122,21 @@ describe("POST /v1/channels/whatsapp/webhook", () => {
   it("3 slots: the fourth customer waits", async () => {
     await setStatus("available");
     const out = [];
-    for (const p of [PHONES.nadia, PHONES.meiLing, PHONES.jason, PHONES.farid]) out.push(WebhookResponse.parse((await post("/v1/channels/whatsapp/webhook", waPayload(p, "Hello"))).json()).results[0]);
+    // The fourth scripted customer is Priya (C-1004): she arrives while all three slots are busy.
+    for (const p of [PHONES.nadia, PHONES.meiLing, PHONES.jason, PHONES.priya]) out.push(WebhookResponse.parse((await post("/v1/channels/whatsapp/webhook", waPayload(p, "Hello"))).json()).results[0]);
     expect(out.map((o) => o.assignedTo)).toEqual(["chiew", "chiew", "chiew", null]);
     expect(out[3].chatId).toBe("C-1004");
+    const queued = ChatList.parse((await app.inject("/v1/chats")).json()).chats.find((c) => c.id === "C-1004")!;
+    expect(queued).toMatchObject({ queued: true, agentId: null, section: "warm" });
     const mine = ChatList.parse((await app.inject("/v1/chats?agent=chiew")).json());
     expect(mine.chats).toHaveLength(3);
+  });
+  it("a customer with no script gets the next free chat id and still queues", async () => {
+    await setStatus("available");
+    for (const p of [PHONES.nadia, PHONES.meiLing, PHONES.jason]) await post("/v1/channels/whatsapp/webhook", waPayload(p, "Hello"));
+    const r = WebhookResponse.parse((await post("/v1/channels/whatsapp/webhook", waPayload(PHONES.farid, "Hello"))).json()).results[0];
+    expect(r.assignedTo).toBeNull();
+    expect(r.chatId).toBe("C-1004");
   });
   it("404s for an unknown number and 400s for a bad body", async () => {
     expect((await post("/v1/channels/whatsapp/webhook", waPayload("60190009999", "Hi"))).statusCode).toBe(404);

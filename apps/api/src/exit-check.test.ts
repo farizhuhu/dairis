@@ -76,11 +76,12 @@ describe("Phase 2 exit check", () => {
     await app.listen({ port: 0, host: "127.0.0.1" });
     base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
     const session = Session.parse(await (await json("/v1/auth/demo", { mode: "simulator" })).json());
+    const before = app.ctx.bus.size; // the step engine is itself a subscriber
     const stream = await fetch(`${base}/v1/events?token=${session.token}`);
-    expect(app.ctx.bus.size).toBe(1);
+    expect(app.ctx.bus.size).toBe(before + 1);
     const text = await readStream(stream, (t) => t.includes("event: heartbeat"));
     expect(text).toContain("event: heartbeat");
     await new Promise((r) => setTimeout(r, 100));
-    expect(app.ctx.bus.size).toBe(0);
+    expect(app.ctx.bus.size).toBe(before);
   });
 });

@@ -12,6 +12,9 @@ import { authRoutes } from "./routes/auth.js";
 import { agentRoutes } from "./routes/agents.js";
 import { webhookRoutes } from "./routes/webhook.js";
 import { chatRoutes } from "./routes/chats.js";
+import { settingsRoutes } from "./routes/settings.js";
+import { AiService, createModels, thresholdFrom } from "./ai/service.js";
+import { Engine } from "./airis/engine.js";
 
 export type App = FastifyInstance & { ctx: AppContext };
 
@@ -29,10 +32,19 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
     db: opts.db ?? opened!.db,
     sqlite: opts.sqlite ?? opened?.sqlite,
     bus: new EventBus(),
-    env: opts.env ?? { LIVE_PRODUCTION_ENABLED: process.env.LIVE_PRODUCTION_ENABLED, AI_PROVIDER: process.env.AI_PROVIDER, WEB_PORT: process.env.WEB_PORT },
+    env: opts.env ?? {
+      LIVE_PRODUCTION_ENABLED: process.env.LIVE_PRODUCTION_ENABLED,
+      AI_PROVIDER: process.env.AI_PROVIDER,
+      WEB_PORT: process.env.WEB_PORT,
+      AI_CONFIDENCE_THRESHOLD: process.env.AI_CONFIDENCE_THRESHOLD,
+      AIRIS_AUTO_DELAY_MS: process.env.AIRIS_AUTO_DELAY_MS,
+    },
     sessions: new Sessions(),
     scenarios: loadScenarios(),
-  };
+  } as AppContext;
+  // Fails fast on a provider that is not configured (openai, anthropic) instead of calling out.
+  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats), thresholdFrom(ctx.env));
+  ctx.engine = new Engine(ctx);
 
   const app = Fastify({ logger: opts.logger ?? false, forceCloseConnections: true });
   app.setErrorHandler((err, _req, reply) => {
@@ -43,15 +55,17 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   });
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: "Not found" }));
 
-  await app.register(cors, { origin: [`http://localhost:${ctx.env.WEB_PORT ?? 5173}`] });
+  await app.register(cors, { origin: [`http://localhost:${ctx.env.WEB_PORT ?? 5173}`], methods: ["GET", "HEAD", "POST", "PUT", "OPTIONS"] });
   await app.register(healthRoutes, ctx);
   await app.register(authRoutes, ctx);
   await app.register(agentRoutes, ctx);
   await app.register(webhookRoutes, ctx);
   await app.register(chatRoutes, ctx);
+  await app.register(settingsRoutes, ctx);
   await app.register(eventRoutes, ctx);
 
   app.addHook("onClose", async () => {
+    ctx.engine.stop();
     if (!opts.db) ctx.sqlite?.close();
   });
   return Object.assign(app, { ctx }) as unknown as App;

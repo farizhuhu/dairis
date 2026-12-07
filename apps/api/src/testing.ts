@@ -7,7 +7,7 @@ export async function makeTestApp(env: AppEnv = {}) {
   const { sqlite, db } = openDb(":memory:");
   sqlite.exec(DDL);
   sqlite.transaction(() => seed(db))();
-  const app = await buildApp({ db, sqlite, env: { AI_PROVIDER: "mock", HEARTBEAT_MS: 15000, ...env } });
+  const app = await buildApp({ db, sqlite, env: { AI_PROVIDER: "mock", HEARTBEAT_MS: 15000, AIRIS_AUTO_DELAY_MS: 30000, ...env } });
   return app;
 }
 
@@ -15,4 +15,4 @@ export const waPayload = (from: string, body: string, id = `wamid.${Math.random(
   entry: [{ changes: [{ value: { contacts: [{ wa_id: from, profile: { name: "Test" } }], messages: [{ id, from, timestamp: "1765069200", type: "text" as const, text: { body } }] } }] }],
 });
 
-export const PHONES = { nadia: "60120000123", meiLing: "60170002096", jason: "60160007350", farid: "60130004410" };
+export const PHONES = { nadia: "60120000123", meiLing: "60170002096", jason: "60160007350", farid: "60130004410", priya: "60170002290" };
