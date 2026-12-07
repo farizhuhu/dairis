@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, DraftAdvisories } from "@dairis/contracts";
-import { checkDraft } from "../../api/client";
+import { adviseDraft, checkDraft } from "../../api/client";
 import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRewriteCheck, useRewriteFlag, type Block, type DraftState } from "./draft";
 
 /**
@@ -30,14 +30,14 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
     apply(receive(ref.current, request, outcome));
   }, [apply]);
 
-  /** Reply consolidation: advice from the draft check (FR5 questions, FR6 exception). Asked after a short pause in typing; only while the queue has consolidation on. */
+  /** Reply consolidation: rule-based advice from the advise route, never a model call (FR5 questions, FR6 exception). Asked after a short pause in typing; only while the queue has consolidation on. */
   const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories } | null>(null);
   const text = draft.text;
   useEffect(() => {
     if (!consolidationOn || !text.trim() || busy) return;
     let live = true;
     const t = setTimeout(() => {
-      void checkDraft(chatId, text).then((r) => { if (live && r.ok && r.data.advisories) setAdv({ chatId, text, advisories: r.data.advisories }); });
+      void adviseDraft(chatId, text).then((r) => { if (live && r.ok) setAdv({ chatId, text, advisories: r.data.advisories }); });
     }, 700);
     return () => { live = false; clearTimeout(t); };
   }, [chatId, text, consolidationOn, busy]);

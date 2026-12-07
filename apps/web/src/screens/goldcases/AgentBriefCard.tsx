@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import type { AgentBrief, AirisPanel } from "@dairis/contracts";
 import { ArrowIcon, BookIcon, CheckCircleIcon, DocIcon, LayersIcon, SwapIcon, TargetIcon } from "./assistIcons";
 import { intentLabel } from "../workbench/labels";
+import { StatusPill, type Tone } from "../../ui";
+
+const ticketTone = (status: string): Tone => { const k = status.toLowerCase(); return k === "resolved" ? "ok" : k === "disputed" ? "alert" : k === "open" ? "watch" : "neutral"; };
 
 const Row = ({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) => (
   <div className="ab-line">{icon}<span><strong>{label}</strong> · {children}</span></div>
@@ -58,6 +61,15 @@ export function AgentBriefCard({ brief, handover, updated, timelineOpen, onToggl
                 <span>Summary: {handover.summary}</span>
                 <span>Intent: {intentLabel(handover.intent)}</span>
                 <span>Language: {handover.language}</span>
+                {handover.openTickets.length > 0 && (
+                  <span data-row="open-tickets" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>Open Tickets:</span>
+                    {handover.openTickets.map((t) => (
+                      <span key={t.id} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><strong>{t.id}</strong> · {t.title} <StatusPill tone={ticketTone(t.status)}>{t.status}</StatusPill></span>
+                    ))}
+                  </span>
+                )}
+                {handover.lastConversation && <span data-row="last-conversation">Last Conversation: {handover.lastConversation}</span>}
               </div>
             </div>
             <button type="button" className="ab-link" aria-expanded={timelineOpen} onClick={onToggleTimeline}>{timelineOpen ? "Hide Full Timeline" : "View Full Timeline"}</button>

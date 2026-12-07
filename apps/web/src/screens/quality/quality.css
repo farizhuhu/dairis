@@ -20,7 +20,7 @@
 .wa-seg-free { background: var(--purple); border-radius: 4px 0 0 4px; }
 .wa-seg-charged { background: #3B2A99; border-radius: 0 4px 4px 0; }
 .wa-mark { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--ink); }
-.wa-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 190px; gap: 10px; align-items: center; font-size: 14px; }
+.wa-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 300px; gap: 10px; align-items: center; font-size: 14px; }
 .wa-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
 .wa-filters label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; }
 .wa-filters select, .wa-filters input { min-height: 40px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; color: var(--ink); }

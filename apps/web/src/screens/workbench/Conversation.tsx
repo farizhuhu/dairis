@@ -278,8 +278,12 @@ export function Conversation(props: {
         {notice && (
           <div role="status" aria-label={notice.title ?? "Notice"} style={{ border: `1.5px solid ${notice.kind === "greeting_warning" ? "#E0A526" : notice.kind === "greeting_blocked" ? "#F0A7A0" : "var(--purple-200)"}`, background: notice.kind === "greeting_warning" ? "#FFF8E6" : notice.kind === "greeting_blocked" ? "#FEF1EF" : "var(--purple-100)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ flex: "1 1 240px", display: "flex", flexDirection: "column", gap: 2 }}>
-              {notice.title && <strong style={{ fontSize: 14.5 }}>{notice.title}</strong>}
-              {notice.text && <span style={{ fontSize: 13.5 }}>{notice.text}</span>}
+              {notice.kind === "exception"
+                ? <strong style={{ fontSize: 14.5 }}>{[notice.title, notice.text].filter(Boolean).join(" · ")}</strong>
+                : <>
+                    {notice.title && <strong style={{ fontSize: 14.5 }}>{notice.title}</strong>}
+                    {notice.text && <span style={{ fontSize: 13.5 }}>{notice.text}</span>}
+                  </>}
             </span>
             {notice.kind === "greeting_warning" && (
               <span style={{ display: "flex", gap: 8 }}>

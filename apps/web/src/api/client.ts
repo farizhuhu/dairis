@@ -7,7 +7,7 @@ import {
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
-  HoldSendResponse, HoldCancelResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
+  HoldSendResponse, HoldCancelResponse, AdviseDraftResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
   type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
@@ -128,6 +128,8 @@ export const getAssistGoldCase = (chatId: string, goldCaseId: string) => call(`/
 export const getKnowledgeArticle = (id: string) => call(`/v1/knowledge/${enc(id)}`, { schema: KnowledgeArticle });
 
 // ---------- Reply consolidation (docs/reply-consolidation.md) ----------
+/** Rule-based advice while the agent types. Never calls a model (LM4). The full check stays on Send. */
+export const adviseDraft = (id: string, text: string) => post(`/v1/chats/${enc(id)}/messages/advise`, { text }, AdviseDraftResponse);
 export const holdSend = (id: string) => post(`/v1/chats/${enc(id)}/hold/send`, {}, HoldSendResponse);
 export const holdCancel = (id: string) => post(`/v1/chats/${enc(id)}/hold/cancel`, {}, HoldCancelResponse);
 export const getReplyConsolidation = () => call("/v1/settings/reply-consolidation", { schema: ReplyConsolidationSettings });

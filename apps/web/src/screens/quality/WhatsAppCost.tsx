@@ -14,8 +14,6 @@ const RECON_TONE: Record<string, Tone> = { matched: "ok", explained_variance: "w
 const PERIOD: Record<string, string> = { baseline: "Baseline", pilot: "Pilot", live: "Live" };
 const KIND_LABEL = (k: string) => titleCase(k.replace(/_/g, " "));
 const TASKS = ["context_analysis", "suggest_reply", "message_check"];
-/** Rows the seed wrote use this id prefix (docs/reply-consolidation.md section 6); every other LLM call row is from the demo today. */
-const isLiveLlm = (id: string) => !id.startsWith("use-wa-");
 
 const Simulated = () => <StatusPill tone="neutral">Simulated</StatusPill>;
 const Live = () => <StatusPill tone="ok">Live</StatusPill>;
@@ -91,11 +89,11 @@ export function WhatsAppCost({ active }: { active: boolean }) {
                     title={`${m.monthLabel} · ${name}: ${formatCount(b.serviceMessages)} service messages, ${formatCount(b.charged)} charged`}>
                     <span><strong>{m.monthLabel}</strong> · {name}</span>
                     <span className="wa-bar" aria-hidden="true">
-                      <span className="wa-seg-free" style={{ width: `${barPercent(free, scale)}%` }} />
+                      <span className="wa-seg-free" style={{ width: `${barPercent(free, scale)}%`, minWidth: free > 0 ? 3 : 0 }} />
                       {over > 0 && <span className="wa-seg-charged" style={{ width: `${barPercent(over, scale)}%` }} />}
                       <span className="wa-mark" style={{ left: `${barPercent(allowance, scale)}%` }} />
                     </span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatCount(b.serviceMessages)} · {b.chargingActive ? `${formatCount(b.charged)} charged` : "Not charged"}</span>
+                    <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatCount(b.serviceMessages)} total · {formatCount(b.freeUsed)} free · {b.chargingActive ? `${formatCount(b.charged)} charged` : "Not charged"}</span>
                   </div>
                 );
               }))}
@@ -320,12 +318,12 @@ function LogTable({ log, rows }: { log: LogKind; rows: RowsOf }) {
         <table className="q-tbl wa-tbl" aria-label="LLM Call Log">
           <thead><tr><th>When</th><th>Chat</th><th>Task</th><th>Model</th><th className="q-num">Tokens In</th><th className="q-num">Tokens Out</th><th className="q-num">Cached</th><th className="q-num">Full History (Est.)</th><th>Cache Hit</th><th className="q-num">Cost</th><th>Source</th></tr></thead>
           <tbody>
-            {(rows.items as { id: string; at: string; chatId: string | null; task: string; model: string; tokensIn: number; tokensOut: number; tokensCached: number; fullHistoryTokensEst: number | null; cacheHit: boolean; costRm: number }[]).map((c) => (
-              <tr key={c.id} data-live={isLiveLlm(c.id)}>
+            {(rows.items as { id: string; at: string; chatId: string | null; task: string; model: string; tokensIn: number; tokensOut: number; tokensCached: number; fullHistoryTokensEst: number | null; cacheHit: boolean; costRm: number; live: boolean }[]).map((c) => (
+              <tr key={c.id} data-live={c.live}>
                 <td>{whenLabel(c.at)}</td><td className="wa-mono">{c.chatId ?? "–"}</td><td>{KIND_LABEL(c.task)}</td><td>{c.model}</td>
                 <td className="q-num">{formatCount(c.tokensIn)}</td><td className="q-num">{formatCount(c.tokensOut)}</td><td className="q-num">{formatCount(c.tokensCached)}</td>
                 <td className="q-num">{c.fullHistoryTokensEst === null ? "–" : formatCount(c.fullHistoryTokensEst)}</td><td>{c.cacheHit ? "Yes" : "No"}</td><td className="q-num">{formatRm(c.costRm)}</td>
-                <td>{isLiveLlm(c.id) ? <Live /> : <Simulated />}</td>
+                <td>{c.live ? <Live /> : <Simulated />}</td>
               </tr>
             ))}
           </tbody>
