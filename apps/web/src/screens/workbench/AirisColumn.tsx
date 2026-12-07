@@ -7,10 +7,13 @@ import { ChannelIcon, Check } from "./icons";
 import { StateMessage } from "./StateMessage";
 import { caseActionLabel, intentLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
-import type { Loadable } from "./useWorkbench";
+import type { AssistView, Loadable } from "./useWorkbench";
+import { useEffect, useState } from "react";
 import { useSession } from "../../api/session";
 import { Link } from "../../router";
-import { GuidanceCard } from "../goldcases/GuidanceCard";
+import { AgentBriefCard } from "../goldcases/AgentBriefCard";
+import { PlaybookView } from "../goldcases/PlaybookView";
+import { ArticleView, GoldCaseView } from "../goldcases/ReferenceViews";
 import "../goldcases/goldcases.css";
 
 function Card({ title, right, tone = "neutral", children }: { title: string; right?: ReactNode; tone?: Tone; children?: ReactNode }) {
@@ -114,37 +117,55 @@ function JourneyCard({ journey, onRetry }: { journey: Loadable<Journey>; onRetry
   );
 }
 
-export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, onConfirm }: { chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void; onConfirm: (itemId: string, branch?: number) => Promise<string | null> }) {
+export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, chatId, view, setView, tick, updated, onPanel }: {
+  chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void;
+  chatId: string | null; view: AssistView; setView: (v: AssistView) => void; tick: number; updated: boolean; onPanel: (p: AirisPanel) => void;
+}) {
   const p = panel.data;
-  const canNominate = !!useSession()?.permissions?.includes("gold_case.submit");
   const abuseCritical = !!p?.abuse && (p.abuse.warnings >= 2 || p.closed?.reason === "abuse_policy");
+  const canNominate = !!useSession()?.permissions?.includes("gold_case.submit");
+  const [timeline, setTimeline] = useState(false);
+  useEffect(() => { setTimeline(false); }, [chatId]);
+  const opened = chatSelected && !!chatId && view.kind !== "brief";
+  const backLabel = (v: AssistView) => (v.kind === "playbook" ? "Back to Playbook" : "Back to Agent Brief");
+  const open = (v: AssistView) => setView(v);
+  const tag = view.kind === "playbook" ? "Playbook" : view.kind === "article" ? "Article" : view.kind === "gold" ? "Gold Case" : null;
   return (
     <aside aria-label="Airis" className="wb-col" style={{ background: "var(--surface-airis)", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 14 }}>
-      <div style={{ padding: "14px 18px 6px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+      <div className="pb-head" style={{ padding: "14px 18px 6px", flexWrap: "wrap" }}>
         <img src={airisLogo} alt="Airis" style={{ height: 34, width: "auto" }} />
-        <span style={{ fontSize: 14, color: "var(--muted-on-lavender)" }}>{chatSelected ? "Reading this chat and checking every message" : "Waiting for a chat"}</span>
+        {opened && tag ? (<><span className="pb-div" aria-hidden="true" /><span className="pb-tag">{tag}</span></>)
+          : <span style={{ fontSize: 14, color: "var(--muted-on-lavender)" }}>{chatSelected ? "Reading this chat and checking every message" : "Waiting for a chat"}</span>}
       </div>
-      {!chatSelected && <StateMessage kind="empty" title="No Chat Selected" text="Pick a chat and Airis shows its checks here." />}
-      {chatSelected && panel.state === "loading" && !p && <StateMessage kind="loading" title="Loading the Airis Panel" />}
-      {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
-      {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
-      {chatSelected && <CaseCheckCard journey={journey} panel={p} caseState={caseState} onOpenCase={onOpenCase} onRetry={onRetry} />}
-      {p?.guidance && <GuidanceCard guidance={p.guidance} onConfirm={onConfirm} />}
-      {p?.abuse && (
-        <Card title={`Abuse Intervention · ${p.abuse.title}`} tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"}
-          right={<StatusPill tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"} blink={abuseCritical}>{p.abuse.status}</StatusPill>}>
-          {p.abuse.detail}{p.abuse.incidentId ? `\nIncident: ${p.abuse.incidentId}` : ""}
-        </Card>
+      {opened && chatId && view.kind === "playbook" && (
+        <PlaybookView chatId={chatId} playbookId={view.id} tick={tick} onBack={() => open({ kind: "brief" })} onArticle={(id) => open({ kind: "article", id, back: view })} onGold={(id) => open({ kind: "gold", id, back: view })} onPanel={onPanel} />
       )}
-      {p?.support && (
-        <Card title="Agent Support Check" tone="critical" right={<StatusPill tone="critical" blink>Supervisor alerted</StatusPill>}>{p.support}</Card>
-      )}
-      {chatSelected && <JourneyCard journey={journey} onRetry={onRetry} />}
+      {opened && chatId && view.kind === "article" && <ArticleView id={view.id} backLabel={backLabel(view.back)} onBack={() => open(view.back)} />}
+      {opened && chatId && view.kind === "gold" && <GoldCaseView chatId={chatId} id={view.id} backLabel={backLabel(view.back)} onBack={() => open(view.back)} onArticle={(id) => open({ kind: "article", id, back: view })} />}
+      {!opened && (
+        <>
+          {!chatSelected && <StateMessage kind="empty" title="No Chat Selected" text="Pick a chat and Airis shows its checks here." />}
+          {chatSelected && panel.state === "loading" && !p && <StateMessage kind="loading" title="Loading the Airis Panel" />}
+          {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
+          {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
+          {p && (p.brief || p.handover) && (
+            <AgentBriefCard brief={p.brief} handover={p.handover} updated={updated} timelineOpen={timeline} onToggleTimeline={() => setTimeline((v) => !v)}
+              onOpenArticle={(id) => open({ kind: "article", id, back: { kind: "brief" } })} onOpenPlaybook={(id) => open({ kind: "playbook", id })}>
+              {timeline && <div style={{ marginInline: -14 }}><JourneyCard journey={journey} onRetry={onRetry} /></div>}
+            </AgentBriefCard>
+          )}
+          {chatSelected && <CaseCheckCard journey={journey} panel={p} caseState={caseState} onOpenCase={onOpenCase} onRetry={onRetry} />}
+          {p?.abuse && (
+            <Card title={`Abuse Intervention · ${p.abuse.title}`} tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"}
+              right={<StatusPill tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"} blink={abuseCritical}>{p.abuse.status}</StatusPill>}>
+              {p.abuse.detail}{p.abuse.incidentId ? `\nIncident: ${p.abuse.incidentId}` : ""}
+            </Card>
+          )}
+          {p?.support && (
+            <Card title="Agent Support Check" tone="critical" right={<StatusPill tone="critical" blink>Supervisor alerted</StatusPill>}>{p.support}</Card>
+          )}
       {p && (
         <>
-          {p.handover && (
-            <Card title="Handover Summary">{`Path: ${p.handover.path}\nSummary: ${p.handover.summary}\nIntent: ${intentLabel(p.handover.intent)}\nLanguage: ${p.handover.language}`}</Card>
-          )}
           <Card title="Identity Verification" tone={!p.verification.required ? "neutral" : p.verification.verified ? "ok" : "watch"} right={`${p.verification.passed} of ${p.verification.of}`}>
             {!p.verification.required ? "No identity check needed for this request." : p.verification.verified ? "Verified by Airis. The agent sees the result, never the answers." : "Waiting for the customer to pass three approved questions."}
           </Card>
@@ -164,6 +185,8 @@ export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCas
             </Card>
           )}
           {p.surveyOnClose && <Card title="Caira Survey" tone={toneOf(p.surveyOnClose.tone)} right={p.surveyOnClose.status}>{p.surveyOnClose.explanation}</Card>}
+        </>
+      )}
         </>
       )}
     </aside>

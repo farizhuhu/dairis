@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import {
-  GoldCaseRevision, Withdraw, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
+  GoldCaseRevision, Withdraw, ConfirmPlaybookResponse, PlaybookRun, AssistGoldCase, KnowledgeArticle, PlaybookSubmission, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
@@ -111,10 +111,13 @@ export const withdrawGoldCase = (id: string, body: z.infer<typeof Withdraw>) => 
 export const getGoldQueue = () => call("/v1/gold-cases/queue", { schema: GoldQueue });
 export const listPlaybooks = (q: { q?: string; categoryId?: string; status?: string } = {}) => call(`/v1/playbooks${query(q)}`, { schema: PlaybookList });
 export const getPlaybook = (id: string) => call(`/v1/playbooks/${enc(id)}`, { schema: PlaybookDetail });
-export const submitPlaybook = (body: PlaybookContent) => post("/v1/playbooks", body, GoldWriteResponse);
-export const revisePlaybook = (id: string, body: PlaybookContent) => post(`/v1/playbooks/${enc(id)}/revisions`, body, GoldWriteResponse);
+export const submitPlaybook = (body: z.input<typeof PlaybookSubmission>) => post("/v1/playbooks", body, GoldWriteResponse);
+export const revisePlaybook = (id: string, body: z.input<typeof PlaybookSubmission>) => post(`/v1/playbooks/${enc(id)}/revisions`, body, GoldWriteResponse);
 export const decidePlaybook = (id: string, body: ReviewDecision) => post(`/v1/playbooks/${enc(id)}/decision`, body, GoldWriteResponse);
 export const withdrawPlaybook = (id: string, body: z.infer<typeof Withdraw>) => post(`/v1/playbooks/${enc(id)}/withdraw`, body, GoldWriteResponse);
 export const flagPlaybookStp = (id: string, body: z.infer<typeof StpFlag>) => post(`/v1/playbooks/${enc(id)}/stp`, body, GoldWriteResponse);
 export const draftPlaybook = (body: z.infer<typeof PlaybookDraftRequest>) => post("/v1/playbooks/draft", body, PlaybookDraftResponse);
-export const confirmPlaybookItem = (chatId: string, body: z.infer<typeof ConfirmPlaybookItem>) => post(`/v1/chats/${enc(chatId)}/playbook/confirm`, body, ChatActionResponse);
+export const confirmPlaybookItem = (chatId: string, body: z.infer<typeof ConfirmPlaybookItem>) => post(`/v1/chats/${enc(chatId)}/playbook/confirm`, body, ConfirmPlaybookResponse);
+export const getPlaybookRun = (chatId: string, playbookId: string) => call(`/v1/chats/${enc(chatId)}/playbooks/${enc(playbookId)}`, { schema: PlaybookRun });
+export const getAssistGoldCase = (chatId: string, goldCaseId: string) => call(`/v1/chats/${enc(chatId)}/gold-cases/${enc(goldCaseId)}`, { schema: AssistGoldCase });
+export const getKnowledgeArticle = (id: string) => call(`/v1/knowledge/${enc(id)}`, { schema: KnowledgeArticle });

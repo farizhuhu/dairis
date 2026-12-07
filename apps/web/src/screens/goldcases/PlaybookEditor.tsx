@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { GoldWriteResponse, PlaybookContent, PlaybookDifference } from "@dairis/contracts";
-import { draftPlaybook, getGoldTaxonomy, listGoldCases, revisePlaybook, submitPlaybook } from "../../api/client";
+import { draftPlaybook, getKnowledgeArticle, getGoldTaxonomy, listGoldCases, revisePlaybook, submitPlaybook } from "../../api/client";
 import { useSession } from "../../api/session";
 import { Link } from "../../router";
 import { Button, StatusPill } from "../../ui";
@@ -27,6 +27,23 @@ function SignalFields({ idBase, signal, onChange }: { idBase: string; signal: Pl
           <input id={`${idBase}-kw`} type="text" defaultValue={keywordsOf(signal)} onChange={(e) => onChange({ kind: signal.kind, any: parseKeywords(e.target.value) } as PlaybookSignal)} />
         </Field>
       )}
+    </>
+  );
+}
+
+function ItemExtras({ idBase, v, onChange }: { idBase: string; v: { doneLabel: string | null; detail: string | null; articleId: string | null }; onChange: (patch: { doneLabel?: string | null; detail?: string | null; articleId?: string | null }) => void }) {
+  const art = useLoad(() => (v.articleId ? getKnowledgeArticle(v.articleId.trim()) : Promise.resolve({ ok: false as const, status: 0, error: "", unavailable: false })), `art-${v.articleId ?? ""}`);
+  return (
+    <>
+      <Field label="Shown in So Far As" htmlFor={`${idBase}-done`} hint="Short wording for the Agent Brief once this is done, e.g. Identity verified">
+        <input id={`${idBase}-done`} type="text" value={v.doneLabel ?? ""} maxLength={80} onChange={(e) => onChange({ doneLabel: e.target.value })} />
+      </Field>
+      <Field label="Instruction" htmlFor={`${idBase}-detail`} hint="Shown to the agent while this is the current step">
+        <textarea id={`${idBase}-detail`} rows={2} value={v.detail ?? ""} maxLength={400} onChange={(e) => onChange({ detail: e.target.value })} />
+      </Field>
+      <Field label="Knowledge Article" htmlFor={`${idBase}-art`} hint={v.articleId ? (art.data ? `Opens: ${art.data.title}` : art.state === "loading" ? "Checking the article…" : "No approved article has this ID") : "Optional. Enter an article ID such as KB-3101"}>
+        <input id={`${idBase}-art`} type="text" value={v.articleId ?? ""} maxLength={20} onChange={(e) => onChange({ articleId: e.target.value })} />
+      </Field>
     </>
   );
 }
@@ -93,7 +110,7 @@ export function PlaybookEditor({ can, onDone, revise, onCancel }: { can: Can; on
   const submit = async () => {
     setBusy(true); setError(null);
     const body = toContent(s);
-    const r = revise ? await revisePlaybook(revise.id, body) : await submitPlaybook(body);
+    const r = revise ? await revisePlaybook(revise.id, { ...body, resolvedDifferences: diffs }) : await submitPlaybook({ ...body, resolvedDifferences: diffs });
     setBusy(false);
     if (r.ok) { setSent(r.data); onDone(); } else setError(r.error);
   };
@@ -186,6 +203,7 @@ export function PlaybookEditor({ can, onDone, revise, onCancel }: { can: Can; on
             <div className="gc-row" style={{ justifyContent: "space-between" }}><strong>Check {i + 1}</strong><Mover i={i} n={s.verify.length} what={`Check ${i + 1}`} onMove={(d) => set({ verify: move(s.verify, i, d) })} onRemove={() => set({ verify: removeAt(s.verify, i) })} /></div>
             <Field label={`Check ${i + 1} Text`} htmlFor={`pe-v${i}-text`}><input id={`pe-v${i}-text`} type="text" value={v.text} maxLength={200} onChange={(e) => setCheck(i, { ...v, text: e.target.value })} /></Field>
             <SignalFields idBase={`pe-v${i}`} signal={v.signal} onChange={(sig) => setCheck(i, { ...v, signal: sig })} />
+            <ItemExtras idBase={`pe-v${i}`} v={v} onChange={(patch) => setCheck(i, { ...v, ...patch })} />
           </div>
         ))}
         {s.verify.length < 6 && <div><Button variant="secondary" onClick={() => set({ verify: [...s.verify, newCheck()] })}>Add a Check</Button></div>}
@@ -203,6 +221,7 @@ export function PlaybookEditor({ can, onDone, revise, onCancel }: { can: Can; on
               <div style={{ flex: "1 1 280px" }}><Field label={`Step ${i + 1} Text`} htmlFor={`pe-s${i}-text`}><input id={`pe-s${i}-text`} type="text" value={st.text} maxLength={200} onChange={(e) => setStep(i, { ...st, text: e.target.value })} /></Field></div>
             </div>
             {st.kind === "step" && <SignalFields idBase={`pe-s${i}`} signal={st.signal} onChange={(sig) => setStep(i, { ...st, signal: sig })} />}
+            <ItemExtras idBase={`pe-s${i}`} v={st} onChange={(patch) => setStep(i, { ...st, ...patch })} />
             {st.kind === "decision" && (
               <>
                 {st.branches.map((b, bi) => {
@@ -237,6 +256,8 @@ export function PlaybookEditor({ can, onDone, revise, onCancel }: { can: Can; on
         <Field label="Escalate When" htmlFor="pe-escalate"><textarea id="pe-escalate" rows={2} value={s.escalateWhen} maxLength={600} onChange={(e) => set({ escalateWhen: e.target.value })} /></Field>
         <h2>Close When</h2>
         <Field label="Close When" htmlFor="pe-close"><textarea id="pe-close" rows={2} value={s.closeWhen} maxLength={600} onChange={(e) => set({ closeWhen: e.target.value })} /></Field>
+
+        <Field label="Notice" htmlFor="pe-notice" hint="One short guardrail shown under the checklist, e.g. Proceed with activation only after consent."><input id="pe-notice" type="text" value={s.notice} maxLength={200} onChange={(e) => set({ notice: e.target.value })} /></Field>
 
         <h2>Team Scope</h2>
         <div className="gc-row">

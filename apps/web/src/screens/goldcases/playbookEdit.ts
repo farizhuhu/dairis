@@ -3,22 +3,22 @@ import type { PlaybookBranch, PlaybookContent, PlaybookDifference, PlaybookDraft
 
 /** The editor's working copy. Branch "when" may be empty until the reviewer fills it in (the API rejects an empty one). */
 export type EditStep = Omit<PlaybookStep, "branches"> & { branches: (Omit<z.infer<typeof PlaybookBranch>, "when"> & { when: string })[] };
-export type EditCheck = { id: string; text: string; signal: PlaybookSignal };
+export type EditCheck = { id: string; text: string; signal: PlaybookSignal; doneLabel: string | null; detail: string | null; articleId: string | null };
 export type EditorState = {
   categoryId: string; scenarioId: string; title: string; goldCaseIds: string[]; appliesWhen: string;
-  verify: EditCheck[]; steps: EditStep[]; escalateWhen: string; closeWhen: string; teamScope: string[];
+  verify: EditCheck[]; steps: EditStep[]; escalateWhen: string; closeWhen: string; notice: string; teamScope: string[];
 };
 
-export const emptyEditor = (teamScope: string[] = []): EditorState => ({ categoryId: "", scenarioId: "", title: "", goldCaseIds: [], appliesWhen: "", verify: [], steps: [], escalateWhen: "", closeWhen: "", teamScope });
+export const emptyEditor = (teamScope: string[] = []): EditorState => ({ categoryId: "", scenarioId: "", title: "", goldCaseIds: [], appliesWhen: "", verify: [], steps: [], escalateWhen: "", closeWhen: "", notice: "", teamScope });
 
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 export const newStep = (kind: "step" | "decision" = "step"): EditStep => ({
-  id: newId("s"), text: "", kind, signal: { kind: "agent_confirms" }, stpCandidate: false, stpNote: null,
+  id: newId("s"), text: "", kind, signal: { kind: "agent_confirms" }, stpCandidate: false, stpNote: null, doneLabel: null, detail: null, articleId: null,
   branches: kind === "decision" ? [{ when: "", then: "", goldCaseIds: [] }, { when: "", then: "", goldCaseIds: [] }] : [],
 });
-export const newCheck = (): EditCheck => ({ id: newId("v"), text: "", signal: { kind: "agent_confirms" } });
+export const newCheck = (): EditCheck => ({ id: newId("v"), text: "", signal: { kind: "agent_confirms" }, doneLabel: null, detail: null, articleId: null });
 
 export function move<T>(list: T[], index: number, delta: -1 | 1): T[] {
   const to = index + delta;
@@ -55,20 +55,20 @@ export function emptyBranches(steps: EditStep[]): { stepId: string; stepIndex: n
 /** Applies an Airis draft to the editor, keeping the person's scope and the cases they linked. */
 export function fromDraft(prev: EditorState, r: PlaybookDraftResponse): EditorState {
   const d = r.draft;
-  return { ...prev, categoryId: d.categoryId, scenarioId: d.scenarioId, title: d.title, goldCaseIds: d.goldCaseIds, appliesWhen: d.appliesWhen, verify: d.verify, steps: d.steps, escalateWhen: d.escalateWhen, closeWhen: d.closeWhen };
+  return { ...prev, categoryId: d.categoryId, scenarioId: d.scenarioId, title: d.title, goldCaseIds: d.goldCaseIds, appliesWhen: d.appliesWhen, verify: d.verify, steps: d.steps, escalateWhen: d.escalateWhen, closeWhen: d.closeWhen, notice: d.notice ?? "" };
 }
 
 export function fromContent(c: PlaybookContent): EditorState {
-  return { categoryId: c.categoryId, scenarioId: c.scenarioId, title: c.title, goldCaseIds: c.goldCaseIds, appliesWhen: c.appliesWhen, verify: c.verify, steps: c.steps, escalateWhen: c.escalateWhen, closeWhen: c.closeWhen, teamScope: c.teamScope };
+  return { categoryId: c.categoryId, scenarioId: c.scenarioId, title: c.title, goldCaseIds: c.goldCaseIds, appliesWhen: c.appliesWhen, verify: c.verify, steps: c.steps, escalateWhen: c.escalateWhen, closeWhen: c.closeWhen, notice: c.notice ?? "", teamScope: c.teamScope };
 }
 
 /** The body for POST /v1/playbooks. The API validates it again; this only drops blank rows the person never filled. */
 export function toContent(s: EditorState): PlaybookContent {
   return {
     categoryId: s.categoryId, scenarioId: s.scenarioId, title: s.title.trim(), goldCaseIds: s.goldCaseIds, appliesWhen: s.appliesWhen.trim(),
-    verify: s.verify.filter((v) => v.text.trim()).map((v) => ({ ...v, text: v.text.trim() })),
-    steps: s.steps.filter((x) => x.text.trim()).map((x) => ({ ...x, text: x.text.trim() })),
-    escalateWhen: s.escalateWhen.trim(), closeWhen: s.closeWhen.trim(), teamScope: s.teamScope,
+    verify: s.verify.filter((v) => v.text.trim()).map((v) => ({ ...v, text: v.text.trim(), doneLabel: v.doneLabel?.trim() || null, detail: v.detail?.trim() || null, articleId: v.articleId?.trim() || null })),
+    steps: s.steps.filter((x) => x.text.trim()).map((x) => ({ ...x, text: x.text.trim(), doneLabel: x.doneLabel?.trim() || null, detail: x.detail?.trim() || null, articleId: x.articleId?.trim() || null })),
+    escalateWhen: s.escalateWhen.trim(), closeWhen: s.closeWhen.trim(), notice: s.notice.trim() || null, teamScope: s.teamScope,
   };
 }
 

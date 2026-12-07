@@ -3,7 +3,7 @@ import { emptyBranches, emptyEditor, keywordsOf, missingForSubmit, move, newStep
 
 const ready = (): EditorState => ({
   ...emptyEditor(["Kirana Care"]), categoryId: "c", scenarioId: "s", title: "Intermittent line", goldCaseIds: ["GC-1003"], appliesWhen: "The line drops now and then",
-  verify: [{ id: "v1", text: "Identity verified", signal: { kind: "identity_verified" } }],
+  verify: [{ id: "v1", text: "Identity verified", signal: { kind: "identity_verified" }, doneLabel: null, detail: null, articleId: null }],
   steps: [{ ...newStep("step"), id: "s1", text: "Run the line test" }],
   escalateWhen: "The line test fails twice", closeWhen: "The customer confirms it works",
 });

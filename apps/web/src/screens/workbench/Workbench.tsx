@@ -80,7 +80,7 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
               onReveal={wb.reveal} onSend={wb.send} onAct={wb.act} onClose={wb.close} />
           )}
         </main>
-        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} onConfirm={wb.confirmItem} />
+        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} />
       </div>
       {apiActivityVisible && <ApiBarConnected stream={stream} />}
     </div>

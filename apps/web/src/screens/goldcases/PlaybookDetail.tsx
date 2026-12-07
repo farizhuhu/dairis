@@ -50,6 +50,7 @@ function Body({ v, live, canFlag, onFlag, busyStep }: { v: PlaybookVersionView; 
           ))}
         </ol>
       </div>
+      {c.notice && <div className="pb-info"><span>Notice: {c.notice}</span></div>}
       <div className={diff("escalateWhen") ? "gc-changed" : undefined}><strong>Escalate When</strong><Changed on={diff("escalateWhen")} /><div>{c.escalateWhen}</div></div>
       <div className={diff("closeWhen") ? "gc-changed" : undefined}><strong>Close When</strong><Changed on={diff("closeWhen")} /><div>{c.closeWhen}</div></div>
       <div className={diff("teamScope") ? "gc-changed" : undefined}><strong>Team Scope</strong><Changed on={diff("teamScope")} /><div>{c.teamScope.join(", ")}</div></div>

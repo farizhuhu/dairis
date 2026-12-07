@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, confirmPlaybookItem, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
 const idle = <T,>(): Loadable<T> => ({ state: "idle", data: null });
+
+/** Which view the Airis column shows for a chat. The conversation and the draft are never touched by switching. */
+export type AssistView =
+  | { kind: "brief" }
+  | { kind: "playbook"; id: string }
+  | { kind: "article"; id: string; back: AssistView }
+  | { kind: "gold"; id: string; back: AssistView };
+const BRIEF: AssistView = { kind: "brief" };
 
 export type Revealed = { chatId: string; field: FieldName; value: string; until: number };
 
@@ -23,6 +31,11 @@ export function useWorkbench(agentId: string) {
   const [busy, setBusy] = useState(false);
   const [chatsError, setChatsError] = useState<string | null>(null);
   const [caseState, setCaseState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+
+  const [views, setViews] = useState<Record<string, AssistView>>({});
+  const [fresh, setFresh] = useState<Record<string, boolean>>({});
+  const [tick, setTick] = useState(0);
+  const seenKey = useRef<Record<string, string | null>>({});
 
   const selected = useRef<string | null>(null);
   selected.current = selectedId;
@@ -95,12 +108,13 @@ export function useWorkbench(agentId: string) {
     if (!id) return;
     void loadDetail(id);
     void loadPanel(id);
+    setTick((n) => n + 1);
   }, [loadDetail, loadPanel]);
 
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const onEvent = useCallback((e: Event) => {
     // Gold Cases: an approval, withdrawal or suspension changes the guidance. Refetch the panel for the open chat.
-    if (e.type === "guidance.updated") { const id = selected.current; if (id) void loadPanel(id); return; }
+    if (e.type === "guidance.updated") { const id = selected.current; if (id) { void loadPanel(id); setTick((n) => n + 1); } return; }
     if (e.type === "agent.status_changed" || e.type === "chat.assigned" || e.type === "chat.closed") void loadAgent();
     const chatId = "chatId" in e ? e.chatId : null;
     const inboxEvent = e.type.startsWith("chat.") || e.type === "agent.status_changed" || e.type === "message.received" || e.type.startsWith("airis.");
@@ -185,16 +199,23 @@ export function useWorkbench(agentId: string) {
     if (r.ok) { void loadPanel(id); if (customerId) void loadJourney(customerId, id); }
   };
 
-  /** Confirms a playbook item Daisy cannot check, or picks a path at a decision. Returns an error message, or null. */
-  const confirmItem = async (itemId: string, branch?: number): Promise<string | null> => {
+  const view: AssistView = (selectedId ? views[selectedId] : undefined) ?? BRIEF;
+  const setView = (v: AssistView) => {
     const id = selected.current;
-    if (!id) return null;
-    const r = await confirmPlaybookItem(id, branch === undefined ? { itemId } : { itemId, branch });
-    if (selected.current !== id) return null;
-    if (r.ok) { setPanel({ state: "ready", data: r.data.panel }); return null; }
-    void loadPanel(id);
-    return r.unavailable ? "Not available yet" : r.error;
+    if (!id) return;
+    setViews((m) => ({ ...m, [id]: v }));
+    if (v.kind === "playbook") setFresh((m) => ({ ...m, [id]: false }));
   };
+
+  // "Updated" shows on the recommended playbook only when the recommendation changes for this chat, never on every message.
+  const briefKey = panel.data?.brief?.recommendationKey ?? null;
+  const panelChat = panel.data?.chatId ?? null;
+  useEffect(() => {
+    if (!panelChat) return;
+    const prev = seenKey.current[panelChat];
+    seenKey.current[panelChat] = briefKey;
+    if (prev !== undefined && prev !== briefKey && briefKey !== null) setFresh((m) => ({ ...m, [panelChat]: true }));
+  }, [panelChat, briefKey]);
 
   const retryInbox = () => { setChatsError(null); void loadChats(); };
   const retryConversation = () => { const id = selected.current; if (!id) return; setDetail((d) => (d.data ? d : { state: "loading", data: null })); void loadDetail(id); };
@@ -212,5 +233,5 @@ export function useWorkbench(agentId: string) {
     }
   };
 
-  return { chats, chatsError, caseState, confirmItem, openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
+  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
 }
