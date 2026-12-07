@@ -228,8 +228,7 @@ describe("auto-close (no_response)", () => {
     expect(row).toMatchObject({ section: "ended", closeReason: "no_response" });
     expect(h.messages("C-1004").at(-1)).toMatchObject({ sender: "airis", text: h.app.ctx.scenarios.reminders.closed });
     expect(ticketCount()).toBe(tickets);
-    const survey = h.app.ctx.db.select().from(schema.surveys).where(eq(schema.surveys.customerId, "cus-priya")).get()!;
-    expect(survey).toMatchObject({ status: "held", heldReason: h.app.ctx.scenarios.reminders.surveyHeldReason, sentAt: null });
+    expect(h.app.ctx.db.select().from(schema.surveys).where(eq(schema.surveys.customerId, "cus-priya")).all()).toHaveLength(0);
     expect(h.events).toContainEqual({ type: "chat.closed", chatId: "C-1004", reason: "no_response" });
     const closed = h.audits("chat.closed").find((a) => a.target === "C-1004")!;
     expect(closed.actor).toBe("airis");
@@ -239,7 +238,7 @@ describe("auto-close (no_response)", () => {
     // The Airis panel shows the No Response label and a held survey.
     const panel = AirisPanel.parse((await h.app.inject("/v1/chats/C-1004/airis")).json());
     expect(panel.closed).toMatchObject({ label: h.app.ctx.scenarios.reminders.closeLabel, reason: "no_response", ticketId: null });
-    expect(panel.surveyOnClose?.status).toMatch(/Held/);
+    expect(panel.surveyOnClose).toEqual({ status: "Not Sent", tone: "neutral", explanation: "No response from the customer, and no case was opened." });
     // Once ended, the chat is not waited on and not touched again.
     expect((await h.list()).find((c) => c.id === "C-1004")).toMatchObject({ waitingOn: null, reminders: null });
     const count = h.messages("C-1004").length;
@@ -259,6 +258,26 @@ describe("auto-close (no_response)", () => {
     const survey = h.app.ctx.db.select().from(schema.surveys).where(eq(schema.surveys.ticketId, opened.ticketId)).get()!;
     expect(survey).toMatchObject({ status: "held", heldReason: h.app.ctx.scenarios.reminders.surveyHeldReason });
     expect(stateOf(h.chatRow("C-1004")).close).toMatchObject({ ticketId: opened.ticketId, surveyStatus: "held" });
+  });
+
+  it("agent close with no_response and an opened case holds the survey on that ticket", async () => {
+    await h.online();
+    await h.say(PHONES.priya, "Hello?");
+    const opened = (await h.post("/v1/chats/C-1004/case", { action: "new" })).json();
+    const body = CloseChatResponse.parse((await h.post("/v1/chats/C-1004/close", { reason: "no_response" })).json());
+    expect(body).toMatchObject({ ticketId: opened.ticketId, survey: { status: "held", reason: h.app.ctx.scenarios.reminders.surveyHeldReason } });
+    expect(h.app.ctx.db.select().from(schema.tickets).where(eq(schema.tickets.id, opened.ticketId)).get()?.status).toBe("open");
+    expect(h.app.ctx.db.select().from(schema.surveys).where(eq(schema.surveys.ticketId, opened.ticketId)).get()).toMatchObject({ status: "held" });
+    const panel = AirisPanel.parse((await h.app.inject("/v1/chats/C-1004/airis")).json());
+    expect(panel.surveyOnClose?.status).toMatch(/Held/);
+  });
+
+  it("never writes a ticket or survey row with an empty id", async () => {
+    await h.setTiming(ON);
+    const s = await priyaWaiting();
+    await runToClose(s);
+    for (const t of h.app.ctx.db.select().from(schema.tickets).all()) expect(t.id).not.toBe("");
+    for (const v of h.app.ctx.db.select().from(schema.surveys).all()) expect(v.ticketId).not.toBe("");
   });
 
   it("frees the slot and assigns the next waiting chat", async () => {
@@ -292,8 +311,9 @@ describe("auto-close (no_response)", () => {
     const r = await h.post("/v1/chats/C-1004/close", { reason: "no_response" });
     expect(r.statusCode).toBe(200);
     const body = CloseChatResponse.parse(r.json());
-    expect(body).toMatchObject({ ticketId: "", survey: { status: "held", reason: h.app.ctx.scenarios.reminders.surveyHeldReason } });
+    expect(body).toMatchObject({ ticketId: null, survey: { status: "not_sent", surveyId: null, reason: h.app.ctx.scenarios.reminders.surveyHeldReason } });
     expect(ticketCount()).toBe(tickets);
+    expect(h.app.ctx.db.select().from(schema.surveys).where(eq(schema.surveys.customerId, "cus-priya")).all()).toHaveLength(0);
     expect(h.chatRow("C-1004")).toMatchObject({ closeReason: "no_response", section: "ended" });
     const closed = h.audits("chat.closed").find((a) => a.target === "C-1004")!;
     expect(closed.actor).toBe("chiew");

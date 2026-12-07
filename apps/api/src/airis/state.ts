@@ -29,7 +29,7 @@ export interface ChatState {
   reminders: { since: string; sent: number; closesAt: string | null } | null;
   /** Demo control (Simulator mode): the simulator sends no customer replies while this is true. */
   quiet: boolean;
-  close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
+  close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held" | "not_sent"; surveyReason: string | null } | null;
 }
 
 export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, close: null });

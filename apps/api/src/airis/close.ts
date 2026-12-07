@@ -36,13 +36,13 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
 
   // ---- case action ----
   // No Response never resolves, opens or creates a case: an opened case stays as it is, a Reopen or Follow-Up attaches to its linked ticket,
-  // and a chat with no case gets no ticket (ticketId is empty).
+  // and a chat with no case gets no ticket (ticketId is null and no survey row is written).
   const opened = state.openedCase;
   const applied = noResponse
     ? opened
       ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket }
       : check.action === "new"
-        ? { ticketId: "", linkedTicket: null }
+        ? { ticketId: null as string | null, linkedTicket: null }
         : applyCaseAction(ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, "unchanged", now)
     : opened
       ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket, ...setTicketStatus(ctx, opened.ticketId, resolved ? "resolved" : "open", now) }
@@ -70,19 +70,22 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
 
   // ---- survey ----
   const scripted = ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined;
+  // No case and no response: no ticket, so no survey row either (surveys.ticket_id is required). The close reports "not_sent".
+  const noSurvey = !ticketId;
   const status = resolved ? "sent" : "held";
   let surveyId = scripted?.id ?? `S-${chatId}`;
   if (db.select().from(schema.surveys).where(eq(schema.surveys.id, surveyId)).get()) surveyId = `${surveyId}-${randomUUID().slice(0, 4)}`;
   const heldReason = status === "held" ? (noResponse ? ctx.scenarios.reminders.surveyHeldReason : (scripted?.heldReason ?? HELD_DEFAULT)) : null;
-  db.insert(schema.surveys).values({ id: surveyId, ticketId, customerId: chat.customerId, status, heldReason, sentAt: status === "sent" ? now : null }).run();
+  if (!noSurvey) db.insert(schema.surveys).values({ id: surveyId, ticketId, customerId: chat.customerId, status, heldReason, sentAt: status === "sent" ? now : null }).run();
 
   // ---- the chat ----
   const step = sc && !noResponse ? Math.max(chat.step, ticketStepIndex(sc)) : chat.step;
   db.update(schema.chats).set({ section: "ended", closeReason: reason, caseAction: check.action, step }).where(eq(schema.chats.id, chatId)).run();
-  patchState(db, chatId, { policyPending: false, suggestion: null, close: { ticketId: ticketId || null, linkedTicket, incidentId, surveyStatus: status, surveyReason: heldReason } });
+  patchState(db, chatId, { policyPending: false, suggestion: null, close: { ticketId, linkedTicket, incidentId, surveyStatus: noSurvey ? "not_sent" : status, surveyReason: heldReason } });
 
   ctx.bus.publish({ type: "chat.closed", chatId, reason, ...(incidentId ? { incidentId } : {}) });
-  if (status === "sent") await sendSurveyEmail(ctx, surveyId, actor);
+  if (noSurvey) void 0;
+  else if (status === "sent") await sendSurveyEmail(ctx, surveyId, actor);
   else announceHeld(ctx, surveyId, actor);
 
   // the slot is free: fill it from the queue
@@ -90,6 +93,6 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
   for (const e of assigned) ctx.bus.publish(e);
   const assignedChatIds = assigned.flatMap((e) => (e.type === "chat.assigned" ? [e.chatId] : []));
 
-  writeAudit(db, { actor, action: "chat.closed", target: chatId, payload: { reason, trigger, caseAction: check.action, ticketId, linkedTicket, incidentId, survey: { id: surveyId, status }, assignedChatIds } });
-  return CloseChatResponse.parse({ chatId, caseAction: check.action, ticketId, linkedTicket, incidentId, survey: { status, surveyId, reason: heldReason }, assignedChatIds });
+  writeAudit(db, { actor, action: "chat.closed", target: chatId, payload: { reason, trigger, caseAction: check.action, ticketId, linkedTicket, incidentId, survey: noSurvey ? { id: null, status: "not_sent" } : { id: surveyId, status }, assignedChatIds } });
+  return CloseChatResponse.parse({ chatId, caseAction: check.action, ticketId, linkedTicket, incidentId, survey: noSurvey ? { status: "not_sent", surveyId: null, reason: heldReason } : { status, surveyId, reason: heldReason }, assignedChatIds });
 }
