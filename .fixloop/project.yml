@@ -1,0 +1,41 @@
+# Fix-loop contract for dairis. Read by the orchestrator, risk-reviewer and fix-validator.
+project: dairis
+stack: typescript-pnpm-monorepo   # Fastify API, React + Vite web, Node simulator, SQLite via Drizzle
+default_branch: main
+work_branch: claude/lucid-tesla-xux5zd   # session branch; replaces fixloop/<date> in this environment
+gate: ./.fixloop/verify.sh
+
+lanes:
+  typecheck: run      # pnpm typecheck (every workspace package)
+  db_reset: run       # pnpm db:reset rebuilds ./data/airis.db from packages/scenarios
+  unit: run           # pnpm test (vitest: packages/**, apps/**, tests/**/*.test.ts)
+  web_build: run      # vite build of apps/web
+  e2e: run_if_present # Playwright suite in tests/e2e (Phase 8); skipped until it exists
+  lint: skip          # no linter configured in this repo
+  mailpit_live: skip  # Docker daemon is not available in the cloud container; tests use a fake Mailpit
+  real_model: skip    # no OpenAI or Anthropic key in this environment; adapters are tested against fakes
+
+shared_resources:
+  - ./data/airis.db (rebuilt by pnpm db:reset; the API, tests and seed all touch it)
+  - packages/contracts (every app and test depends on these schemas)
+  - packages/db/src/schema.ts and ddl.ts (must stay in step; db test checks)
+  - packages/scenarios/data/*.yaml (seed, simulator, mock provider and tests read them)
+  - ports 4000, 4100, 5173 (dev processes)
+
+never_auto_edit:
+  - .fixloop/verify.sh
+  - .fixloop/issues.jsonl (except status fields by the orchestrator)
+  - .github/workflows/**
+  - apps/web/src/brand/logos/**
+  - docs/reference/**
+  - .env, .env.example secrets
+
+low_risk_globs:
+  - docs/**
+  - "**/*.md"
+
+diff_limits:
+  max_files: 12
+  max_lines: 400
+
+hard_rules: see CLAUDE.md (simulated data only, reveal audited, keys never in browser, Live Production 403)
