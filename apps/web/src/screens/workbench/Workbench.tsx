@@ -3,12 +3,27 @@ import "./workbench.css";
 import { useSession } from "../../api/session";
 import { useEventStream } from "../../api/events";
 import { navigate } from "../../router";
+import { useDisplaySettings } from "../../ui";
+import { StateMessage } from "./StateMessage";
 import { ScreenHeader } from "../../shell/ScreenHeader";
 import { ApiBarConnected } from "../../shell/ApiBarConnected";
 import { AirisColumn } from "./AirisColumn";
 import { Conversation } from "./Conversation";
 import { Inbox } from "./Inbox";
 import { useWorkbench } from "./useWorkbench";
+import type { StreamState } from "../../api/events";
+
+const STREAM_LABEL: Record<StreamState, string> = { connecting: "Connecting", open: "Live", retrying: "Reconnecting" };
+
+/** A quiet connection indicator for the header while the raw API bar is hidden. */
+function Connection({ stream }: { stream: StreamState }) {
+  return (
+    <span role="status" aria-label={`Connection ${STREAM_LABEL[stream]}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--on-chrome-3)", whiteSpace: "nowrap" }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: stream === "open" ? "#7FD6A4" : "#F2C14E" }} />
+      {STREAM_LABEL[stream]}
+    </span>
+  );
+}
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -36,6 +51,7 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
   const wb = useWorkbench(agentId);
   const stream = useEventStream(token, agentId, wb.onEvent);
   const { detail, panel, journey } = wb;
+  const { apiActivityVisible } = useDisplaySettings();
 
   // After a reconnect, catch up on anything missed.
   const { refreshAll } = wb;
@@ -45,25 +61,28 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
   return (
     <div className="wb-root">
       <ScreenHeader>
+        {!apiActivityVisible && <Connection stream={stream} />}
         <StatusControl available={available} since={wb.agent.since} busy={wb.busy} onToggle={wb.toggleStatus} />
       </ScreenHeader>
       <div className="wb-body">
-        <Inbox chats={wb.chats} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} usedSlots={wb.agent.usedSlots} />
+        <Inbox chats={wb.chats} error={wb.chatsError} onRetry={wb.retryInbox} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} usedSlots={wb.agent.usedSlots} />
         <main className="wb-main">
           {!wb.selectedId || !detail.data ? (
-            <div style={{ margin: "auto", padding: 32, textAlign: "center", color: "var(--ink-muted)", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, maxWidth: 420 }}>
-              <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H9l-5 4z" /></svg>
-              <strong style={{ fontSize: 21, color: "var(--ink)" }}>{wb.selectedId ? "Opening the Chat" : available ? "Waiting for a Chat" : "You Are Offline"}</strong>
-              <span>{wb.selectedId ? "One moment while the chat loads." : available ? "Airis starts reading and checking as soon as a chat is assigned." : "Set your status to Available and the chat simulator starts sending WhatsApp chats to your list."}</span>
-            </div>
+            wb.selectedId && detail.state === "error" ? (
+              <StateMessage kind="error" title="Could Not Open the Chat" text="The Airis API did not answer." onRetry={wb.retryConversation} />
+            ) : wb.selectedId ? (
+              <StateMessage kind="loading" title="Opening the Chat" text="One moment while the chat loads." />
+            ) : (
+              <StateMessage kind="empty" title={available ? "Waiting for a Chat" : "You Are Offline"} text={available ? "Airis starts reading and checking as soon as a chat is assigned." : "Set your status to Available and the chat simulator starts sending WhatsApp chats to your list."} />
+            )
           ) : (
             <Conversation detail={detail.data} panel={panel} revealed={wb.revealed} revealNote={wb.revealNote} actionNote={wb.actionNote} busy={wb.busy} agentName={agentName.split(" ")[0]}
               onReveal={wb.reveal} onSend={wb.send} onAct={wb.act} onClose={wb.close} />
           )}
         </main>
-        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} />
+        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} />
       </div>
-      <ApiBarConnected stream={stream} />
+      {apiActivityVisible && <ApiBarConnected stream={stream} />}
     </div>
   );
 }

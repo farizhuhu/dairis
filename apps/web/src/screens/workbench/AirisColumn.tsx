@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import type { AirisPanel, Journey } from "@dairis/contracts";
 import airisLogo from "../../brand/logos/Airis_Logo_Colour.png";
-import { StatusPill, sentenceCase, titleCase, type Tone } from "../../ui";
+import { Button, StatusPill, sentenceCase, titleCase, type Tone } from "../../ui";
+import { caseButtonLabel, journeySummaryText, openedCaseText, ticketStatusLabel, ticketStatusTone } from "./airisView";
+import { ChannelIcon, Check } from "./icons";
+import { StateMessage } from "./StateMessage";
 import { caseActionLabel, intentLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
 import type { Loadable } from "./useWorkbench";
@@ -9,7 +12,7 @@ import type { Loadable } from "./useWorkbench";
 function Card({ title, right, tone = "neutral", children }: { title: string; right?: ReactNode; tone?: Tone; children?: ReactNode }) {
   const t = TONE_STYLE[tone];
   return (
-    <section style={{ margin: "0 18px", background: t.bg, border: `1.5px solid ${t.line}`, borderRadius: 14, padding: "10px 16px", fontSize: 14.5, color: "var(--ink)" }}>
+    <section style={{ margin: "0 14px", background: t.bg, border: `1.5px solid ${t.line}`, borderRadius: 14, padding: "10px 16px", fontSize: 14.5, color: "var(--ink)" }}>
       <h2 style={{ margin: 0, fontSize: 16, lineHeight: "24px", fontWeight: 700, display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 2, alignItems: "center", justifyContent: "space-between", color: "var(--ink)" }}>
         <span>{titleCase(title)}</span>
         {right !== undefined && right !== null && right !== "" && (typeof right === "string"
@@ -28,72 +31,109 @@ const shortDate = (d: string) => {
 };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
-function CaseAndJourney({ journey }: { journey: Loadable<Journey> }) {
-  if (journey.state === "unavailable") return <Card title="Customer Journey" right="Not available yet" />;
-  if (journey.state !== "ready" || !journey.data) return <Card title="Customer Journey" right={journey.state === "error" ? "Could not load" : "Loading"} />;
-  const j = journey.data;
-  const cc = j.caseCheck;
+const channelKey = (text: string) => { const t = text.toLowerCase(); return t.includes("email") ? "email" : t.includes("voice") || t.includes("call") ? "voice" : t.includes("self") ? "self_service" : t.includes("live") ? "live_chat" : "whatsapp"; };
+
+type CaseState = { busy: boolean; error: string | null };
+
+function CaseCheckCard({ journey, panel, caseState, onOpenCase, onRetry }: { journey: Loadable<Journey>; panel: AirisPanel | null; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void }) {
+  if (journey.state === "unavailable") return <Card title="Case Check" right="Not available yet" />;
+  if (journey.state === "error" && !journey.data) return <section style={{ margin: "0 14px" }}><StateMessage kind="error" title="Could Not Load the Case Check" onRetry={onRetry} /></section>;
+  if (!journey.data) return <Card title="Case Check" right="Loading" />;
+  const cc = journey.data.caseCheck;
+  if (!cc) return <Card title="Case Check" right="Nothing to check yet" />;
+  const opened = panel?.openedCase ?? null;
+  const t = TONE_STYLE.info;
   return (
-    <>
-      {cc && (
-        <Card title={`Case Check · ${cc.verdict}`} tone={toneOf(cc.tone)} right={`Confidence ${pct(cc.confidence)}`}>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>{cc.reasons.map((r, i) => <li key={i}>{sentenceCase(r)}</li>)}</ul>
-          {cc.linkedTicket && <div style={{ marginTop: 4 }}>Linked ticket: <strong>{cc.linkedTicket}</strong></div>}
-        </Card>
+    <section aria-label="Case Check" style={{ margin: "0 14px", background: "#fff", border: `2px solid ${t.line}`, borderRadius: 14, padding: "12px 16px", fontSize: 14.5, color: "var(--ink)", boxShadow: "0 2px 8px rgba(93,63,211,0.10)" }}>
+      <h2 style={{ margin: 0, fontSize: 17, lineHeight: "24px", fontWeight: 700, display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 4, alignItems: "center", justifyContent: "space-between", color: "var(--ink)" }}>
+        <span>{titleCase(`Case Check · ${cc.verdict}`)}</span>
+        <StatusPill tone="info">{`Confidence ${pct(cc.confidence)}`}</StatusPill>
+      </h2>
+      <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>{cc.reasons.map((r, i) => <li key={i}>{sentenceCase(r)}</li>)}</ul>
+      {cc.linkedTicket && (
+        <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span>Previous Case <strong style={{ color: "var(--status-info-ink)" }}>{cc.linkedTicket}</strong></span>
+          {cc.linkedTicketStatus && <StatusPill tone={ticketStatusTone(cc.linkedTicketStatus)}>{ticketStatusLabel(cc.linkedTicketStatus)}</StatusPill>}
+        </div>
       )}
-      <Card title="Customer Journey" right={j.headline ?? ""}>
-        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8, whiteSpace: "normal" }}>
-          {j.contacts.map((c) => (
-            <li key={c.id} style={{ display: "flex", gap: 10 }}>
-              <span aria-hidden="true" style={{ flex: "none", width: 8, height: 8, borderRadius: "50%", background: "var(--purple)", marginTop: 7 }} />
-              <span><strong>{shortDate(c.date)}</strong> · {c.channel}{c.ticketId ? ` · ${c.ticketId}` : ""}<br /><span style={{ color: "var(--ink-muted)" }}>{c.summary}</span></span>
-            </li>
-          ))}
-          {j.today && (
-            <li style={{ display: "flex", gap: 10 }}>
-              <span aria-hidden="true" style={{ flex: "none", width: 8, height: 8, borderRadius: "50%", background: "var(--status-ok-strong)", marginTop: 7 }} />
-              <span><strong>Today</strong> · WhatsApp{j.today.summary ? <><br /><span style={{ color: "var(--ink-muted)" }}>{j.today.summary}</span></> : null}</span>
-            </li>
-          )}
-        </ol>
-      </Card>
-    </>
+      <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+        {opened ? (
+          <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--status-ok-bg)", color: "var(--status-ok-ink)", border: "1.5px solid #9AD3B0", borderRadius: 10, padding: "6px 12px", fontWeight: 700 }}>
+            <Check size={16} /> {openedCaseText(opened)}
+            <StatusPill tone={ticketStatusTone(opened.status)}>{ticketStatusLabel(opened.status)}</StatusPill>
+          </div>
+        ) : !panel?.closed ? (
+          <Button disabled={caseState.busy} aria-busy={caseState.busy || undefined} onClick={() => onOpenCase(cc.action)} style={{ borderRadius: 999, padding: "0 20px" }}>
+            {caseState.busy ? "Opening" : caseButtonLabel(cc.action, cc.linkedTicket)}
+          </Button>
+        ) : null}
+        {caseState.error && <span role="alert" style={{ color: "var(--status-alert-ink)", fontSize: 13.5, fontWeight: 600 }}>{caseState.error}</span>}
+      </div>
+    </section>
   );
 }
 
-export function AirisColumn({ chatSelected, panel, journey }: { chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey> }) {
+function JourneyCard({ journey, onRetry }: { journey: Loadable<Journey>; onRetry: () => void }) {
+  if (journey.state === "unavailable") return <Card title="Customer Journey" right="Not available yet" />;
+  if (journey.state === "error" && !journey.data) return <section style={{ margin: "0 14px" }}><StateMessage kind="error" title="Could Not Load the Journey" onRetry={onRetry} /></section>;
+  if (!journey.data) return <Card title="Customer Journey" right="Loading" />;
+  const j = journey.data;
+  const dotted = { flex: "none", width: 8, height: 8, borderRadius: "50%", marginTop: 8 } as const;
+  return (
+    <Card title="Customer Journey" right={journeySummaryText(j.summary) ?? j.headline ?? ""}>
+      {j.contacts.length === 0 && !j.today && <span style={{ color: "var(--ink-muted)" }}>No earlier contacts.</span>}
+      <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10, whiteSpace: "normal" }}>
+        {j.contacts.map((c) => (
+          <li key={c.id} style={{ display: "flex", gap: 10 }}>
+            <span aria-hidden="true" style={{ ...dotted, background: "var(--purple)" }} />
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <ChannelIcon channel={channelKey(c.channel)} size={14} />
+                <strong>{shortDate(c.date)}</strong> · {c.channel}{c.ticketId ? ` · ${c.ticketId}` : ""}
+                {c.ticketId && c.ticketStatus && <StatusPill tone={ticketStatusTone(c.ticketStatus)}>{ticketStatusLabel(c.ticketStatus)}</StatusPill>}
+              </span>
+              <span style={{ color: "var(--ink-muted)" }}>{c.summary}</span>
+            </span>
+          </li>
+        ))}
+        {j.today && (
+          <li style={{ display: "flex", gap: 10 }}>
+            <span aria-hidden="true" style={{ ...dotted, background: "var(--status-ok-strong)" }} />
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ display: "flex", gap: 6, alignItems: "center" }}><ChannelIcon channel={j.today.channel} size={14} /><strong>Today</strong> · WhatsApp</span>
+              {j.today.summary && <span style={{ color: "var(--ink-muted)" }}>{j.today.summary}</span>}
+            </span>
+          </li>
+        )}
+      </ol>
+    </Card>
+  );
+}
+
+export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry }: { chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void }) {
   const p = panel.data;
   const abuseCritical = !!p?.abuse && (p.abuse.warnings >= 2 || p.closed?.reason === "abuse_policy");
   return (
-    <aside aria-label="Airis" className="wb-col" style={{ background: "#E9E9EE", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 12 }}>
-      <div style={{ background: "#fff", padding: "12px 18px", display: "flex", gap: 14, alignItems: "center", borderBottom: "1px solid var(--line)" }}>
+    <aside aria-label="Airis" className="wb-col" style={{ background: "var(--surface-airis)", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 14 }}>
+      <div style={{ padding: "14px 18px 6px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
         <img src={airisLogo} alt="Airis" style={{ height: 34, width: "auto" }} />
-        <span style={{ fontSize: 14, color: "var(--ink-muted)" }}>{chatSelected ? "Reading this chat and checking every message" : "Waiting for a chat"}</span>
+        <span style={{ fontSize: 14, color: "var(--muted-on-lavender)" }}>{chatSelected ? "Reading this chat and checking every message" : "Waiting for a chat"}</span>
       </div>
-      {chatSelected && panel.state === "loading" && <Card title="Airis Panel" right="Loading" />}
+      {!chatSelected && <StateMessage kind="empty" title="No Chat Selected" text="Pick a chat and Airis shows its checks here." />}
+      {chatSelected && panel.state === "loading" && !p && <StateMessage kind="loading" title="Loading the Airis Panel" />}
       {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
-      {chatSelected && panel.state === "error" && !p && <Card title="Airis Panel" right="Could not load" />}
-      {p && (
-        <>
-          {p.ticketDraft && <Card title="Ticket · Airis Draft" tone="ok" right={p.closed ? "Saved" : "Draft"}>{p.ticketDraft}</Card>}
-          {p.abuse && (
-            <Card title={`Abuse Intervention · ${p.abuse.title}`} tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"}
-              right={<StatusPill tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"} blink={abuseCritical}>{p.abuse.status}</StatusPill>}>
-              {p.abuse.detail}{p.abuse.incidentId ? `\nIncident: ${p.abuse.incidentId}` : ""}
-            </Card>
-          )}
-          {p.support && (
-            <Card title="Agent Support Check" tone="critical" right={<StatusPill tone="critical" blink>Supervisor alerted</StatusPill>}>{p.support}</Card>
-          )}
-          {p.closed && (
-            <Card title="Chat Closed" tone="neutral" right={p.closed.label}>
-              {[p.closed.caseAction && `Case: ${caseActionLabel(p.closed.caseAction)}`, p.closed.ticketId && `Ticket: ${p.closed.ticketId}`, p.closed.linkedTicket && `Linked to: ${p.closed.linkedTicket}`, p.closed.incidentId && `Incident: ${p.closed.incidentId}`].filter(Boolean).join("\n")}
-            </Card>
-          )}
-          {p.surveyOnClose && <Card title="Caira Survey" tone={toneOf(p.surveyOnClose.tone)} right={p.surveyOnClose.status}>{p.surveyOnClose.explanation}</Card>}
-        </>
+      {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
+      {chatSelected && <CaseCheckCard journey={journey} panel={p} caseState={caseState} onOpenCase={onOpenCase} onRetry={onRetry} />}
+      {p?.abuse && (
+        <Card title={`Abuse Intervention · ${p.abuse.title}`} tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"}
+          right={<StatusPill tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"} blink={abuseCritical}>{p.abuse.status}</StatusPill>}>
+          {p.abuse.detail}{p.abuse.incidentId ? `\nIncident: ${p.abuse.incidentId}` : ""}
+        </Card>
       )}
-      {chatSelected && <CaseAndJourney journey={journey} />}
+      {p?.support && (
+        <Card title="Agent Support Check" tone="critical" right={<StatusPill tone="critical" blink>Supervisor alerted</StatusPill>}>{p.support}</Card>
+      )}
+      {chatSelected && <JourneyCard journey={journey} onRetry={onRetry} />}
       {p && (
         <>
           {p.handover && (
@@ -106,6 +146,13 @@ export function AirisColumn({ chatSelected, panel, journey }: { chatSelected: bo
           {p.suggestedReply && <Card title="Advice for You" tone="watch">{`Suggested Reply\n${p.suggestedReply}`}</Card>}
           {p.scenario && <Card title="Scenario Identified" tone="ok" right={pct(p.scenario.confidence)}>{`${p.scenario.name}\nAiris names a scenario once confidence reaches 85%.`}</Card>}
           <Card title="Emotion Trend" right={p.emotion ? <StatusPill tone={emotionTone(p.emotion)}>{p.emotion}</StatusPill> : "Not read yet"} />
+          {p.ticketDraft && <Card title="Ticket · Airis Draft" tone="ok" right={p.closed ? "Saved" : "Draft"}>{p.ticketDraft}</Card>}
+          {p.closed && (
+            <Card title="Chat Closed" tone="neutral" right={p.closed.label}>
+              {[p.closed.caseAction && `Case: ${caseActionLabel(p.closed.caseAction)}`, p.closed.ticketId && `Ticket: ${p.closed.ticketId}`, p.closed.linkedTicket && `Linked to: ${p.closed.linkedTicket}`, p.closed.incidentId && `Incident: ${p.closed.incidentId}`].filter(Boolean).join("\n")}
+            </Card>
+          )}
+          {p.surveyOnClose && <Card title="Caira Survey" tone={toneOf(p.surveyOnClose.tone)} right={p.surveyOnClose.status}>{p.surveyOnClose.explanation}</Card>}
         </>
       )}
     </aside>

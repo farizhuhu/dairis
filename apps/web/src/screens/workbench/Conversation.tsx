@@ -1,13 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { AirisPanel } from "@dairis/contracts";
-import type { ChatDetailT, ChatMessageT, CloseReason, FieldName } from "../../api/types";
+import type { ChatDetailT, CloseReason, FieldName } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
+import { blockReasonLabel } from "./labels";
 import { CustomerDetails } from "./CustomerDetails";
 import { RevealButton } from "./RevealButton";
 import { clock, initialsOf } from "./Inbox";
-import { initialCloseReason, sendPayloadFor } from "./actions";
+import { initialCloseReason } from "./actions";
+import { QUEUE_NAME } from "./airisView";
+import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
+import { buildTranscript, verificationCardChip, verificationHeaderChip, type TranscriptEntry } from "./transcript";
+import { useDraft } from "./useDraft";
 import { emotionTone } from "./tone";
-import { blockReasonLabel } from "./labels";
 import type { Loadable, Revealed } from "./useWorkbench";
 
 const REASONS: { id: CloseReason; label: string }[] = [
@@ -16,29 +20,62 @@ const REASONS: { id: CloseReason; label: string }[] = [
   { id: "pending_delivery", label: "Pending Delivery" },
   { id: "abuse_policy", label: "Abuse Policy" },
 ];
+const EXTRA_ACTIONS = new Set(["Verify Identity", "Use Suggested Reply", "Close Chat"]);
 
-function Bubble({ m }: { m: ChatMessageT }) {
-  const time = clock(m.sentAt);
-  if (m.sender === "customer") {
+const small = { fontSize: 12.5, color: "var(--muted-on-lavender)" } as const;
+
+function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntry; customerName: string; agentName: string; verification: AirisPanel["verification"] | null }) {
+  if (e.kind === "verification") {
     return (
-      <div style={{ alignSelf: "flex-start", maxWidth: "80%", background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: "9px 14px" }}>
-        {m.text}
-        <span style={{ display: "block", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>{[m.tag, time].filter(Boolean).join(" ")}</span>
+      <div role="group" aria-label="Identity Verification" style={{ alignSelf: "flex-start", width: "min(86%, 520px)", background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 14, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontWeight: 700, color: "var(--status-info-ink)", fontSize: 14 }}>
+          <Sparkle /> Airis · Identity Verification
+          <StatusPill tone={verification?.verified ? "ok" : "watch"}>{verificationCardChip(verification, e.checks.length)}</StatusPill>
+          <span style={{ marginLeft: "auto", ...small }}>{clock(e.sentAt)}</span>
+        </span>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+          {e.checks.map((c, i) => (
+            <li key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14.5 }}>
+              <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--status-ok-strong)", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Check size={12} /></span>
+              <strong>{c}</strong> · Answer received
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
-  if (m.sender === "airis") {
+  const m = e.message;
+  const time = clock(m.sentAt);
+  if (e.kind === "customer") {
     return (
-      <div style={{ alignSelf: "stretch", margin: "0 3%", background: "var(--status-watch-bg)", border: "1.5px dashed #E0A526", borderRadius: 14, padding: "9px 14px" }}>
-        <span style={{ fontWeight: 700, fontSize: 13, display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 3, color: "var(--status-watch-ink)" }}><span>{m.tag ?? "Airis"}</span><span>{time}</span></span>
+      <div style={{ alignSelf: "flex-start", maxWidth: "82%", display: "flex", gap: 8, alignItems: "flex-end" }}>
+        <Avatar initials={initialsOf(customerName)} size={32} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+          {e.showName && <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>{customerName}</span>}
+          <div style={{ background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: "8px 14px" }}>
+            {m.text}
+            <span style={{ display: "block", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>{[m.tag, time].filter(Boolean).join(" ")}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (e.kind === "airis") {
+    return (
+      <div style={{ alignSelf: "flex-start", width: "min(86%, 560px)", background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 14, padding: "9px 14px" }}>
+        <span style={{ fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6, marginBottom: 3, color: "var(--status-info-ink)" }}>
+          <Sparkle /> <span>Airis</span>{m.tag && <span style={{ fontWeight: 600, ...small }}>· {m.tag}</span>}
+          <span style={{ marginLeft: "auto", fontWeight: 600, ...small }}>{time}</span>
+        </span>
         {m.text}
       </div>
     );
   }
   return (
     <div style={{ alignSelf: "flex-end", maxWidth: "80%", display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-end" }}>
-      <div style={{ background: "var(--purple)", color: "#fff", borderRadius: 14, padding: "9px 14px" }}>{m.text}</div>
-      <span style={{ fontSize: 13, color: "var(--status-info-ink)", fontWeight: 600 }}>{[m.tag, time].filter(Boolean).join(" ")}</span>
+      <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--status-info-ink)" }}>{[agentName, m.tag].filter(Boolean).join(" · ")}</span>
+      <div style={{ background: "var(--purple)", color: "#fff", borderRadius: 14, padding: "8px 14px" }}>{m.text}</div>
+      <span style={{ fontSize: 12, color: "var(--muted-on-lavender)" }}>{time}</span>
     </div>
   );
 }
@@ -49,13 +86,11 @@ export function Conversation(props: {
 }) {
   const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onAct, onClose } = props;
   const p = panel.data;
-  const [text, setText] = useState("");
+  const d = useDraft(detail.id, p, busy);
   const [picking, setPicking] = useState(false);
   const [reason, setReason] = useState<CloseReason | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
-  // Pre-fill the composer with the API's draft for the next step.
-  useEffect(() => { setText(p?.agentDraft ?? ""); setPicking(false); }, [detail.id, p?.step, p?.agentDraft]);
   // Follow the newest message, but only when the agent was already at the bottom (or just opened the chat).
   const atBottom = useRef(true);
   const lastChat = useRef(detail.id);
@@ -64,73 +99,103 @@ export function Conversation(props: {
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    if (lastChat.current !== detail.id) { lastChat.current = detail.id; atBottom.current = true; }
+    if (lastChat.current !== detail.id) { lastChat.current = detail.id; atBottom.current = true; setPicking(false); }
     if (atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [detail.id, detail.messages.length, tagSig, p?.block, revealNote, actionNote, p?.closed]);
+  }, [detail.id, detail.messages.length, tagSig, p?.block, d.view, revealNote, actionNote, p?.closed]);
 
   const closed = !!p?.closed || detail.section === "ended";
   const waiting = detail.agentId === null;
   const label = p?.nextAgentAction ?? null;
   const canType = !closed && !waiting;
+  const extra = label && EXTRA_ACTIONS.has(label) ? label : null;
+  const checking = d.sendBlockedBy === "checking";
 
-  const runNext = () => {
-    if (!label || !p) return;
-    if (label === "Verify Identity") onAct("verify_identity");
-    else if (label === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
-    else { const out = sendPayloadFor(label, p, text); if (out) onSend(out.text, out.useRewrite); }
+  const runExtra = () => {
+    if (!extra || !p) return;
+    if (extra === "Verify Identity") onAct("verify_identity");
+    else if (extra === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
+    else if (p.suggestedReply?.trim()) onSend(p.suggestedReply);
   };
 
+  const emotion = p?.emotion ?? detail.emotion;
+  const vChip = verificationHeaderChip(p?.verification);
   const strip = closed ? p?.closed?.label ?? "Chat ended" : waiting ? "Kept warm by Airis · Waiting for a free slot" : null;
+  const entries = buildTranscript(detail.messages);
+
+  // After a re-block the alert shows what was checked and the rewrite the check offered.
+  const shown = d.view === "alert" && p?.block
+    ? d.draft.status === "blocked" && d.draft.blocked
+      ? { original: d.draft.checkedText ?? p.block.original, reason: d.draft.blocked.reason, rewrite: d.draft.blocked.rewrite ?? p.block.rewrite }
+      : p.block
+    : null;
+
   return (
-    <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <div style={{ padding: "10px 16px", background: "#F0F1F6", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <Avatar initials={initialsOf(detail.customerName)} size={40} />
-        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
-          <span style={{ fontSize: 19, lineHeight: "26px" }}>
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "var(--surface-convo)" }}>
+      <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <Avatar initials={initialsOf(detail.customerName)} size={44} />
+        <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
+          <span style={{ fontSize: 19, lineHeight: "24px" }}>
             <RevealButton chatId={detail.id} field="name" masked={detail.customer.nameMasked} label="customer name" revealed={revealed} onReveal={onReveal} size={19} />
           </span>
-          <span style={{ fontSize: 14, color: "var(--ink-muted)" }}>WhatsApp · <RevealButton chatId={detail.id} field="phone" masked={detail.customer.phoneMasked} label="phone number" revealed={revealed} onReveal={onReveal} size={14} /></span>
+          <span style={{ fontSize: 14, color: "var(--muted-on-lavender)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <ChannelIcon channel={detail.channel} /> <span className="sr-only">{channelName(detail.channel)}</span>
+            <RevealButton chatId={detail.id} field="phone" masked={detail.customer.phoneMasked} label="phone number" revealed={revealed} onReveal={onReveal} size={14} />
+          </span>
         </span>
-        <span style={{ textAlign: "right", fontSize: 13, color: "var(--ink-muted)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-          Emotion
-          {(p?.emotion ?? detail.emotion) ? <StatusPill tone={emotionTone(p?.emotion ?? detail.emotion)}>{p?.emotion ?? detail.emotion}</StatusPill> : <span>Not read yet</span>}
+        <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
+          {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
+          <StatusPill tone={vChip.tone}>{vChip.tone === "ok" ? <Check size={12} /> : null}{vChip.label}</StatusPill>
+          {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
         </span>
+        {!waiting && <span style={{ flexBasis: "100%", fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
       </div>
-      <div style={{ display: "flex", gap: 8, padding: "8px 16px 0", flexWrap: "wrap" }}>
-        {!waiting && <StatusPill tone="watch">Assigned to {agentName} · Daisy Queue: General</StatusPill>}
-        {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
+      <div style={{ flex: "none" }}>
+        <CustomerDetails key={detail.id} detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />
       </div>
-      <CustomerDetails detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />
-      <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" style={{ flex: "1 1 0", minHeight: 120, padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
-        {detail.messages.map((m) => <Bubble key={m.id} m={m} />)}
+      <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" tabIndex={0} aria-label="Conversation" style={{ flex: "1 1 0", minHeight: 80, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+        {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} />)}
       </div>
-      {p?.block && (
-        <div role="alert" style={{ margin: "0 16px 8px", border: "1.5px solid var(--status-critical-bg)", background: "var(--status-alert-bg)", borderRadius: 14, padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-          <strong style={{ color: "var(--status-alert-ink)", fontSize: 15, display: "flex", gap: 8, alignItems: "center" }}>
-            <StatusPill tone="critical" blink>Message Blocked</StatusPill>
-            {blockReasonLabel(p.block.reason)}
-          </strong>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 200px", border: "1px solid var(--status-critical-bg)", borderRadius: 10, padding: "6px 10px", background: "#fff", fontSize: 13.5 }}>
-              <strong style={{ display: "block", fontSize: 12, color: "var(--ink-muted)" }}>Original</strong>{p.block.original}
-            </div>
-            <div style={{ flex: "1 1 200px", border: "1px solid var(--purple)", borderRadius: 10, padding: "6px 10px", background: "#fff", fontSize: 13.5 }}>
-              <strong style={{ display: "block", fontSize: 12, color: "var(--status-info-ink)" }}>Articulator AI Rewrite</strong>{p.block.rewrite}
+      <div style={{ flex: "none", position: "relative", background: "#fff", borderTop: "1px solid var(--line)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+        {shown && (
+          <div role="alert" style={{ border: "1.5px solid var(--status-critical-bg)", background: "#FEF1EF", borderRadius: 14, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <strong style={{ color: "var(--status-alert-ink)", fontSize: 14.5, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <StatusPill tone="critical" blink><Warn />Message Blocked</StatusPill>
+              {blockReasonLabel(shown.reason)}
+            </strong>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
+              <div style={{ flex: "1 1 180px", border: "1px solid var(--status-critical-bg)", borderRadius: 10, padding: "6px 10px", background: "#fff", fontSize: 13.5 }}>
+                <strong style={{ display: "block", fontSize: 12, color: "var(--muted-on-lavender)" }}>Original</strong>{shown.original}
+              </div>
+              <div style={{ flex: "1 1 180px", border: "1.5px solid var(--purple)", borderRadius: 10, padding: "6px 10px", background: "#fff", fontSize: 13.5 }}>
+                <strong style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--status-info-ink)" }}><Sparkle size={12} /> Articulator AI Rewrite</strong>{shown.rewrite}
+              </div>
+              <Button disabled={busy || checking} onClick={() => void d.applyRewrite(shown.rewrite)} style={{ alignSelf: "center", borderRadius: 999, padding: "0 20px" }}>Use Rewrite</Button>
             </div>
           </div>
-        </div>
-      )}
-      <div style={{ borderTop: "1px solid var(--line)", background: "#fff", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8, position: "relative" }}>
-        <textarea aria-label="Reply" value={closed ? "" : text} disabled={!canType || busy} rows={2}
+        )}
+        {d.view === "applied" && (
+          <div role="status" style={{ border: "1.5px solid #9AD3B0", background: "var(--status-ok-bg)", color: "var(--status-ok-ink)", borderRadius: 12, padding: "6px 12px", fontSize: 14, fontWeight: 600, display: "flex", gap: 8, alignItems: "center" }}>
+            <Check size={16} /> Rewrite applied · Passed the Airis check · Review and send
+          </div>
+        )}
+        {d.draft.status === "error" && (
+          <div role="status" style={{ fontSize: 13, color: "var(--status-watch-ink)", fontWeight: 600 }}>The check did not finish · Airis checks again when you send</div>
+        )}
+        <textarea aria-label="Reply" value={closed ? "" : d.text} disabled={!canType || busy} rows={2}
           placeholder={closed ? "Chat closed." : waiting ? "Waiting for a free slot." : "Type a reply"}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => d.setText(e.target.value)}
           style={{ minHeight: 62, boxSizing: "border-box", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "9px 12px", color: "var(--ink)", fontFamily: "inherit", fontSize: 15, resize: "none", background: canType ? "#fff" : "var(--grey-100)" }} />
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
-            {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "The simulator plays the customer side.")}
+            {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
           </span>
-          {canType && label !== "Send" && text.trim() && <Button variant="secondary" disabled={busy} onClick={() => onSend(text)} style={{ borderRadius: 999 }}>Send</Button>}
-          {canType && label && <Button disabled={busy} onClick={runNext} style={{ borderRadius: 999, padding: "0 22px" }}>{label}</Button>}
+          {canType && extra && <Button variant="primary" disabled={busy} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
+          {canType && (
+            <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend} aria-busy={checking || undefined} onClick={() => onSend(d.text, d.useRewrite || undefined)} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {checking ? "Checking" : <>Send <SendIcon /></>}
+            </Button>
+          )}
         </div>
         {picking && (
           <div role="menu" aria-label="Close reason" style={{ position: "absolute", right: 16, bottom: 64, zIndex: 10, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 4, minWidth: 220 }}>

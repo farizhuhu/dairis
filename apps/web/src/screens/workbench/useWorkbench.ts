@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -21,6 +21,8 @@ export function useWorkbench(agentId: string) {
   const [revealNote, setRevealNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chatsError, setChatsError] = useState<string | null>(null);
+  const [caseState, setCaseState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const selected = useRef<string | null>(null);
   selected.current = selectedId;
@@ -34,8 +36,8 @@ export function useWorkbench(agentId: string) {
   const loadChats = useCallback(async () => {
     // All chats, not only this agent's: queued chats have no agent yet and wait in Kept Warm By AI.
     const r = await listChats();
-    if (r.ok) setChats(r.data.chats);
-    else setChats((c) => c ?? []);
+    if (r.ok) { setChats(r.data.chats); setChatsError(null); }
+    else setChatsError(r.error);
   }, []);
 
   const loadPanel = useCallback(async (id: string) => {
@@ -78,7 +80,7 @@ export function useWorkbench(agentId: string) {
 
   const customerId = chats?.find((c) => c.id === selectedId)?.customerId ?? null;
   useEffect(() => {
-    setRevealed(null); setRevealNote(null); setActionNote(null);
+    setRevealed(null); setRevealNote(null); setActionNote(null); setCaseState({ busy: false, error: null });
     if (!selectedId) { setDetail(idle()); setPanel(idle()); setJourney(idle()); return; }
     setDetail((d) => (d.data?.id === selectedId ? d : { state: "loading", data: null }));
     setPanel({ state: "loading", data: null });
@@ -170,6 +172,21 @@ export function useWorkbench(agentId: string) {
     void loadChats();
   };
 
+  /** Primary action of the Case Check card. The API checks the action matches its recommendation. */
+  const openCaseAction = async (action: "new" | "reopen" | "follow_up") => {
+    const id = selected.current;
+    if (!id) return;
+    setCaseState({ busy: true, error: null });
+    const r = await openCase(id, action);
+    if (selected.current !== id) return;
+    setCaseState({ busy: false, error: r.ok ? null : r.unavailable ? "Not available yet" : r.error });
+    if (r.ok) { void loadPanel(id); if (customerId) void loadJourney(customerId, id); }
+  };
+
+  const retryInbox = () => { setChatsError(null); void loadChats(); };
+  const retryConversation = () => { const id = selected.current; if (!id) return; setDetail((d) => (d.data ? d : { state: "loading", data: null })); void loadDetail(id); };
+  const retryAiris = () => { const id = selected.current; if (!id) return; setPanel((p) => ({ ...p, state: "loading" })); setJourney((j) => ({ ...j, state: "loading" })); void loadPanel(id); if (customerId) void loadJourney(customerId, id); };
+
   const reveal = async (field: FieldName) => {
     const id = selected.current;
     if (!id) return;
@@ -182,5 +199,5 @@ export function useWorkbench(agentId: string) {
     }
   };
 
-  return { chats, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
+  return { chats, chatsError, caseState, openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
 }
