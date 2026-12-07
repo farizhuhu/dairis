@@ -22,6 +22,7 @@ const env = (): NodeJS.ProcessEnv => ({
   DATABASE_PATH: DB,
   AI_PROVIDER: "mock",
   CHAT_REMINDERS: "off",
+  REPLY_CONSOLIDATION: "off",
   CHAT_REMINDERS: "off",
   SIM_ARRIVAL_SECONDS: "2",
   SIM_REPLY_MIN_MS: "300",

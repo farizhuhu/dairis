@@ -95,6 +95,21 @@ The customer's mood shows as a 64 px animated face in the chat header (the DAISY
   5. Customer Replies Again (Demo) lets the customer talk again.
 - **Check it.** `tests/e2e/08-inbox-moods.spec.ts` runs on its own stack; the backup video runbook includes the quiet-customer walk.
 
+## WhatsApp Reply Consolidation
+
+Agents' replies to a WhatsApp customer are held for a few seconds and merged, so the customer gets one message instead of several. The design is in `docs/reply-consolidation.md`. Simulated data only: the business numbers use the 000 block and the invoices are fictional.
+
+- **Switch it on.** `REPLY_CONSOLIDATION=off` starts every queue off (the test stacks for specs 01 to 08 use it). Otherwise it is on for all three queues; Settings has the switches.
+- **Demo walk.**
+  1. Open Nadia. Type "Hi Nadia!" and press Send. The notice "Greeting Only" appears; choose Add the Answer.
+  2. Send "Let me check the price for you." It is held and shown as `Held · Merges With Your Answer · Sends Alone in 0:44`.
+  3. Press Send as One Reply on Airis's suggested reply. The answer replaces the waiting note and the chat shows `Held · Sends in 0:09` with Send Now and Edit. It goes out as one message tagged "2 Replies Sent as 1".
+  4. Send a link. It goes out at once as `Sent Separately · Link`.
+  5. Press Send three times on the same draft. The Send button locks for the debounce time, and the LLM Call Log shows one context analysis for the customer message and no extra checks.
+  6. Open Quality and ROI, then WhatsApp Cost: the locked baseline (with its hash), the pilot saving, today's rows marked Live at the top of the Intervention Log, the reconciliation with its explained variance, and the CSV exports.
+  7. In Settings, Reply Consolidation, switch Greeting-Only Mode to Block. A greeting-only reply is now refused.
+- **Check it.** `tests/e2e/09-reply-consolidation.spec.ts` runs on its own stack (ports 4024, 4124 and 5187) and writes nine screenshots to `<E2E_OUT_DIR>/whatsapp/`. The backup video runbook includes the walk.
+
 ## Workbench Design Notes (Option 1, Enterprise Split)
 
 - Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.
