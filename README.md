@@ -71,6 +71,16 @@ Free text also works on the Mock provider: it blocks unconfirmed promises and un
 | `tools/extract-scenarios.mjs` | Rebuilds the scenario YAML from the reference screens after a canvas change |
 | `apps/api`, `apps/web`, `apps/simulator` | The three processes |
 
+## Gold Cases
+
+Gold Cases are approved examples of good handling; Playbooks are short checklists built from them. A second authorised person approves each one before Agent Assist shows it. The full design is in `docs/gold-cases.md`. Simulated data only.
+
+- **Who.** Use the person chip in the header and choose Switch Demo User: Chiew (Agent, submits), Aisyah R. (QA Reviewer) and Daniel T. (Team Lead) review. Submissions go to the first other reviewer, so nobody approves their own.
+- **Where.** Gold Cases in the top bar has Library, Review Queue and Playbooks. Nominate from Quality and ROI (Post-Call Voice Evaluation), from a Workbench chat closed as Resolved, or write an example (type it, or upload one `.txt` or `.md` file up to 50 KB) under New Submission.
+- **Rules you will see.** A QA score is evidence only and never publishes anything. Airis scans for customer identifiers and refuses the submission. Withdrawing a Gold Case removes it from Agent Assist at once and suspends any playbook that cites it. Approving a playbook never authorises automation.
+- **In the Workbench.** The Gold Case Guidance card sits under the Case Check card: the Next Step, a checklist Daisy ticks itself from the conversation and system records, and the cases it came from, with real cases and authored examples labelled differently.
+- **Check it.** `tests/e2e/07-gold-cases.spec.ts` walks the demo (section 9 of the design) on its own stack; the backup video runbook ends with the same walk.
+
 ## Workbench Design Notes (Option 1, Enterprise Split)
 
 - Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.

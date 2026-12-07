@@ -191,6 +191,128 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await expect(r302.getByRole("status")).toContainText("Rubric Proposal Created", { timeout: T });
   await beat(page, 8000);
 
+  // ---- Gold Cases: nominate, review, playbook, approve, withdraw (4:00). Follows docs/gold-cases.md section 9.
+  const switchTo = async (name: string, role: string) => {
+    await page.getByRole("button", { name: /^Signed in as/ }).click();
+    await beat(page, 1200);
+    await page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
+    await expect(page.getByTestId("person-chip")).toHaveText(`${name} · ${role}`, { timeout: T });
+  };
+  const sectionLink = (n: string) => page.getByRole("navigation", { name: "Gold Cases Sections" }).getByRole("link", { name: new RegExp(`^${n}`) });
+  const guidance = () => airis(page).getByRole("region", { name: "Gold Case Guidance" });
+  const APPLIES = "A verified traveller going to Asia for a week or less asks whether their data will work abroad.";
+  const HANDLING = "Verify identity with the three approved checks before discussing the account.\nOffer Asia Roam 7D: RM 38 for 7 days with 5 GB of data, for a trip of 7 days or less.\nNever promise there will be no extra charges.\nSchedule the add-on from the departure date.";
+
+  await goTo(page, "Workbench");
+  await select(page, NADIA);
+  await caption(page, "Gold Case Guidance: a real resolved case and a worked example, labelled differently");
+  await expect(guidance()).toBeVisible({ timeout: T });
+  await beat(page, 6000);
+  await caption(page, "Chiew nominates the closed Resolved chat as a Gold Case. It still needs a second person");
+  await airis(page).getByRole("link", { name: "Nominate as Gold Case" }).click();
+  await expect(page.getByText(/Resolved Case DEMO-104233/)).toBeVisible({ timeout: T });
+  await beat(page, 3500);
+  await page.getByLabel("Title", { exact: true }).fill("Short Trip: Quote Asia Roam 7D and Schedule It");
+  await page.getByLabel("When It Applies", { exact: true }).fill(APPLIES);
+  await page.getByLabel("Recommended Handling", { exact: true }).fill(`${HANDLING}\nThank Nadia for waiting.`);
+  await page.getByRole("checkbox", { name: /I removed customer identifiers/ }).check();
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Submit for Review", exact: true }).click();
+  await caption(page, "Airis scans for customer identifiers and refuses the submission, field by field");
+  await expect(page.getByRole("alert").filter({ hasText: "Remove customer identifiers before submitting" })).toBeVisible({ timeout: T });
+  await beat(page, 6000);
+  await page.getByLabel("Recommended Handling", { exact: true }).fill(HANDLING);
+  await page.getByRole("button", { name: "Submit for Review", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sent to Aisyah R. for review" })).toBeVisible({ timeout: T });
+  await caption(page, "Sent to Aisyah R. for review");
+  await beat(page, 5000);
+
+  await switchTo("Aisyah R.", "QA Reviewer");
+  await goTo(page, "Quality and ROI");
+  await page.getByRole("tab", { name: "Post-Call Voice Evaluation", exact: true }).click();
+  await caption(page, "Aisyah nominates the QA reviewed call. QA 83 out of 100 is evidence, not approval");
+  await page.getByRole("link", { name: "Nominate as Gold Case" }).click();
+  await expect(page.getByText("QA Score 83 / 100")).toBeVisible({ timeout: T });
+  await beat(page, 4000);
+  await page.getByLabel("Title", { exact: true }).fill("Area Outage: Name the Outage, Give an Honest Update");
+  await page.getByLabel("When It Applies", { exact: true }).fill("A customer reports no service and an area outage is already confirmed.");
+  await page.getByLabel("Recommended Handling", { exact: true }).fill("Verify identity first.\nName the outage and say engineers are on site.\nOnly promise a call-back that a follow-up task will deliver.");
+  await page.getByRole("checkbox", { name: /^Highlight turn L0,/ }).check();
+  await page.getByRole("checkbox", { name: /^Highlight turn L4,/ }).check();
+  await page.getByRole("checkbox", { name: /I removed customer identifiers/ }).check();
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Submit for Review", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sent to Daniel T. for review" })).toBeVisible({ timeout: T });
+  await beat(page, 4000);
+
+  await goTo(page, "Gold Cases");
+  await sectionLink("Review Queue").click();
+  await caption(page, "Review Queue: Gold Cases and Playbooks in one list, assigned to me first");
+  await expect(page.locator("tr[data-queue]").first()).toBeVisible({ timeout: T });
+  await beat(page, 5000);
+  await page.locator('tr[data-mine="true"]').first().getByRole("link", { name: /^GC-/ }).first().click();
+  await caption(page, "Same Category: a possible duplicate and cases for the same scenario");
+  await expect(page.getByRole("region", { name: "Same Category" })).toContainText("Possible Duplicate", { timeout: T });
+  await beat(page, 8000);
+  await page.getByLabel("Note or Reason").fill("Same as GC-1001 for a 7-day trip. Add what is different, then resubmit.");
+  await page.getByRole("button", { name: "Return With Reason", exact: true }).click();
+  await caption(page, "Returned with a reason, kept in the history");
+  await expect(page.getByRole("region", { name: "Audit Timeline" })).toContainText(/Returned/, { timeout: T });
+  await beat(page, 5000);
+
+  await sectionLink("Playbooks").click();
+  await page.getByRole("link", { name: "New Playbook" }).click();
+  await caption(page, "Aisyah links two approved cases and asks Airis to draft a playbook");
+  await page.getByLabel("Category", { exact: true }).selectOption("broadband");
+  await page.getByLabel("Scenario", { exact: true }).selectOption("intermittent-connection");
+  await page.getByRole("checkbox", { name: /GC-1003/ }).check();
+  await page.getByRole("checkbox", { name: /GC-1004/ }).check();
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Draft With Airis", exact: true }).click();
+  const diff = page.getByRole("region", { name: "Where the Linked Cases Differ" });
+  await expect(diff).toBeVisible({ timeout: T });
+  await caption(page, "The two cases disagree after the line test. Submit stays off until each path says when");
+  await beat(page, 8000);
+  await diff.getByLabel("When does this path apply?").nth(0).fill("The line test passes");
+  await beat(page, 2500);
+  await diff.getByLabel("When does this path apply?").nth(1).fill("The line test shows a fault");
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Submit for Review", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sent to Daniel T. for review" })).toBeVisible({ timeout: T });
+  await beat(page, 4000);
+
+  await switchTo("Daniel T.", "Team Lead");
+  await sectionLink("Review Queue").click();
+  await caption(page, "Daniel approves the playbook and the QA nomination. Approval is always a second person");
+  await expect(page.locator("tr[data-queue]").first()).toBeVisible({ timeout: T });
+  await beat(page, 4000);
+  for (const kind of [/^PB-/, /^GC-/]) {
+    await sectionLink("Review Queue").click();
+    await page.locator('tr[data-mine="true"]').getByRole("link", { name: kind }).first().click();
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0, { timeout: T });
+    await beat(page, 3500);
+  }
+  await page.goto("/gold-cases/GC-1002");
+  await caption(page, "Daniel withdraws the worked example. PB-2001 is suspended at once");
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  await page.getByLabel("Reason for Withdrawing").fill("The 30-day price changed on 1 December. Rewrite it before it returns.");
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Confirm Withdraw", exact: true }).click();
+  await expect(page.getByText("Withdrawn", { exact: true }).first()).toBeVisible({ timeout: T });
+  await beat(page, 3000);
+  await sectionLink("Playbooks").click();
+  await expect(page.locator('tr[data-pb="PB-2001"]')).toContainText("Suspended", { timeout: T });
+  await beat(page, 5000);
+
+  await switchTo("Chiew", "Agent");
+  await goTo(page, "Workbench");
+  await select(page, NADIA);
+  await caption(page, "Back with Chiew: Nadia's card has lost GC-1002 and the roaming playbook");
+  await expect(guidance().locator('[data-citation="GC-1002"]')).toHaveCount(0, { timeout: T });
+  await beat(page, 6000);
+  await goTo(page, "Quality and ROI");
+
   // ---- Close on the API bar (0:30)
   await caption(page, "Every screen shows the last API call: this is the contract that can later point at Daisy");
   await page.getByText("Airis API", { exact: true }).hover();
