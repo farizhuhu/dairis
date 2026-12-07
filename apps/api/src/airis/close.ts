@@ -5,7 +5,7 @@ import { CloseChatResponse, type CloseChat } from "@dairis/contracts";
 import type { z } from "zod";
 import { CaseCheckOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
-import { sendSurveyEmail } from "../caira/index.js";
+import { announceHeld, HELD_DEFAULT, sendSurveyEmail } from "../caira/index.js";
 import { assignWaitingChats } from "../chats/assign.js";
 import { HttpError, type AppContext } from "../context.js";
 import { scenarioOf } from "./panel.js";
@@ -13,8 +13,6 @@ import { parseTicketDraft, ticketStepIndex } from "./scripts.js";
 import { patchState, stateOf } from "./state.js";
 
 type Reason = z.infer<typeof CloseChat>["reason"];
-
-const HELD_DEFAULT = "Held. The case is open until it is resolved, so no survey is sent yet. The survey sends when the case is resolved.";
 
 /**
  * Closes a chat: applies the case action (new ticket, reopen or follow-up), logs an incident for the abuse policy,
@@ -87,7 +85,8 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
   patchState(db, chatId, { policyPending: false, suggestion: null, close: { ticketId, linkedTicket, incidentId, surveyStatus: status, surveyReason: heldReason } });
 
   ctx.bus.publish({ type: "chat.closed", chatId, reason, ...(incidentId ? { incidentId } : {}) });
-  if (status === "sent") await sendSurveyEmail(ctx, surveyId);
+  if (status === "sent") await sendSurveyEmail(ctx, surveyId, actor);
+  else announceHeld(ctx, surveyId, actor);
 
   // the slot is free: fill it from the queue
   const assigned = assignWaitingChats(db);

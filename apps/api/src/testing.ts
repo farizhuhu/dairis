@@ -7,7 +7,7 @@ export async function makeTestApp(env: AppEnv = {}) {
   const { sqlite, db } = openDb(":memory:");
   sqlite.exec(DDL);
   sqlite.transaction(() => seed(db))();
-  const app = await buildApp({ db, sqlite, env: { AI_PROVIDER: "mock", HEARTBEAT_MS: 15000, AIRIS_AUTO_DELAY_MS: 30000, ...env } });
+  const app = await buildApp({ db, sqlite, env: { AI_PROVIDER: "mock", HEARTBEAT_MS: 15000, AIRIS_AUTO_DELAY_MS: 30000, SMTP_HOST: "", MAILPIT_API: "http://127.0.0.1:1", ...env } });
   return app;
 }
 

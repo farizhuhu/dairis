@@ -8,6 +8,7 @@ voiceEvaluation:
   model: airis-distilled v1.4
   confidence: 0.88
   score: 83
+  callLine: "Voice · 28 Nov, 1:58 pm · 6:04 · Agent Hafiz · Ticket DEMO-103154 · Evaluated 3 minutes after the call ended"
   transcript:
     - t: 00:02
       who: Agent

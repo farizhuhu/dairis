@@ -13,6 +13,10 @@ import { agentRoutes } from "./routes/agents.js";
 import { webhookRoutes } from "./routes/webhook.js";
 import { chatRoutes } from "./routes/chats.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { surveyRoutes } from "./routes/surveys.js";
+import { evaluationRoutes } from "./routes/evaluations.js";
+import { reviewRoutes } from "./routes/reviews.js";
+import { metricsRoutes } from "./routes/metrics.js";
 import { AiService, createModels, thresholdFrom } from "./ai/service.js";
 import { Engine } from "./airis/engine.js";
 
@@ -38,12 +42,16 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       WEB_PORT: process.env.WEB_PORT,
       AI_CONFIDENCE_THRESHOLD: process.env.AI_CONFIDENCE_THRESHOLD,
       AIRIS_AUTO_DELAY_MS: process.env.AIRIS_AUTO_DELAY_MS,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      MAILPIT_API: process.env.MAILPIT_API,
+      SURVEY_FROM: process.env.SURVEY_FROM,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),
   } as AppContext;
   // Fails fast on a provider that is not configured (openai, anthropic) instead of calling out.
-  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats), thresholdFrom(ctx.env));
+  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys), thresholdFrom(ctx.env));
   ctx.engine = new Engine(ctx);
 
   const app = Fastify({ logger: opts.logger ?? false, forceCloseConnections: true });
@@ -62,6 +70,10 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   await app.register(webhookRoutes, ctx);
   await app.register(chatRoutes, ctx);
   await app.register(settingsRoutes, ctx);
+  await app.register(surveyRoutes, ctx);
+  await app.register(evaluationRoutes, ctx);
+  await app.register(reviewRoutes, ctx);
+  await app.register(metricsRoutes, ctx);
   await app.register(eventRoutes, ctx);
 
   app.addHook("onClose", async () => {

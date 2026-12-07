@@ -21,7 +21,7 @@ simulated:
     - { route: human_reviewer, count: 1640 }
   confidenceThreshold: 0.80
   distillation: { casesCompared: 500, distilledAgreement: 0.912, referenceAgreement: 0.946, distilledCostRm: 0.04, referenceCostRm: 0.10 }
-  calibration: { reviewedCases: 1640, overrides: 144, coachingItems: 38, rubricChangesProposed: 3, knowledgeArticlesUpdated: 6 }
+  calibration: { reviewedCases: 1640, overrides: 144, coachingItems: 38, rubricChangesProposed: 3, rubricChangesApproved: 2, knowledgeArticlesUpdated: 6 }
   improvements:
     - { fix: Escalated billing tickets assigned within one working day, from: EV-88140, measure: Repeat contacts on escalated billing cases, before: "18.4%", after: "9.7%", status: verified }
     - { fix: Follow-up task created when a commitment is detected in a call, from: EV-88067, measure: Promised callbacks missed per month, before: "112", after: "21", status: verified }

@@ -19,6 +19,12 @@ export interface AppEnv {
   AI_CONFIDENCE_THRESHOLD?: string | number;
   /** Pause before Airis acts on its own (Pulse Check, warnings), in ms (default 800; must stay under 2000). */
   AIRIS_AUTO_DELAY_MS?: string | number;
+  /** Caira survey email: SMTP to Mailpit, read back through Mailpit's REST API. An empty SMTP_HOST switches sending off. */
+  SMTP_HOST?: string;
+  SMTP_PORT?: string | number;
+  MAILPIT_API?: string;
+  /** Address surveys are sent from and replies come back to. */
+  SURVEY_FROM?: string;
 }
 
 export interface AppContext {

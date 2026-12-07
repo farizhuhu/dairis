@@ -1,13 +1,87 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import type { AppContext } from "../context.js";
+import { MailpitClient, customerEmail, sendMail, type SmtpConfig } from "@dairis/mail";
+import { writeAudit } from "../audit/index.js";
+import { HttpError, type AppContext } from "../context.js";
+
+/** Default reason when a survey is held and surveys.yaml has no text for the ticket. */
+export const HELD_DEFAULT = "Held. The case is open until it is resolved, so no survey is sent yet. The survey sends when the case is resolved.";
+
+export interface MailSetup {
+  /** Undefined when sending is switched off (empty SMTP_HOST). */
+  smtp?: SmtpConfig;
+  mailpit: MailpitClient;
+  from: string;
+}
+
+/** Mail settings from the environment: SMTP_HOST, SMTP_PORT, MAILPIT_API, SURVEY_FROM. Nothing here is a secret. */
+export function mailOf(ctx: AppContext): MailSetup {
+  const { SMTP_HOST, SMTP_PORT, MAILPIT_API, SURVEY_FROM } = ctx.env;
+  const host = SMTP_HOST ?? "localhost";
+  return {
+    smtp: host === "" ? undefined : { host, port: Number(SMTP_PORT ?? 1025) },
+    mailpit: new MailpitClient(MAILPIT_API || "http://localhost:8025"),
+    from: SURVEY_FROM || "caira-survey@kirana.demo",
+  };
+}
+
+type SurveyRow = typeof schema.surveys.$inferSelect;
+type CustomerRow = typeof schema.customers.$inferSelect;
+
+/** "Mei Ling T." gives "Mei Ling". Only the masked name is used. */
+export const firstNameOf = (nameMasked: string) => nameMasked.replace(/\s+[A-Z]\.$/, "").trim();
+
+/** The scripted survey (surveys.yaml) for this id, or today's scripted one for the same case. */
+export const scriptedSurvey = (ctx: AppContext, id: string, ticketId?: string) =>
+  ctx.scenarios.surveys.surveys.find((v) => v.id === id) ?? (ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined);
+
+/** The survey ask from surveys.yaml, filled in. The recipient is a synthetic address that only Mailpit sees. */
+export function composeSurveyEmail(ctx: AppContext, survey: SurveyRow, customer: CustomerRow) {
+  const first = ctx.scenarios.surveys.surveys.find((v) => v.caseRef === survey.ticketId && v.firstName)?.firstName ?? firstNameOf(customer.nameMasked);
+  const filled = ctx.scenarios.surveys.askTemplate.replaceAll("{case}", survey.ticketId).replaceAll("{first}", first);
+  const [head, ...rest] = filled.split("\n");
+  const from = mailOf(ctx).from;
+  return {
+    to: customerEmail(customer.nameMasked),
+    subject: head.replace(/^Subject:\s*/, "").trim(),
+    body: rest.join("\n").trim(),
+    messageId: `<survey-${survey.id}@${from.split("@")[1] ?? "kirana.demo"}>`,
+  };
+}
 
 /**
- * Seam for Caira's survey email. Phase 4: announces the survey on the event stream and nothing more.
- * Phase 5 replaces the body with a real SMTP send through Mailpit; callers and the event stay the same.
+ * Caira's survey email: sends the ask through SMTP to Mailpit, records the outcome and announces survey.sent.
+ * Called by closeChat (Phase 4 seam) and by POST /v1/surveys. Never throws: if Mailpit is down the survey stays "sent"
+ * with an error note (surveys.send_error) so the demo carries on.
  */
-export async function sendSurveyEmail(ctx: AppContext, surveyId: string): Promise<void> {
+export async function sendSurveyEmail(ctx: AppContext, surveyId: string, actor = "caira", trigger = "case_resolved"): Promise<{ auditId: string; delivered: boolean; error: string | null }> {
   const survey = ctx.db.select().from(schema.surveys).where(eq(schema.surveys.id, surveyId)).get();
-  if (!survey || survey.status !== "sent") return;
-  ctx.bus.publish({ type: "survey.sent", surveyId: survey.id, ticketId: survey.ticketId });
+  if (!survey || survey.status === "held") throw new HttpError(409, "A held survey is not sent");
+  const customer = ctx.db.select().from(schema.customers).where(eq(schema.customers.id, survey.customerId)).get();
+  if (!customer) throw new HttpError(404, `Customer ${survey.customerId} not found`);
+  const email = composeSurveyEmail(ctx, survey, customer);
+  const mail = mailOf(ctx);
+  let error: string | null = null;
+  if (!mail.smtp) error = "Mail is not configured (SMTP_HOST is empty)";
+  else {
+    try {
+      await sendMail(mail.smtp, { from: mail.from, to: email.to, subject: email.subject, text: email.body, messageId: email.messageId });
+    } catch (e) {
+      error = (e as Error).message;
+    }
+  }
+  ctx.db.update(schema.surveys).set({ messageId: error ? null : email.messageId, sendError: error }).where(eq(schema.surveys.id, surveyId)).run();
+  const auditId = writeAudit(ctx.db, { actor, action: "survey.sent", target: surveyId, payload: { surveyId, ticketId: survey.ticketId, trigger, to: email.to, delivered: !error, ...(error ? { error } : {}) } });
+  ctx.bus.publish({ type: "survey.sent", surveyId, ticketId: survey.ticketId });
+  return { auditId, delivered: !error, error };
+}
+
+/** A survey held while its case is open: audit row and survey.held event (no email). */
+export function announceHeld(ctx: AppContext, surveyId: string, actor = "caira", trigger = "case_resolved"): string {
+  const survey = ctx.db.select().from(schema.surveys).where(eq(schema.surveys.id, surveyId)).get();
+  if (!survey) throw new HttpError(404, `Survey ${surveyId} not found`);
+  const reason = survey.heldReason ?? HELD_DEFAULT;
+  const auditId = writeAudit(ctx.db, { actor, action: "survey.held", target: surveyId, payload: { surveyId, ticketId: survey.ticketId, trigger, reason } });
+  ctx.bus.publish({ type: "survey.held", surveyId, ticketId: survey.ticketId, reason });
+  return auditId;
 }

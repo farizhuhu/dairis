@@ -76,7 +76,7 @@ export type SurveyFile = z.infer<typeof SurveyFile>;
 
 export const QualityFile = z.object({
   voiceEvaluation: z.object({
-    id: z.string(), customer: z.string(), agent: z.string(), ticket: z.string(), rubric: z.string(), model: z.string(), confidence: z.number(), score: z.number(),
+    id: z.string(), customer: z.string(), agent: z.string(), ticket: z.string(), rubric: z.string(), model: z.string(), confidence: z.number(), score: z.number(), callLine: z.string(),
     transcript: z.array(z.object({ t: z.string(), who: z.string(), text: z.string() })),
     criteria: z.array(z.object({ name: z.string(), result: z.string(), why: z.string(), evidenceLines: z.array(z.number()) })),
   }),
@@ -105,7 +105,7 @@ export const MetricsData = z.object({
     routing: z.array(z.object({ route: RouteKey, count: z.number() })),
     confidenceThreshold: z.number(),
     distillation: z.object({ casesCompared: z.number(), distilledAgreement: z.number(), referenceAgreement: z.number(), distilledCostRm: z.number(), referenceCostRm: z.number() }),
-    calibration: z.object({ reviewedCases: z.number(), overrides: z.number(), coachingItems: z.number(), rubricChangesProposed: z.number(), knowledgeArticlesUpdated: z.number() }),
+    calibration: z.object({ reviewedCases: z.number(), overrides: z.number(), coachingItems: z.number(), rubricChangesProposed: z.number(), rubricChangesApproved: z.number(), knowledgeArticlesUpdated: z.number() }),
     improvements: z.array(z.object({ fix: z.string(), from: z.string(), measure: z.string(), before: z.string(), after: z.string(), status: z.enum(["verified", "measuring"]) })),
   }),
 });
