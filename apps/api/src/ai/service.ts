@@ -5,27 +5,74 @@ import type { ChatScenario, SurveyFile } from "@dairis/scenarios";
 import { writeAudit } from "../audit/index.js";
 import type { AppEnv, Db } from "../context.js";
 import { runWithEscalation } from "./escalation.js";
+import { AnthropicAirisModel, ANTHROPIC_DEFAULT_BASE_URL, ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_DEFAULT_REFERENCE_MODEL } from "./anthropic.js";
 import { MockAirisModel } from "./mock.js";
+import { OpenAiAirisModel, OPENAI_DEFAULT_BASE_URL, OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_REFERENCE_MODEL } from "./openai.js";
+import { setUsdToMyr } from "./prices.js";
 import type { AirisModel, AirisRoute, AirisTask } from "./types.js";
 
 export const DEFAULT_THRESHOLD = 0.8;
 
+/** What was asked for, what is running, and why they differ. Never holds key material. */
+export interface ProviderInfo {
+  requested: string;
+  /** The provider actually in use: mock, openai or anthropic. */
+  active: AirisModel["provider"];
+  /** False when a real provider was requested but could not be set up (its key is missing). */
+  ready: boolean;
+  note?: string;
+}
+
 export interface Models {
   primary: AirisModel;
   reference: AirisModel;
+  info?: ProviderInfo;
 }
 
-/** Chooses the provider from AI_PROVIDER. Only mock exists in this phase; real adapters are Phase 7 and never touch the network here. */
+const nonEmpty = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
+
+/** Free-text mode: typed replies are checked as written and the model plays the customer. Off unless FREE_TEXT_MODE=true. */
+export const freeTextOn = (env: AppEnv) => String(env.FREE_TEXT_MODE ?? "").toLowerCase() === "true";
+
+/**
+ * Chooses the provider from AI_PROVIDER: mock (default, offline), anthropic or openai.
+ * A real provider without its key does not stop the API: it falls back to mock, logs one warning (never any key text)
+ * and says so in GET /v1/meta. An unknown AI_PROVIDER is still a configuration error.
+ */
 export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile): Models {
-  const name = (env.AI_PROVIDER ?? "mock").toLowerCase();
-  if (name === "mock") {
+  const requested = (env.AI_PROVIDER ?? "mock").trim().toLowerCase() || "mock";
+  setUsdToMyr(env.USD_TO_MYR);
+  const mock = (info: ProviderInfo): Models => ({
+    primary: new MockAirisModel({ scenarios, surveys, model: "mock-airis-1" }),
+    reference: new MockAirisModel({ scenarios, surveys, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
+    info,
+  });
+  if (requested === "mock") return mock({ requested, active: "mock", ready: true });
+  if (requested !== "openai" && requested !== "anthropic") throw new Error(`Unknown AI_PROVIDER "${env.AI_PROVIDER}". Use "mock", "anthropic" or "openai".`);
+
+  const keyName = requested === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+  const apiKey = nonEmpty(requested === "anthropic" ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY);
+  if (!apiKey) {
+    const note = `AI_PROVIDER=${requested} was requested but ${keyName} is not set, so Airis is using the Mock provider.`;
+    console.warn(`[airis] ${note}`);
+    return mock({ requested, active: "mock", ready: false, note });
+  }
+  const timeoutMs = Number(env.AI_TIMEOUT_MS) > 0 ? Number(env.AI_TIMEOUT_MS) : undefined;
+  const retryDelayMs = env.AI_RETRY_DELAY_MS !== undefined && env.AI_RETRY_DELAY_MS !== "" && Number(env.AI_RETRY_DELAY_MS) >= 0 ? Number(env.AI_RETRY_DELAY_MS) : undefined;
+  if (requested === "anthropic") {
+    const base = { apiKey, baseUrl: nonEmpty(env.ANTHROPIC_BASE_URL) ?? ANTHROPIC_DEFAULT_BASE_URL, timeoutMs, retryDelayMs, effort: env.ANTHROPIC_EFFORT };
     return {
-      primary: new MockAirisModel({ scenarios, surveys, model: "mock-airis-1" }),
-      reference: new MockAirisModel({ scenarios, surveys, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
+      primary: new AnthropicAirisModel({ ...base, model: nonEmpty(env.ANTHROPIC_MODEL) ?? ANTHROPIC_DEFAULT_MODEL }),
+      reference: new AnthropicAirisModel({ ...base, model: nonEmpty(env.ANTHROPIC_REFERENCE_MODEL) ?? ANTHROPIC_DEFAULT_REFERENCE_MODEL }),
+      info: { requested, active: "anthropic", ready: true },
     };
   }
-  if (name === "openai" || name === "anthropic") throw new Error(`AI provider "${name}" is not configured. Only "mock" is available until Phase 7; set AI_PROVIDER=mock.`);
-  throw new Error(`Unknown AI_PROVIDER "${env.AI_PROVIDER}". Use "mock".`);
+  const base = { apiKey, baseUrl: nonEmpty(env.OPENAI_BASE_URL) ?? OPENAI_DEFAULT_BASE_URL, timeoutMs, retryDelayMs };
+  return {
+    primary: new OpenAiAirisModel({ ...base, model: nonEmpty(env.OPENAI_MODEL) ?? OPENAI_DEFAULT_MODEL }),
+    reference: new OpenAiAirisModel({ ...base, model: nonEmpty(env.OPENAI_REFERENCE_MODEL) ?? OPENAI_DEFAULT_REFERENCE_MODEL }),
+    info: { requested, active: "openai", ready: true },
+  };
 }
 
 export interface RunMeta {
@@ -55,6 +102,10 @@ export class AiService {
     return this.models.primary.provider;
   }
 
+  get info(): ProviderInfo {
+    return this.models.info ?? { requested: this.provider, active: this.provider, ready: true };
+  }
+
   async run<T>(task: AirisTask, input: unknown, schema: z.ZodType<T>, meta: RunMeta = {}): Promise<AiOutcome<T>> {
     const out = await runWithEscalation(this.models.primary, this.models.reference, task, input, schema, this.threshold);
     const at = new Date().toISOString();
@@ -67,7 +118,7 @@ export class AiService {
         actor: meta.actor ?? "airis",
         action: "ai.call",
         target: meta.chatId ?? meta.evaluationId ?? null,
-        payload: { task, provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, costRm: c.result.costRm, latencyMs: c.result.latencyMs, route: c === out.calls.at(-1) ? out.route : "escalated" },
+        payload: { task, provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, costRm: c.result.costRm, latencyMs: c.result.latencyMs, ...(c.result.note ? { note: c.result.note } : {}), route: c === out.calls.at(-1) ? out.route : "escalated" },
       });
     }
     return {

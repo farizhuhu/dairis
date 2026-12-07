@@ -17,6 +17,7 @@ import { surveyRoutes } from "./routes/surveys.js";
 import { evaluationRoutes } from "./routes/evaluations.js";
 import { reviewRoutes } from "./routes/reviews.js";
 import { metricsRoutes } from "./routes/metrics.js";
+import { simulatorRoutes } from "./routes/simulator.js";
 import { AiService, createModels, thresholdFrom } from "./ai/service.js";
 import { Engine } from "./airis/engine.js";
 
@@ -46,11 +47,24 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       SMTP_PORT: process.env.SMTP_PORT,
       MAILPIT_API: process.env.MAILPIT_API,
       SURVEY_FROM: process.env.SURVEY_FROM,
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+      ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
+      ANTHROPIC_REFERENCE_MODEL: process.env.ANTHROPIC_REFERENCE_MODEL,
+      ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+      ANTHROPIC_EFFORT: process.env.ANTHROPIC_EFFORT,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+      OPENAI_MODEL: process.env.OPENAI_MODEL,
+      OPENAI_REFERENCE_MODEL: process.env.OPENAI_REFERENCE_MODEL,
+      OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+      AI_TIMEOUT_MS: process.env.AI_TIMEOUT_MS,
+      AI_RETRY_DELAY_MS: process.env.AI_RETRY_DELAY_MS,
+      USD_TO_MYR: process.env.USD_TO_MYR,
+      FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),
   } as AppContext;
-  // Fails fast on a provider that is not configured (openai, anthropic) instead of calling out.
+  // A real provider without its key falls back to mock (see GET /v1/meta); an unknown provider name fails fast.
   ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys), thresholdFrom(ctx.env));
   ctx.engine = new Engine(ctx);
 
@@ -74,6 +88,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   await app.register(evaluationRoutes, ctx);
   await app.register(reviewRoutes, ctx);
   await app.register(metricsRoutes, ctx);
+  await app.register(simulatorRoutes, ctx);
   await app.register(eventRoutes, ctx);
 
   app.addHook("onClose", async () => {

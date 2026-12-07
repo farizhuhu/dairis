@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { CaseCheck, Emotion, MessageCheck, Risk, SurveyInsight } from "@dairis/contracts";
 
-/** Every Airis judgement is one of these tasks. survey_insight and evaluate are implemented in Phase 5. */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate"] as const;
+/** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -15,6 +15,8 @@ export interface AirisRunResult<T> {
   tokensOut: number;
   costRm: number;
   latencyMs: number;
+  /** Why the result is low confidence when a real provider could not answer (a fixed code such as timeout or invalid_json). Never provider text. */
+  note?: string;
 }
 
 /** The one interface every provider (mock, openai, anthropic) implements. The key stays in the API process. */
@@ -80,3 +82,20 @@ export const EvaluateOut = z.object({
   risk: Risk,
 });
 export type EvaluateOut = z.infer<typeof EvaluateOut>;
+
+// ---- Phase 7: play_customer (free-text mode) ----
+export interface PlayCustomerInput extends ScenarioInput {
+  customerName: string;
+  /** Masked values only: never the full NRIC or phone number. */
+  phoneMasked: string;
+  nricMasked: string;
+  intent: string;
+  handoverSummary: string;
+  journey: string;
+  /** Customer replies already received for the current scripted step (the mock picks the next scripted line from it). */
+  repliesSoFar: number;
+  /** Recent transcript, oldest first. */
+  transcript: Array<{ sender: "customer" | "agent" | "airis"; text: string }>;
+}
+export const PlayCustomerOut = z.object({ text: z.string().min(1).max(1000) });
+export type PlayCustomerOut = z.infer<typeof PlayCustomerOut>;

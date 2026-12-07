@@ -116,20 +116,35 @@ describe("escalation routing", () => {
 });
 
 describe("provider selection and metering", () => {
-  it("picks the mock by default and refuses providers that are not configured", () => {
-    expect(createModels({}, scenarios).primary.model).toBe("mock-airis-1");
-    expect(() => createModels({ AI_PROVIDER: "openai" }, scenarios)).toThrow(/not configured/);
-    expect(() => createModels({ AI_PROVIDER: "anthropic" }, scenarios)).toThrow(/not configured/);
-    expect(() => createModels({ AI_PROVIDER: "banana" }, scenarios)).toThrow(/Unknown AI_PROVIDER/);
+  it("picks the mock by default, falls back to the mock when a real provider has no key, and rejects unknown names", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(createModels({}, scenarios).primary.model).toBe("mock-airis-1");
+      for (const name of ["openai", "anthropic"]) {
+        const m = createModels({ AI_PROVIDER: name }, scenarios);
+        expect(m.primary.provider).toBe("mock");
+        expect(m.info).toMatchObject({ requested: name, active: "mock", ready: false });
+      }
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(() => createModels({ AI_PROVIDER: "banana" }, scenarios)).toThrow(/Unknown AI_PROVIDER/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
-  it("the API will not start on a provider that is not configured, and does not call the network", async () => {
+  it("the API starts on a real provider with no key (as mock), and does not call the network", async () => {
     const f = vi.fn();
     vi.stubGlobal("fetch", f);
-    await expect(makeTestApp({ AI_PROVIDER: "openai" })).rejects.toThrow(/not configured/);
-    expect(f).not.toHaveBeenCalled();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const app = await makeTestApp({ AI_PROVIDER: "openai" });
+      expect(app.ctx.ai.provider).toBe("mock");
+      await app.close();
+      expect(f).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
-
   it("every call writes one ai_usage row and one audit row (provider mock, model mock-airis-1)", async () => {
     const app = await makeTestApp();
     try {
@@ -153,7 +168,7 @@ describe("provider selection and metering", () => {
 
 describe("buildApp env", () => {
   it("reads the provider from the environment passed in", async () => {
-    await expect(buildApp({ env: { AI_PROVIDER: "openai" }, ...(await memory()) })).rejects.toThrow(/not configured/);
+    await expect(buildApp({ env: { AI_PROVIDER: "banana" }, ...(await memory()) })).rejects.toThrow(/Unknown AI_PROVIDER/);
   });
 });
 

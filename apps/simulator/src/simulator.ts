@@ -108,10 +108,45 @@ export function createSimulator(opts: SimulatorOptions) {
     arrivals = runArrivals().catch((e) => log(`arrivals stopped: ${(e as Error).message}`)).finally(() => (arrivals = null));
   }
 
+  /** Free-text mode is the API's setting (FREE_TEXT_MODE); the simulator only asks. It never holds a model key. */
+  async function freeTextOn(): Promise<boolean> {
+    try {
+      const res = await fetch(`${api}/v1/meta`);
+      return res.ok && ((await res.json()) as { freeTextMode?: boolean }).freeTextMode === true;
+    } catch {
+      return false;
+    }
+  }
+
+  let freeSeq = 0;
+  /** Free-text mode: ask the API what the customer says (the model plays the persona there) and post it. Identity answers come back one token at a time. */
+  async function freeReply(chatId: string) {
+    const sc = scenarios.find((s) => s.chatId === chatId);
+    if (!sc) return;
+    for (let i = 0; i < 3 && !stopped; i++) {
+      const res = await fetch(`${api}/v1/simulator/customer-turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId }) });
+      if (!res.ok) {
+        log(`${sc.customer.fullName} · customer-turn answered ${res.status}`);
+        return;
+      }
+      const { text } = (await res.json()) as { text: string };
+      const id = `sim-ft-${chatId}-${Date.now().toString(36)}-${freeSeq++}`;
+      const post = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whatsappPayload(sc, id, text)) });
+      if (!post.ok) {
+        log(`${sc.customer.fullName} · webhook answered ${post.status}`);
+        return;
+      }
+      log(`${sc.customer.fullName} · free-text reply posted`);
+      if (!/^\[answer:/i.test(text)) return;
+      await sleep(t.gapMs);
+    }
+  }
+
   /** Answer the chat's current step with the scripted lines not yet sent. The API says which step that is. */
   async function replyTo(chatId: string) {
     const sc = scenarios.find((s) => s.chatId === chatId);
     if (!sc) return;
+    if (await freeTextOn()) return freeReply(chatId);
     const res = await fetch(`${api}/v1/chats/${chatId}/airis`);
     if (!res.ok) return;
     const { step } = (await res.json()) as { step: number };

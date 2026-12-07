@@ -83,7 +83,23 @@ export type Event = z.infer<typeof Event>;
 // ---------- Phase 2 responses ----------
 export const ApiError = z.object({ error: z.string() });
 export const Health = z.object({ ok: z.literal(true), service: z.string(), version: z.string() });
-export const Meta = z.object({ version: z.string(), dataMode: z.literal("simulated"), liveProductionEnabled: z.boolean(), aiProvider: z.string() });
+export const Meta = z.object({
+  version: z.string(),
+  dataMode: z.literal("simulated"),
+  liveProductionEnabled: z.boolean(),
+  /** The provider in use: mock, openai or anthropic. */
+  aiProvider: z.string(),
+  /** Phase 7: what AI_PROVIDER asked for, whether it is ready (key present), and a note when it fell back to mock. Never holds key material. */
+  aiProviderRequested: z.string().optional(),
+  aiProviderReady: z.boolean().optional(),
+  aiProviderNote: z.string().optional(),
+  /** Phase 7: free-text mode (FREE_TEXT_MODE=true): typed replies are checked as written and the model plays the customer. */
+  freeTextMode: z.boolean().optional(),
+});
+
+/** POST /v1/simulator/customer-turn (free-text mode only). The simulator asks what the customer says next; the model key never leaves the API. */
+export const CustomerTurnRequest = z.object({ chatId: z.string().min(1) });
+export const CustomerTurnResponse = z.object({ text: z.string().min(1).max(1000) });
 
 /** POST /v1/auth/demo. The token authorises GET /v1/events (?token= or the airis_session cookie). */
 export const Session = z.object({

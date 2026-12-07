@@ -3,15 +3,18 @@ import { stageConfidences, type ChatScenario, type SurveyFile } from "@dairis/sc
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
-import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, ScenarioInput, SurveyInsightInput } from "./types.js";
+import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, ScenarioInput, SurveyInsightInput } from "./types.js";
 
 /** Unconfirmed-promise phrases the demo policy blocks. */
 const PROMISE = /\b(guarantee[ds]?|promise[ds]?|100\s?%)|won[’']?t pay anything|will not pay anything/i;
+/** Unprofessional agent language the demo policy blocks: dismissive, blaming, insulting or slangy replies. */
+const UNPROFESSIONAL = /\b(your problem|not my problem|not my job|your fault|you should have known|stupid|idiots?|dumb|useless|shut up|whatever|figure it out|deal with it|so what|wtf|damn|crap|sucks|bro|dude|lol)\b|can[’']?t be bothered|none of my business/i;
+const PROFESSIONAL_REWRITE = "I understand this is frustrating. Let me look into it and explain what we can do next.";
 const ABUSE_MARKER = "[abusive language removed]";
 const ABUSE_WORDS = /\b(idiots?|stupid|useless|morons?|shut up)\b/i;
 
 /** Fixed prompt overhead per task, so token counts look like a real system prompt plus the input. */
-const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520 };
+const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300 };
 
 const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -72,6 +75,7 @@ export class MockAirisModel implements AirisModel {
         const text = (input as MessageCheckInput).text ?? "";
         const block = sc ? scriptedBlock(sc) : null;
         const blocked = (block && norm(block.original) === norm(text)) || PROMISE.test(text);
+        if (!blocked && UNPROFESSIONAL.test(text)) return { output: { result: "blocked", reason: "unprofessional_language", rewrite: PROFESSIONAL_REWRITE }, confidence: 0.95 };
         if (!blocked) return { output: { result: "passed" }, confidence: 0.98 };
         return { output: { result: "blocked", reason: "unconfirmed_promise", rewrite: block?.rewrite ?? DEFAULTS.rewrite }, confidence: 0.96 };
       }
@@ -98,6 +102,13 @@ export class MockAirisModel implements AirisModel {
         return { output: this.insight(input as SurveyInsightInput), confidence: 0.95, exact: true };
       case "evaluate":
         return this.evaluate(input as EvaluateInput);
+      case "play_customer": {
+        // Free-text mode on the Mock provider: the customer says the scripted line for the current step.
+        const pc = input as PlayCustomerInput;
+        const lines = sc?.steps[pc.step]?.customerReplies ?? [];
+        const line = lines[pc.repliesSoFar] ?? lines.at(-1);
+        return { output: { text: line?.text ?? "Thanks, I will wait for your reply." }, confidence: 0.9 };
+      }
       default:
         throw new Error(`The ${task} task is not implemented by the mock provider.`);
     }

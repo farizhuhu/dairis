@@ -29,6 +29,33 @@ Set these in `.env`; the defaults are in `.env.example`.
 | `SIM_SURVEY_REPLY_MS` | `8000` | How long a late survey reply (Nadia's) waits before it arrives in Mailpit. |
 | `API_URL` | `http://127.0.0.1:4000` | Airis API address the simulator posts to. |
 
+## Real Model And Free-Text Mode (Optional)
+
+The scripted run uses the **Mock provider**: no key, no network, identical every time, and it works with Wi-Fi off. Keep it that way for the main demo. Turn on a real model only to show free-text mode, where the judge types any reply and the model plays the customer.
+
+To use Claude on the demo laptop, put this in `.env` (never commit it), then restart `pnpm dev`:
+
+```
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=<your key>
+FREE_TEXT_MODE=true
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AI_PROVIDER` | `mock` | `mock`, `anthropic` or `openai`. A real provider with no key falls back to mock; `GET /v1/meta` then shows `aiProviderReady: false` and a note. |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | empty | Stay in `.env` and the API process. Never logged, never sent to the browser or the simulator. |
+| `ANTHROPIC_MODEL` / `ANTHROPIC_REFERENCE_MODEL` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Main model, and the stronger model a low-confidence answer escalates to. |
+| `OPENAI_MODEL` / `OPENAI_REFERENCE_MODEL` | `gpt-4o-mini` / `gpt-4o` | Same for OpenAI. |
+| `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` | the vendors' URLs | Override for tests or a proxy. |
+| `AI_TIMEOUT_MS` | `20000` | Per-request timeout. A timeout or an invalid answer is low confidence, so the task escalates, then goes to human review. |
+| `FREE_TEXT_MODE` | `false` | `true`: typed replies are checked as written, and the simulator asks the API for the customer's words (`POST /v1/simulator/customer-turn`). |
+| `USD_TO_MYR` | `4.40` | Cost meter rate. **This is an assumption, not a quote**: change it to the rate you want to show. |
+
+Cost: each call is metered from the tokens the provider reports, at USD per million tokens (Claude Haiku 5.5 $0.10 in / $0.50 out, Claude Sonnet 5.5 $2 in / $10 out; GPT-4o mini $0.15 / $0.60 and GPT-4o $2.50 / $10 are list prices to re-check), times `USD_TO_MYR`. Every call writes `ai_usage` and `audit_events`, so Quality and ROI spend rises with real calls. A model named in `.env` that is not in the table is priced at $2 / $10 per million.
+
+Free text also works on the Mock provider: it blocks unconfirmed promises and unprofessional language (insults, blame, dismissive replies, slang) and offers a generic professional rewrite, and the customer says the scripted line.
+
 ## Where Things Are
 
 | Path | What |

@@ -2,7 +2,7 @@ import { like, not } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { CoverageMetrics, ImprovementsMetrics, RoutingMetrics, SpendMetrics } from "@dairis/contracts";
 import type { z } from "zod";
-import { PRICES_RM_PER_1K } from "../ai/prices.js";
+import { priceRmPer1K } from "../ai/prices.js";
 import { HttpError, type AppContext } from "../context.js";
 import { isLiveEvaluation } from "./evaluations.js";
 import { fmt, monthLabel, round } from "./format.js";
@@ -72,7 +72,7 @@ export function spendMetrics(ctx: AppContext, query: { month?: string; qaCostPer
       if ((LINE_KEYS as readonly string[]).includes(r.model)) cost[r.model as (typeof LINE_KEYS)[number]] += r.costRm;
       continue;
     }
-    const price = PRICES_RM_PER_1K[r.model];
+    const price = priceRmPer1K(r.model);
     const transcription = r.transcriptionMin * voiceRate;
     const inCost = price ? (r.tokensIn / 1000) * price.in : r.tokensIn + r.tokensOut > 0 ? ((r.costRm - transcription) * r.tokensIn) / (r.tokensIn + r.tokensOut) : 0;
     cost.input_tokens += inCost;

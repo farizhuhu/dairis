@@ -13,7 +13,7 @@
 | 4 | Simulator and live Airis logic | Done |
 | 5 | Caira and evaluations | Done (real Mailpit check on the demo laptop) |
 | 6 | Quality and ROI | Done |
-| 7 | Real model and free text | Not started |
+| 7 | Real model and free text | Built against fake Claude and OpenAI servers (needs a real key to verify live) |
 | 8 | Demo hardening | Not started |
 
 ## Decisions and Scope

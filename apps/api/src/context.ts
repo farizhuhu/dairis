@@ -13,6 +13,24 @@ export interface AppEnv {
   LIVE_PRODUCTION_ENABLED?: string;
   AI_PROVIDER?: string;
   WEB_PORT?: string;
+  /** Real providers (Phase 7). Keys live in the API process only; nothing here is ever logged or returned. */
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_MODEL?: string;
+  ANTHROPIC_REFERENCE_MODEL?: string;
+  ANTHROPIC_BASE_URL?: string;
+  /** output_config.effort for Claude calls (default "low"). */
+  ANTHROPIC_EFFORT?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
+  OPENAI_REFERENCE_MODEL?: string;
+  OPENAI_BASE_URL?: string;
+  /** Per-request timeout in ms (default 20000) and the wait before the one retry on 429 or 5xx (default 600). */
+  AI_TIMEOUT_MS?: string | number;
+  AI_RETRY_DELAY_MS?: string | number;
+  /** USD to MYR for the cost meter (default 4.40, an assumption). */
+  USD_TO_MYR?: string | number;
+  /** "true" turns free-text mode on (default off). */
+  FREE_TEXT_MODE?: string;
   /** SSE heartbeat interval in ms (default 15000). */
   HEARTBEAT_MS?: number;
   /** Escalate to the reference model below this confidence (default 0.80). */
