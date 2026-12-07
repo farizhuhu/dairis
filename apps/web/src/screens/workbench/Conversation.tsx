@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AirisPanel } from "@dairis/contracts";
 import type { ChatDetailT, ChatMessageT, CloseReason, FieldName } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
@@ -56,7 +56,17 @@ export function Conversation(props: {
 
   // Pre-fill the composer with the API's draft for the next step.
   useEffect(() => { setText(p?.agentDraft ?? ""); setPicking(false); }, [detail.id, p?.step, p?.agentDraft]);
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }, [detail.messages.length, detail.id]);
+  // Follow the newest message, but only when the agent was already at the bottom (or just opened the chat).
+  const atBottom = useRef(true);
+  const lastChat = useRef(detail.id);
+  const onThreadScroll = () => { const el = scroller.current; if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
+  const tagSig = detail.messages.map((m) => m.tag ?? "").join("|");
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (lastChat.current !== detail.id) { lastChat.current = detail.id; atBottom.current = true; }
+    if (atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [detail.id, detail.messages.length, tagSig, p?.block, revealNote, actionNote, p?.closed]);
 
   const closed = !!p?.closed || detail.section === "ended";
   const waiting = detail.agentId === null;
@@ -91,7 +101,7 @@ export function Conversation(props: {
         {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
       </div>
       <CustomerDetails detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />
-      <div ref={scroller} className="wb-col" aria-live="polite" style={{ flex: "1 1 0", minHeight: 120, padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" style={{ flex: "1 1 0", minHeight: 120, padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
         {detail.messages.map((m) => <Bubble key={m.id} m={m} />)}
       </div>
       {p?.block && (

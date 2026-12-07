@@ -28,7 +28,7 @@ export function CustomerDetails({ detail, panel, revealed, note, onReveal }: { d
     { k: "Phone", field: "phone", masked: detail.customer.phoneMasked, mono: true },
   ];
   return (
-    <section aria-label="Customer Details" style={{ margin: "8px 16px 0", border: "1px solid var(--line)", background: "#fff", borderRadius: 12, padding: "8px 12px", fontSize: 13.5, display: "flex", flexDirection: "column", gap: 4 }}>
+    <section aria-label="Customer Details" style={{ margin: "8px 16px", border: "1px solid var(--line)", background: "#fff", borderRadius: 12, padding: "8px 12px", fontSize: 13.5, display: "flex", flexDirection: "column", gap: 4 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 14.5, lineHeight: "20px", color: "var(--ink)" }}>Customer Details</h2>
         <strong style={{ fontSize: 13.5 }}>{gate}</strong>
