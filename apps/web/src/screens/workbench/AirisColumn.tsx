@@ -10,11 +10,11 @@ function Card({ title, right, tone = "neutral", children }: { title: string; rig
   const t = TONE_STYLE[tone];
   return (
     <section style={{ margin: "0 18px", background: t.bg, border: `1.5px solid ${t.line}`, borderRadius: 14, padding: "10px 16px", fontSize: 14.5, color: "var(--ink)" }}>
-      <h2 style={{ margin: 0, fontSize: 16, lineHeight: "24px", fontWeight: 700, display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", color: "var(--ink)" }}>
+      <h2 style={{ margin: 0, fontSize: 16, lineHeight: "24px", fontWeight: 700, display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 2, alignItems: "center", justifyContent: "space-between", color: "var(--ink)" }}>
         <span>{titleCase(title)}</span>
         {right !== undefined && right !== null && right !== "" && (typeof right === "string"
-          ? <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-muted)", textAlign: "right" }}>{right}</span>
-          : right)}
+          ? <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-muted)", textAlign: "right", whiteSpace: "nowrap" }}>{right}</span>
+          : <span style={{ flex: "none" }}>{right}</span>)}
       </h2>
       {children && <div style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>{children}</div>}
     </section>
