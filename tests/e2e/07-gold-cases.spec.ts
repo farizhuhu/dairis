@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { NADIA, MEI, SCRATCH, T, action, airis, clickAction, closeWith, dbRowsFrom, goTo, openCustomerDetails, rewriteAndSend, row, select, thread } from "./helpers";
+import { NADIA, MEI, SCRATCH, T, action, airis, clickAction, closeWith, composer, dbRowsFrom, goTo, openCustomerDetails, rewriteAndSend, row, select, thread } from "./helpers";
 import { GOLD_WEB, PORTS, startStack, type Stack } from "./gold-stack";
 
 /**
@@ -16,7 +16,7 @@ const SHOTS = `${SCRATCH}/gold`;
 const DB = `${SCRATCH}/e2e-gold.db`;
 const rows = <R = Record<string, unknown>>(sql: string, ...p: unknown[]) => dbRowsFrom<R>(DB, sql, ...p);
 const audit = (a: string, target?: string) => rows<{ actor: string; target: string | null; payload: string | null }>(`SELECT actor, target, payload FROM audit_events WHERE action = ?${target ? " AND target = ?" : ""} ORDER BY rowid`, ...(target ? [a, target] : [a]));
-const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}.png` });
+const shot = async (name: string) => { const vp = page.viewportSize(); await page.setViewportSize({ width: 1366, height: 768 }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); if (vp) await page.setViewportSize(vp); };
 
 /** Ids that later tests need. */
 const ids = { chiewCase: "", qaCase: "", authoredCase: "", playbook: "" };
@@ -41,24 +41,19 @@ test.afterAll(async () => { await page?.context().close(); stack?.stop(); });
 // ---------- helpers ----------
 
 const chip = () => page.getByRole("button", { name: /^Signed in as/ });
-async function switchTo(name: string, role: string) {
+async function switchTo(name: string, _role: string) {
   await chip().click();
   await page.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
-  await expect(page.getByTestId("person-chip")).toHaveText(`${name} · ${role}`, { timeout: T });
+  await expect(page.getByTestId("person-chip")).toHaveText(`${name} · Kirana Care EN`, { timeout: T });
 }
 const sections = () => page.getByRole("navigation", { name: "Gold Cases Sections" });
 async function openSection(name: "Library" | "Review Queue" | "Playbooks") {
   await sections().getByRole("link", { name: new RegExp(`^${name}`) }).click();
   await expect(sections().getByRole("link", { name: new RegExp(`^${name}`) })).toHaveAttribute("aria-current", "page");
 }
-const guidance = () => airis(page).getByRole("region", { name: "Gold Case Guidance" });
-const nextStep = () => guidance().locator(".gc-next");
-async function showChecklist() {
-  const b = guidance().getByRole("button", { name: /Full Checklist/ });
-  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
-  return guidance().getByRole("list", { name: "Full Checklist" });
-}
-const item = (id: string) => guidance().locator(`[data-item="${id}"]`);
+const brief = () => airis(page).getByRole("region", { name: "Agent Brief" });
+const line = (label: string) => brief().locator(".ab-line", { hasText: label });
+const step = (id: string) => airis(page).locator(`[data-item="${id}"]`);
 const queueRow = (id: string) => page.locator(`tr[data-queue="${id}"]`);
 
 async function fillCase(title: string, applies: string, handling: string) {
@@ -67,95 +62,206 @@ async function fillCase(title: string, applies: string, handling: string) {
   await page.getByLabel("Recommended Handling", { exact: true }).fill(handling);
 }
 
-// ---------- walk step 1: guidance for Nadia (real versus authored labels, next step and confirm) ----------
+// ---------- walk steps 1 to 5: the Agent Brief and the opened playbook (the Tokyo checks) ----------
 
-test("Header: the person chip shows name and role, and Switch Demo User lists the three people", async () => {
-  await expect(page.getByTestId("person-chip")).toHaveText("Chiew · Agent");
+test("Header: the person chip reads name and team, and Switch Demo User lists the three people with their roles", async () => {
+  await expect(page.getByTestId("person-chip")).toHaveText("Chiew · Kirana Care EN");
   await chip().click();
   const menu = page.getByRole("menu", { name: "Switch Demo User" });
   await expect(menu.getByRole("menuitemradio")).toHaveCount(3, { timeout: T });
-  for (const n of ["Chiew", "Aisyah R.", "Daniel T."]) await expect(menu.getByRole("menuitemradio", { name: new RegExp(`^${n.replace(".", "\\.")}`) })).toBeVisible();
+  await expect(menu).toContainText("Agent");
+  await expect(menu.getByRole("menuitemradio", { name: /^Aisyah R\./ })).toContainText("QA Reviewer");
+  await expect(menu.getByRole("menuitemradio", { name: /^Rina K\./ })).toContainText("Team Lead");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
 
-test("Real versus authored labels: Nadia's card shows GC-1001 as a real case and GC-1002 as a worked example, never GC-1008", async () => {
+test("Tokyo 1, Agent Brief: Nadia's chat opens with Now, So Far, Next and the roaming activation playbook", async () => {
   await page.getByRole("button", { name: /Go Available/ }).click();
   await expect(row(page, NADIA)).toBeVisible({ timeout: T });
   await select(page, NADIA);
-  await expect(guidance()).toBeVisible({ timeout: T });
-  await expect(guidance().getByRole("heading", { name: "Gold Case Guidance" })).toBeVisible();
-  const real = guidance().locator('[data-citation="GC-1001"]');
-  const authored = guidance().locator('[data-citation="GC-1002"]');
-  await expect(real).toContainText("Real Resolved Case · DEMO-102977");
-  await expect(real.locator(".gc-chip-real")).toBeVisible();
-  await expect(authored).toContainText("Worked Example · Authored, Not a Real Customer Outcome");
-  await expect(authored.locator(".gc-chip-authored")).toBeVisible();
-  await expect(authored.locator(".gc-chip-real")).toHaveCount(0);
-  await expect(authored.locator(".gc-chip")).not.toContainText(/resolved/i);
-  await expect(guidance().locator('[data-citation="GC-1008"]')).toHaveCount(0);
-  await expect(guidance()).not.toContainText("GC-1008");
-  // the guidance sits under the Case Check card, in the Airis column
+  await expect(brief()).toBeVisible({ timeout: T });
+  await expect(brief().getByRole("heading", { name: "Agent Brief" })).toBeVisible();
+  await expect(line("Now")).toContainText("Tokyo roaming before travel", { timeout: T });
+  await expect(line("So Far")).toContainText("Nothing yet");
+  await expect(brief().locator('[data-row="playbook"]')).toContainText("Roaming Activation Before Travel");
+  await expect(brief().locator('[data-row="article"]')).toContainText("Recommended Knowledge Article");
+  await expect(brief().getByRole("button", { name: "Open Playbook", exact: true })).toBeVisible();
+  // Handover Summary sits inside the brief, with View Full Timeline directly below it
+  await expect(brief().getByRole("group", { name: "Handover Summary" })).toBeVisible();
+  await expect(brief().getByRole("button", { name: "View Full Timeline" })).toBeVisible();
+  // The brief is first in the Airis column and Case Check comes right after it
   const order = await airis(page).locator("section").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
-  expect(order.indexOf("Gold Case Guidance")).toBe(order.indexOf("Case Check") + 1);
+  expect(order.indexOf("Agent Brief")).toBe(0);
+  expect(order.indexOf("Case Check")).toBe(1);
 });
 
-test("Next step and confirm: verification and Tokyo tick themselves, the add-on check asks Chiew, the trip length offers two paths", async () => {
-  // Nothing is verified yet: the first step is Daisy's own check of identity, with no Confirm button
-  await expect(nextStep()).toContainText("Identity verified with the three approved checks");
-  await expect(nextStep().getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0);
+test("Tokyo 2, price inquiry: after Nadia asks about cost the brief classifies it and recommends the Roaming Price Inquiry playbook", async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   await clickAction(page, "Verify Identity");
   await expect(airis(page).getByText(/Verified by Airis/)).toBeVisible({ timeout: T });
-
-  await expect(guidance().getByRole("button", { name: /^Show Full Checklist \(\d of 7 Done\)$/ })).toBeVisible({ timeout: T });
-  const list = await showChecklist();
-  await expect(list.locator('[data-item="v1"]')).toHaveAttribute("data-status", "done", { timeout: T });
-  await expect(item("v1")).toContainText("From System Data");
-  await expect(item("v1")).toContainText("Identity verified · 3 of 3 checks");
-  await expect(item("v2")).toHaveAttribute("data-status", "done");
-  await expect(item("v2")).toContainText("From Conversation");
-  await expect(item("v2")).toContainText(/Tokyo/);
-
-  // The add-on check is the one Daisy cannot do: it asks the agent
-  await expect(nextStep()).toContainText("No roaming add-on is already active on the line");
-  await nextStep().getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(item("v3")).toHaveAttribute("data-status", "done", { timeout: T });
-  await expect(item("v3")).toContainText("Confirmed by You");
-
-  // The trip-length decision offers one button per path
-  await expect(nextStep()).toContainText("Ask how long the trip is and offer the matching add-on");
-  await expect(nextStep().getByRole("button")).toHaveCount(2);
-  await expect(nextStep().getByRole("button", { name: /The trip is 7 days or less/ })).toBeVisible();
-  await expect(nextStep().getByRole("button", { name: /The trip is longer than 7 days/ })).toBeVisible();
-  await nextStep().getByRole("button", { name: /The trip is 7 days or less/ }).click();
-  await expect(item("s1")).toHaveAttribute("data-status", "done", { timeout: T });
-  await expect(item("s1")).toContainText("Path: The trip is 7 days or less");
-  expect(audit("playbook.item_confirmed")).toHaveLength(2);
-  const branch = JSON.parse(audit("playbook.item_confirmed")[1].payload ?? "{}");
-  expect(branch).toMatchObject({ playbookId: "PB-2001", itemId: "s1", branch: 0 });
-
-  // The 7-day price is said in the chat: Daisy ticks the price step from the conversation
+  await expect(line("So Far")).toContainText("Identity verified", { timeout: T });
   await clickAction(page, "Use Suggested Reply");
+  await expect(thread(page).getByText(/How much is it\? I don’t want a huge bill/)).toBeVisible({ timeout: T });
+
+  await expect(line("Now")).toContainText("Tokyo roaming price inquiry", { timeout: T });
+  await expect(line("So Far")).toContainText("Identity verified");
+  await expect(line("Next")).toContainText("Explain price and when charges begin");
+  await expect(brief().locator('[data-row="article"]')).toContainText("Japan Roaming: Prices and Charging");
+  const pb = brief().locator('[data-row="playbook"]');
+  await expect(pb).toContainText("Roaming Price Inquiry");
+  await expect(pb).toContainText("1 Approved Gold Case");
+  await expect(pb.getByText("Updated", { exact: true }), "the recommendation changed, so it is marked once").toBeVisible();
+  await expect(pb.getByRole("button", { name: "Open Playbook", exact: true })).toHaveClass(/ab-pill-solid/);
+  await expect(brief().locator('[data-row="article"]').getByRole("button", { name: "Open Article", exact: true })).toHaveClass(/ab-pill-outline/);
+  const box = (await composer(page).boundingBox())!;
+  expect(box.y + box.height, "the composer stays in view at 1366 x 768").toBeLessThanOrEqual(768);
+  await airis(page).evaluate((el) => { el.scrollTop = 0; });
+  await shot("brief-state");
+});
+
+test("Tokyo 3, opened playbook: identity verification is Completed, the price step is the Current Step, GC-014 shows and GC-019 never does", async () => {
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  const pbv = airis(page).getByRole("region", { name: "Playbook", exact: true });
+  await expect(pbv).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Playbook", { exact: true }).first()).toBeVisible();
+  await expect(airis(page).getByRole("img", { name: "Airis" })).toBeVisible();
+  await expect(pbv.getByRole("heading", { name: "Roaming Price Inquiry" })).toBeVisible();
+  await expect(pbv.getByRole("button", { name: "← Back to Agent Brief" })).toBeVisible();
+  await expect(step("v1")).toHaveAttribute("data-status", "done", { timeout: T });
+  await expect(step("v1")).toContainText("1. Verify identity");
+  await expect(step("v1")).toContainText("Completed");
+  await expect(step("s1")).toHaveAttribute("data-status", "next");
+  await expect(step("s1")).toContainText("2. Explain price and when charges begin");
+  await expect(step("s1")).toContainText("Current Step");
+  await expect(step("s1")).toContainText("Check the current Japan roaming article");
+  await expect(step("s1").getByRole("button", { name: /^Open Article/ })).toBeVisible();
+  await expect(step("s2")).toHaveAttribute("data-status", "pending");
+  await expect(step("s2")).toContainText("Pending");
+  await expect(step("s3")).toHaveAttribute("data-status", "pending");
+  await expect(step("s3")).toContainText("4. Log the outcome");
+  await expect(pbv.getByTestId("playbook-notice")).toHaveText("Proceed with activation only after consent.");
+  // Decision: activation depends on consent. Both paths are written, and declining leads to logging the outcome
+  await expect(step("s2")).toContainText("3. Confirm whether the customer wants activation");
+
+  const refs = pbv.getByRole("region", { name: "Gold Case Reference" });
+  await expect(refs.locator('[data-reference="GC-014"]')).toContainText("Explaining Roaming Charges");
+  await expect(refs.locator('[data-reference="GC-014"] .gc-chip-authored')).toContainText("Authored Example");
+  await expect(refs.locator('[data-reference="GC-014"]')).toContainText("Approved");
+  await expect(refs.locator('[data-reference="GC-014"]').getByRole("button", { name: /^View Gold Case/ })).toBeVisible();
+  await expect(refs.locator('[data-reference="GC-019"]'), "Business Care only: never shown to Chiew").toHaveCount(0);
+  await expect(airis(page)).not.toContainText("GC-019");
+  await airis(page).evaluate((el) => { el.scrollTop = 0; });
+  await shot("playbook-state");
+  // the server refuses it too
+  const nadia = rows<{ id: string }>("SELECT id FROM chats WHERE scenario_id LIKE '%nadia%' ORDER BY rowid LIMIT 1")[0].id;
+  const denied = await page.evaluate(async (id) => {
+    const token = (JSON.parse(sessionStorage.getItem("airis.session") ?? "{}") as { token?: string }).token ?? "";
+    const r = await fetch(`/v1/chats/${id}/gold-cases/GC-019`, { headers: { authorization: `Bearer ${token}` } });
+    return { status: r.status, body: (await r.json()) as { error: string } };
+  }, nadia);
+  expect(denied.status).toBe(404);
+  expect(denied.body.error).toBe("This Gold Case is not available");
+});
+
+test("Tokyo 4, GC-014 opens inside Airis from the checklist and an article opens from the step, each with a way back", async () => {
+  await airis(page).getByRole("button", { name: /^View Gold Case/ }).click();
+  const gc = airis(page).getByRole("region", { name: "Gold Case", exact: true });
+  await expect(gc).toBeVisible({ timeout: T });
+  await expect(gc).toContainText("GC-014 · Explaining Roaming Charges");
+  await expect(gc).toContainText("Use the current approved article for policy and pricing: Japan Roaming: Prices and Charging.");
+  await expect(gc).toContainText("worked example");
+  await expect(gc.locator(".gc-chip-authored")).toBeVisible();
+  await expect(gc).not.toContainText(/resolved case/i);
+  await expect(thread(page), "the conversation stays in the centre").toBeVisible();
+  await airis(page).evaluate((el) => { el.scrollTop = 0; });
+  await shot("gold-case-view");
+  expect(audit("gold_case.viewed").some((r) => r.target === "GC-014" || (r.payload ?? "").includes("GC-014"))).toBe(true);
+  await gc.getByRole("button", { name: "← Back to Playbook" }).click();
+  await expect(step("s1")).toContainText("Current Step");
+
+  await step("s1").getByRole("button", { name: /^Open Article/ }).click();
+  const art = airis(page).getByRole("region", { name: "Knowledge Article" });
+  await expect(art).toContainText("Japan Roaming: Prices and Charging", { timeout: T });
+  await expect(art).toContainText("RM 38 for 7 days");
+  await art.getByRole("button", { name: "← Back to Playbook" }).click();
+  await expect(step("s1")).toContainText("Current Step");
+});
+
+test("Tokyo 5, going back keeps the conversation and the draft, View Full Timeline expands Customer Journey and Open a New Case is still there", async () => {
+  const original = await composer(page).inputValue();
+  expect(original).toMatch(/guarantee/i);
+  await composer(page).fill("Checking the Japan price before I reply");
+  const sentBefore = await thread(page).innerText();
+  await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
+  await expect(brief()).toBeVisible();
+  await expect(composer(page), "the unsent draft is untouched").toHaveValue("Checking the Japan price before I reply");
+  expect(await thread(page).innerText(), "the conversation is untouched").toBe(sentBefore);
+  await expect(thread(page).getByText(/How much is it\? I don’t want a huge bill/)).toBeVisible();
+
+  // open and close each view once more; the draft survives every switch
+  await brief().getByRole("button", { name: "Open Article", exact: true }).click();
+  await expect(airis(page).getByRole("region", { name: "Knowledge Article" })).toBeVisible({ timeout: T });
+  await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
+  await expect(composer(page)).toHaveValue("Checking the Japan price before I reply");
+
+  // View Full Timeline: Customer Journey expands inside the column and collapses again
+  await expect(airis(page).getByRole("heading", { name: "Customer Journey" })).toHaveCount(0);
+  await brief().getByRole("button", { name: "View Full Timeline" }).click();
+  await expect(airis(page).getByRole("heading", { name: "Customer Journey" })).toBeVisible({ timeout: T });
+  await expect(airis(page)).toContainText("DEMO-103871");
+  await brief().getByRole("button", { name: "Hide Full Timeline" }).click();
+  await expect(airis(page).getByRole("heading", { name: "Customer Journey" })).toHaveCount(0);
+  await expect(airis(page).getByRole("button", { name: "Open a New Case", exact: true }), "the Case Check button is still there").toBeVisible();
+  await expect(airis(page).getByRole("region", { name: "Case Check" })).toContainText("Case Check · New Case");
+  await composer(page).fill(original);
+
+  // The open view is remembered per chat
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  await expect(airis(page).getByRole("region", { name: "Playbook", exact: true })).toBeVisible({ timeout: T });
+  await select(page, MEI);
+  await expect(brief()).toBeVisible({ timeout: T });
+  await select(page, NADIA);
+  await expect(airis(page).getByRole("region", { name: "Playbook", exact: true })).toBeVisible({ timeout: T });
+  await expect(composer(page)).toHaveValue(original);
+  await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
+});
+
+test("Tokyo 6, step states follow system data and the agent: the sent rewrite completes step 2, consent is the agent's choice, the case completes step 4", async () => {
   await clickAction(page, "Send");
   await expect(page.getByRole("alert").filter({ hasText: "Message Blocked" })).toBeVisible({ timeout: T });
   await rewriteAndSend(page);
-  await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/).first()).toBeVisible({ timeout: T });
-  await expect(item("s2")).toHaveAttribute("data-status", "done", { timeout: T });
-  await expect(item("s2")).toContainText("From Conversation");
-  // STP flag shows on s3 as a label only
-  await expect(item("s3")).toContainText("STP Candidate · Not Automated");
-  await expect(guidance()).toContainText("Approval publishes agent guidance only. It does not authorise automated execution.");
+  await expect(thread(page).getByText(/Please go ahead!/)).toBeVisible({ timeout: T });
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  await expect(step("s1")).toHaveAttribute("data-status", "done", { timeout: T });
+  await expect(step("s1")).toContainText("In your sent reply");
+  await expect(step("s1")).toContainText("From system data");
 
-  // Screenshot of the busiest Workbench state at 1366 x 768
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await expect(action(page, "Close Chat")).toBeVisible();
-  const composerBox = (await page.getByRole("textbox", { name: "Reply" }).boundingBox())!;
-  expect(composerBox.y + composerBox.height, "the composer stays in view").toBeLessThanOrEqual(768);
-  const col = await airis(page).evaluate((el) => ({ scrolls: el.scrollHeight > el.clientHeight, overflowY: getComputedStyle(el).overflowY }));
-  expect(col.overflowY, "the Airis column scrolls on its own").toBe("auto");
-  await airis(page).evaluate((el) => { el.scrollTop = 0; });
-  await shot("workbench-gold-case-guidance-1366x768");
-  await guidance().scrollIntoViewIfNeeded();
+  // The customer's words are only a suggestion: the agent decides
+  await expect(step("s2")).toHaveAttribute("data-status", "next", { timeout: T });
+  await expect(step("s2")).toContainText(/Customer said: .*Please go ahead!/);
+  const agrees = step("s2").getByRole("button", { name: /The customer clearly agrees/ });
+  const declines = step("s2").getByRole("button", { name: /The customer declines or is not sure/ });
+  await expect(agrees).toContainText("Activate Asia Roam in Daisy from the departure date");
+  await expect(declines).toContainText("Do not activate");
+  await expect(declines).toContainText("offer to send the price by email");
+  await expect(step("s3")).toContainText("Open the case and record the price given and whether the customer agreed to activation");
+  expect(audit("playbook.item_confirmed"), "nothing was confirmed on the customer's words alone").toHaveLength(0);
+  await agrees.click();
+  await expect(step("s2")).toHaveAttribute("data-status", "done", { timeout: T });
+  await expect(step("s2")).toContainText("Path: The customer clearly agrees");
+  expect(JSON.parse(audit("playbook.item_confirmed")[0].payload ?? "{}")).toMatchObject({ playbookId: "PB-022", itemId: "s2", branch: 0 });
+  await expect(step("s3")).toHaveAttribute("data-status", "next");
+
+  await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
+  await expect(line("So Far")).toContainText("Price explained", { timeout: T });
+  await airis(page).getByRole("button", { name: "Open a New Case", exact: true }).click();
+  await expect(airis(page).getByText(/Case DEMO-\d+ Opened/)).toBeVisible({ timeout: T });
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  await expect(step("s3")).toHaveAttribute("data-status", "done", { timeout: T });
+  await expect(step("s3")).toContainText(/Case DEMO-\d+ opened/);
+  await expect(airis(page).locator('[data-item][data-status="next"]')).toHaveCount(0);
+  await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
@@ -203,7 +309,7 @@ test("Identifier scan: a customer name is refused inline by field, the audit row
 
 // ---------- walk step 3: QA nomination ----------
 
-test("Path 2, Quality monitoring: Aisyah nominates EV-88067, highlights turns, sees QA 83/100 as evidence and it goes to Daniel", async () => {
+test("Path 2, Quality monitoring: Aisyah nominates EV-88067, highlights turns, sees QA 83/100 as evidence and it goes to Rina", async () => {
   await switchTo("Aisyah R.", "QA Reviewer");
   await goTo(page, "Quality and ROI");
   await page.getByRole("tab", { name: "Post-Call Voice Evaluation", exact: true }).click();
@@ -225,7 +331,7 @@ test("Path 2, Quality monitoring: Aisyah nominates EV-88067, highlights turns, s
   await page.getByRole("checkbox", { name: /^Highlight turn L4,/ }).check();
   await expect(submit).toBeEnabled();
   await submit.click();
-  const sent = page.getByRole("status").filter({ hasText: "Sent to Daniel T. for review" });
+  const sent = page.getByRole("status").filter({ hasText: "Sent to Rina K. for review" });
   await expect(sent).toBeVisible({ timeout: T });
   ids.qaCase = ((await sent.getByRole("link", { name: /^Open GC-/ }).textContent()) ?? "").replace("Open ", "").trim();
   const [r] = rows<{ status: string; source_type: string; source_ref: string }>("SELECT status, source_type, source_ref FROM gold_cases WHERE id = ?", ids.qaCase);
@@ -246,21 +352,21 @@ test("Compare and return with a reason: Same Category shows the duplicate and sc
 
   const same = page.getByRole("region", { name: "Same Category" });
   await expect(same).toBeVisible({ timeout: T });
-  await expect(same.locator('[data-compare="GC-1001"]')).toContainText(/Possible Duplicate · \d+% Similar/);
-  await expect(same.locator('[data-compare="GC-1002"]')).toContainText("Same Scenario · Check the Handling Agrees");
-  await expect(same.locator('[data-compare="GC-1008"]')).toContainText("Same Scenario · Check the Handling Agrees");
-  await expect(same.locator('[data-compare="GC-1001"] .gc-chip-real')).toBeVisible();
-  await expect(same.locator('[data-compare="GC-1002"] .gc-chip-authored')).toBeVisible();
-  await shot("review-detail-same-category");
+  await expect(same.locator('[data-compare="GC-011"]')).toContainText(/Possible Duplicate · \d+% Similar/);
+  await expect(same.locator('[data-compare="GC-012"]')).toContainText("Same Scenario · Check the Handling Agrees");
+  await expect(same.locator('[data-compare="GC-019"]')).toContainText("Same Scenario · Check the Handling Agrees");
+  await expect(same.locator('[data-compare="GC-011"] .gc-chip-real')).toBeVisible();
+  await expect(same.locator('[data-compare="GC-012"] .gc-chip-authored')).toBeVisible();
+  await shot("review-same-category");
 
   const ret = page.getByRole("button", { name: "Return With Reason", exact: true });
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
   await expect(ret, "a reason is required").toBeDisabled();
-  await page.getByLabel("Note or Reason").fill("Same as GC-1001 for a 7-day trip. Add what is different, then resubmit.");
+  await page.getByLabel("Note or Reason").fill("Same as GC-011 for a 7-day trip. Add what is different, then resubmit.");
   await expect(ret).toBeEnabled();
   await ret.click();
   await expect(page.getByText("Returned", { exact: true }).first()).toBeVisible({ timeout: T });
-  await expect(page.getByText(/Same as GC-1001 for a 7-day trip/).first()).toBeVisible();
+  await expect(page.getByText(/Same as GC-011 for a 7-day trip/).first()).toBeVisible();
   const [v] = rows<{ status: string; decision_note: string; decided_by: string }>("SELECT status, decision_note, decided_by FROM gold_case_versions WHERE gold_case_id = ?", ids.chiewCase);
   expect(v).toMatchObject({ status: "returned", decided_by: "aisyah" });
   expect(audit("gold_case.returned", ids.chiewCase)).toHaveLength(1);
@@ -274,29 +380,29 @@ test("Library: search, the three filters, status pills and source chips", async 
   await expect(table.getByRole("columnheader")).toHaveText(["ID", "Title", "Category › Scenario", "Source", "Status", "Submitted By", "Approved By", "Last Approved", "Review Notes"]);
   await expect(table.locator("tr[data-gc]").first()).toBeVisible({ timeout: T });
   const r = (id: string) => table.locator(`tr[data-gc="${id}"]`);
-  await expect(r("GC-1001")).toContainText("Approved");
-  await expect(r("GC-1001").locator(".gc-chip-real")).toContainText("Real Case · Resolved");
-  await expect(r("GC-1002").locator(".gc-chip-authored")).toContainText("Authored Example");
-  await expect(r("GC-1005")).toContainText("Pending Review");
-  await expect(r("GC-1006")).toContainText("Returned");
-  await expect(r("GC-1007")).toContainText("Withdrawn");
+  await expect(r("GC-011")).toContainText("Approved");
+  await expect(r("GC-011").locator(".gc-chip-real")).toContainText("Real Case · Resolved");
+  await expect(r("GC-012").locator(".gc-chip-authored")).toContainText("Authored Example");
+  await expect(r("GC-016")).toContainText("Pending Review");
+  await expect(r("GC-017")).toContainText("Returned");
+  await expect(r("GC-018")).toContainText("Withdrawn");
   await expect(r(ids.qaCase).locator(".gc-chip-real")).toContainText("Real Case · QA Reviewed");
   await shot("library");
 
   await page.getByLabel("Search Gold Cases").fill("technician");
-  await expect(r("GC-1004")).toBeVisible({ timeout: T });
-  await expect(r("GC-1001")).toHaveCount(0);
+  await expect(r("GC-015")).toBeVisible({ timeout: T });
+  await expect(r("GC-011")).toHaveCount(0);
   await page.getByLabel("Search Gold Cases").fill("");
   await page.getByLabel("Source Type").selectOption("authored_example");
-  await expect(r("GC-1001")).toHaveCount(0, { timeout: T });
-  await expect(r("GC-1002")).toBeVisible();
+  await expect(r("GC-011")).toHaveCount(0, { timeout: T });
+  await expect(r("GC-012")).toBeVisible();
   await page.getByLabel("Source Type").selectOption("");
   await page.getByLabel("Status", { exact: true }).selectOption("withdrawn");
   await expect(table.locator("tr[data-gc]")).toHaveCount(1, { timeout: T });
   await page.getByLabel("Status", { exact: true }).selectOption("");
   await page.getByLabel("Category", { exact: true }).selectOption("billing");
-  await expect(r("GC-1006")).toBeVisible({ timeout: T });
-  await expect(r("GC-1001")).toHaveCount(0);
+  await expect(r("GC-017")).toBeVisible({ timeout: T });
+  await expect(r("GC-011")).toHaveCount(0);
   await page.getByLabel("Category", { exact: true }).selectOption("");
   await page.getByLabel("Search Gold Cases").fill("zzzz-nothing");
   await expect(page.getByText("No Gold Cases Match")).toBeVisible({ timeout: T });
@@ -305,7 +411,7 @@ test("Library: search, the three filters, status pills and source chips", async 
 
 // ---------- walk step 5: authored example ----------
 
-test("Path 3, Worked example: Aisyah uploads one .md file (50 KB limit), edits nothing, and it goes to Daniel", async () => {
+test("Path 3, Worked example: Aisyah uploads one .md file (50 KB limit), edits nothing, and it goes to Rina", async () => {
   await page.getByRole("link", { name: "New Submission" }).click();
   await page.getByRole("radio", { name: "Authored Example" }).check();
   await expect(page.getByText(/never as a real customer outcome/)).toBeVisible();
@@ -330,7 +436,7 @@ test("Path 3, Worked example: Aisyah uploads one .md file (50 KB limit), edits n
   await expect(page.getByLabel("Write the Example", { exact: true })).toHaveValue(/tracking link/);
   await page.getByRole("checkbox", { name: /I removed customer identifiers/ }).check();
   await page.getByRole("button", { name: "Submit for Review", exact: true }).click();
-  const sent = page.getByRole("status").filter({ hasText: "Sent to Daniel T. for review" });
+  const sent = page.getByRole("status").filter({ hasText: "Sent to Rina K. for review" });
   await expect(sent).toBeVisible({ timeout: T });
   ids.authoredCase = ((await sent.getByRole("link", { name: /^Open GC-/ }).textContent()) ?? "").replace("Open ", "").trim();
   const [r] = rows<{ source_type: string; source_ref: string | null; content: string }>("SELECT g.source_type, g.source_ref, v.content FROM gold_cases g JOIN gold_case_versions v ON v.gold_case_id = g.id WHERE g.id = ?", ids.authoredCase);
@@ -371,31 +477,30 @@ test("Playbook draft gate: Draft With Airis shows where the cases differ and Sub
   await goTo(page, "Workbench");
   await expect(row(page, MEI)).toBeVisible({ timeout: T });
   await select(page, MEI);
-  await expect(guidance()).toBeVisible({ timeout: T });
-  await expect(guidance().locator('[data-citation="GC-1003"]')).toBeVisible();
-  await expect(guidance().getByText(/^Playbook ·/)).toHaveCount(0);
+  await expect(brief()).toBeVisible({ timeout: T });
+  await expect(brief().locator('[data-row="playbook"]'), "no broadband playbook is approved yet, so the row is hidden").toHaveCount(0);
 
   await switchTo("Aisyah R.", "QA Reviewer");
   await goTo(page, "Gold Cases");
   await openSection("Playbooks");
-  await expect(page.locator('tr[data-pb="PB-2001"]')).toContainText("Approved", { timeout: T });
+  await expect(page.locator('tr[data-pb="PB-021"]')).toContainText("Approved", { timeout: T });
   await page.getByRole("link", { name: "New Playbook" }).click();
   await page.getByLabel("Category", { exact: true }).selectOption("broadband");
   await page.getByLabel("Scenario", { exact: true }).selectOption("intermittent-connection");
   const draft = page.getByRole("button", { name: "Draft With Airis", exact: true });
   await expect(draft).toBeDisabled();
-  await page.getByRole("checkbox", { name: /GC-1003/ }).check();
-  await page.getByRole("checkbox", { name: /GC-1004/ }).check();
-  await expect(page.locator("label", { hasText: "GC-1003" }).locator(".gc-chip-real")).toBeVisible();
-  await expect(page.locator("label", { hasText: "GC-1004" }).locator(".gc-chip-authored")).toBeVisible();
+  await page.getByRole("checkbox", { name: /GC-013/ }).check();
+  await page.getByRole("checkbox", { name: /GC-015/ }).check();
+  await expect(page.locator("label", { hasText: "GC-013" }).locator(".gc-chip-real")).toBeVisible();
+  await expect(page.locator("label", { hasText: "GC-015" }).locator(".gc-chip-authored")).toBeVisible();
   await expect(draft).toBeEnabled();
   await draft.click();
 
   const diff = page.getByRole("region", { name: "Where the Linked Cases Differ" });
   await expect(diff).toBeVisible({ timeout: T });
   await expect(diff).toContainText("What to do after the line test");
-  await expect(diff).toContainText("GC-1003");
-  await expect(diff).toContainText("GC-1004");
+  await expect(diff).toContainText("GC-013");
+  await expect(diff).toContainText("GC-015");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Intermittent Connection on All Devices");
   await expect(page.getByLabel("Check 2 Text")).not.toHaveValue("");
   await expect(page.getByLabel("Step 1 Text")).toHaveValue(/line test/i);
@@ -423,7 +528,7 @@ test("Playbook draft gate: Draft With Airis shows where the cases differ and Sub
   await expect(page.getByLabel("How Daisy Checks This").nth(1)).toBeVisible();
   await expect(submit).toBeEnabled();
   await submit.click();
-  const sent = page.getByRole("status").filter({ hasText: "Sent to Daniel T. for review" });
+  const sent = page.getByRole("status").filter({ hasText: "Sent to Rina K. for review" });
   await expect(sent).toBeVisible({ timeout: T });
   ids.playbook = ((await sent.getByRole("link", { name: /^Open PB-/ }).textContent()) ?? "").replace("Open ", "").trim();
   const [p] = rows<{ status: string; live_version: number | null }>("SELECT status, live_version FROM playbooks WHERE id = ?", ids.playbook);
@@ -431,7 +536,7 @@ test("Playbook draft gate: Draft With Airis shows where the cases differ and Sub
   expect(audit("playbook.drafted")).toHaveLength(1);
 });
 
-// ---------- walk step 7: Daniel approves, flags STP, withdraws ----------
+// ---------- walk step 7: Rina approves, flags STP, withdraws ----------
 
 test("A second person must approve: Aisyah cannot decide her own QA nomination, and the server says so", async () => {
   await page.goto(`/gold-cases/${ids.qaCase}`);
@@ -457,8 +562,8 @@ test("A second person must approve: Aisyah cannot decide her own QA nomination, 
   await expect(page.getByRole("link", { name: "Nominate as Gold Case" })).toBeVisible({ timeout: T });
 });
 
-test("Approval: Daniel approves the playbook and the QA nomination, flags step s1 as an STP candidate, and nothing is automated", async () => {
-  await switchTo("Daniel T.", "Team Lead");
+test("Approval: Rina approves the playbook and the QA nomination, flags step s1 as an STP candidate, and nothing is automated", async () => {
+  await switchTo("Rina K.", "Team Lead");
   await goTo(page, "Gold Cases");
   await openSection("Review Queue");
   await expect(page.locator("tr[data-queue]").first()).toHaveAttribute("data-mine", "true", { timeout: T });
@@ -472,7 +577,7 @@ test("Approval: Daniel approves the playbook and the QA nomination, flags step s
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: T });
   expect(rows<{ status: string; live_version: number }>("SELECT status, live_version FROM gold_cases WHERE id = ?", ids.qaCase)[0]).toMatchObject({ status: "approved", live_version: 1 });
-  expect(audit("gold_case.approved", ids.qaCase)[0].actor).toBe("daniel");
+  expect(audit("gold_case.approved", ids.qaCase)[0].actor).toBe("rina");
 
   await page.goto(`/gold-cases/playbooks/${ids.playbook}`);
   await expect(page.getByText("Approval publishes agent guidance only. It does not authorise automated execution.")).toBeVisible({ timeout: T });
@@ -497,31 +602,24 @@ test("A second person must approve before Agent Assist shows it: Mei Ling's card
   await switchTo("Chiew", "Agent");
   await goTo(page, "Workbench");
   await select(page, MEI);
-  await expect(guidance()).toBeVisible({ timeout: T });
-  await expect(guidance()).toContainText(new RegExp(`Playbook · Intermittent Connection on All Devices`), { timeout: T });
-  await expect(nextStep()).toContainText("Identity verified with the three approved checks");
-  await expect(guidance().getByText("Approval publishes agent guidance only. It does not authorise automated execution.")).toBeVisible();
-  await clickAction(page, "Use Suggested Reply");
-  await expect(thread(page).getByText(/running a line check now/).first()).toBeVisible({ timeout: T }).catch(() => undefined);
-  await clickAction(page, "Send");
-  await expect(thread(page).getByText(/running a line check now/).first()).toBeVisible({ timeout: T });
-  await showChecklist();
-  await expect(item("s1")).toHaveAttribute("data-status", "done", { timeout: T });
-  await expect(item("s1")).toContainText("From Conversation");
-  await expect(item("s1")).toContainText("STP Candidate · Not Automated");
-  // The decision after the line test lists both paths with the "when" Aisyah wrote
-  await expect(item("s2")).toContainText(/Act on the line test result/);
+  await expect(brief()).toBeVisible({ timeout: T });
+  const pb = brief().locator('[data-row="playbook"]');
+  await expect(pb).toContainText("Intermittent Connection on All Devices", { timeout: T });
+  await pb.getByRole("button", { name: "Open Playbook", exact: true }).click();
+  const pbv = airis(page).getByRole("region", { name: "Playbook", exact: true });
+  await expect(pbv).toBeVisible({ timeout: T });
+  await expect(pbv.getByTestId("playbook-notice")).toContainText("Approval publishes agent guidance only. It does not authorise automated execution.");
+  await expect(pbv.getByRole("button", { name: "← Back to Agent Brief" })).toBeVisible();
+  await pbv.getByRole("button", { name: "← Back to Agent Brief" }).click();
+  await expect(brief()).toBeVisible();
 });
 
-test("Withdrawal removes the guidance: Daniel withdraws GC-1002, PB-2001 is suspended, and Nadia's card loses both", async () => {
+test("Withdrawal removes the guidance: Rina withdraws GC-012, PB-021 is suspended, and the activation playbook is no longer offered", async () => {
   await select(page, NADIA).catch(async () => { await goTo(page, "Workbench"); await select(page, NADIA); });
-  await expect(guidance().locator('[data-citation="GC-1002"]')).toBeVisible({ timeout: T });
-  await expect(guidance()).toContainText("Playbook · Roaming Activation Before Travel");
-  const nadiaChat = airis(page);
-  await expect(nadiaChat).toBeVisible();
+  await expect(brief()).toBeVisible({ timeout: T });
 
-  await switchTo("Daniel T.", "Team Lead");
-  await page.goto("/gold-cases/GC-1002");
+  await switchTo("Rina K.", "Team Lead");
+  await page.goto("/gold-cases/GC-012");
   await expect(page.getByRole("button", { name: "Withdraw", exact: true })).toBeVisible({ timeout: T });
   await page.getByRole("button", { name: "Withdraw", exact: true }).click();
   const confirm = page.getByRole("button", { name: "Confirm Withdraw", exact: true });
@@ -529,28 +627,28 @@ test("Withdrawal removes the guidance: Daniel withdraws GC-1002, PB-2001 is susp
   await page.getByLabel("Reason for Withdrawing").fill("The 30-day price changed on 1 December. Rewrite it before it returns.");
   await confirm.click();
   await expect(page.getByText("Withdrawn", { exact: true }).first()).toBeVisible({ timeout: T });
-  expect(audit("gold_case.withdrawn", "GC-1002")).toHaveLength(1);
-  expect(audit("playbook.suspended", "PB-2001")).toHaveLength(1);
+  expect(audit("gold_case.withdrawn", "GC-012")).toHaveLength(1);
+  expect(audit("playbook.suspended", "PB-021")).toHaveLength(1);
 
   await goTo(page, "Gold Cases");
   await openSection("Playbooks");
-  const pb = page.locator('tr[data-pb="PB-2001"]');
+  const pb = page.locator('tr[data-pb="PB-021"]');
   await expect(pb).toContainText("Suspended", { timeout: T });
-  await expect(pb).toContainText("Linked Gold Case GC-1002 was withdrawn");
-  await pb.getByRole("link", { name: "PB-2001", exact: true }).click();
+  await expect(pb).toContainText("Linked Gold Case GC-012 was withdrawn");
+  await pb.getByRole("link", { name: "PB-021", exact: true }).click();
   await expect(page.getByText(/Suspended\./).first()).toBeVisible({ timeout: T });
 
   await switchTo("Chiew", "Agent");
   await goTo(page, "Workbench");
   await select(page, NADIA);
-  await expect(guidance().locator('[data-citation="GC-1001"]')).toBeVisible({ timeout: T });
-  await expect(guidance().locator('[data-citation="GC-1002"]')).toHaveCount(0);
-  await expect(guidance().getByText(/Playbook ·/)).toHaveCount(0);
-  await expect(guidance().locator('[data-citation="GC-1008"]')).toHaveCount(0);
+  await expect(brief()).toBeVisible({ timeout: T });
+  await expect(brief().locator('[data-row="playbook"]')).not.toContainText("Roaming Activation Before Travel");
+  await expect(airis(page).locator('[data-reference="GC-012"]')).toHaveCount(0);
+  await expect(airis(page).locator('[data-reference="GC-019"]')).toHaveCount(0);
 });
 
-test("Live refresh: while Nadia's chat is open, a withdrawal by another person removes the card without a reload", async () => {
-  // A second browser context plays Daniel, withdrawing GC-1001, while Chiew keeps Nadia open
+test("Live refresh: while Nadia's chat is open, a withdrawal by another person removes the reference without a reload", async () => {
+  // A second browser context plays Rina, withdrawing GC-014, while Chiew keeps Nadia open
   const second = await page.context().browser()!.newContext({ baseURL: GOLD_WEB, viewport: { width: 1440, height: 900 } });
   const other = await second.newPage();
   await other.goto("/");
@@ -558,15 +656,17 @@ test("Live refresh: while Nadia's chat is open, a withdrawal by another person r
   await other.getByRole("button", { name: "Enter the Simulator" }).click();
   await expect(other.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
   await other.getByRole("button", { name: /^Signed in as/ }).click();
-  await other.getByRole("menuitemradio", { name: /^Daniel T\./ }).click();
-  await expect(other.getByTestId("person-chip")).toHaveText("Daniel T. · Team Lead", { timeout: T });
-  await other.goto("/gold-cases/GC-1001");
+  await other.getByRole("menuitemradio", { name: /^Rina K\./ }).click();
+  await expect(other.getByTestId("person-chip")).toHaveText("Rina K. · Team Lead", { timeout: T });
+  await other.goto("/gold-cases/GC-014");
   await other.getByRole("button", { name: "Withdraw", exact: true }).click();
-  await other.getByLabel("Reason for Withdrawing").fill("Superseded by the newer short-trip case.");
-  await expect(guidance().locator('[data-citation="GC-1001"]')).toBeVisible();
+  await other.getByLabel("Reason for Withdrawing").fill("Superseded by the newer price case.");
+  await expect(brief().getByRole("button", { name: "Open Playbook", exact: true })).toBeVisible({ timeout: T });
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  await expect(airis(page).locator('[data-reference="GC-014"]')).toBeVisible({ timeout: T });
   await other.getByRole("button", { name: "Confirm Withdraw", exact: true }).click();
   await expect(other.getByText("Withdrawn", { exact: true }).first()).toBeVisible({ timeout: T });
-  await expect(guidance().locator('[data-citation="GC-1001"]'), "the open Workbench refetched on guidance.updated").toHaveCount(0, { timeout: T });
+  await expect(airis(page).locator('[data-reference="GC-014"]'), "the open playbook refetched on guidance.updated").toHaveCount(0, { timeout: T });
   await second.close();
 });
 
@@ -574,14 +674,14 @@ test("Layout and access: the Workbench stays usable at 1366 x 768, the Airis col
   for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);
     await select(page, MEI);
-    await expect(guidance()).toBeVisible({ timeout: T });
+    await expect(brief()).toBeVisible({ timeout: T });
     const box = (await page.getByRole("textbox", { name: "Reply" }).boundingBox())!;
     expect(box.y + box.height, `${size.width}: composer in view`).toBeLessThanOrEqual(size.height);
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1), `${size.width}: the page does not scroll`).toBe(true);
     expect(await airis(page).evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
   }
-  // Keyboard: the Show Full Checklist button is reachable and shows a visible focus ring
-  const b = guidance().getByRole("button", { name: /Full Checklist/ });
+  // Keyboard: the View Full Timeline button is reachable and shows a visible focus ring
+  const b = brief().getByRole("button", { name: /Full Timeline/ });
   await b.focus();
   const ring = await b.evaluate((el) => getComputedStyle(el).outlineStyle + " " + getComputedStyle(el).outlineWidth);
   expect(ring).toMatch(/solid 3px/);
