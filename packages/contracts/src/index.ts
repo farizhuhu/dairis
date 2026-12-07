@@ -1596,9 +1596,11 @@ export const WaDrill = z.object({ log: z.enum(["interventions", "llm-calls", "se
 export const WaRoi = z.object({
   fromMonth: z.string(),
   toMonth: z.string(),
-  lines: z.array(z.object({ key: z.enum(["messages_avoided", "meta_saving", "llm_spend", "running_cost", "net_monthly", "dev_cost", "net_benefit", "payback"]), label: z.string(), value: z.number(), valueLabel: z.string(), drill: WaDrill.nullable() })),
+  lines: z.array(z.object({ key: z.enum(["messages_avoided", "meta_saving", "llm_spend", "running_cost", "net_monthly", "dev_cost", "net_benefit", "payback", "break_even"]), label: z.string(), value: z.number(), valueLabel: z.string(), drill: WaDrill.nullable() })),
   monthly: z.array(z.object({ month: z.string(), monthLabel: z.string(), messagesAvoided: z.number().int(), metaSavingRm: z.number(), llmSpendRm: z.number(), runningCostRm: z.number(), netRm: z.number() })),
   paybackMonths: z.number().nullable(),
+  /** Service messages a month (all numbers) at which the Meta saving covers the LLM and running cost, at the observed avoidable share. Null when nothing is avoided yet. */
+  breakEvenMessagesPerMonth: z.number().int().nullable().default(null),
   formula: z.string(),
   simulated: z.literal(true),
 });
