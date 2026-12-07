@@ -10,7 +10,9 @@ const OUT = "/tmp/claude-0/s/415688884659/scratchpad/backup-video";
 const started = Date.now();
 const stamp = () => `${Math.floor((Date.now() - started) / 60000)}:${String(Math.floor(((Date.now() - started) / 1000) % 60)).padStart(2, "0")}`;
 
-const beat = (page: Page, ms = 2500) => page.waitForTimeout(ms);
+/** Pauses are scaled by VIDEO_PACE (default 3.2) so the run lasts about the 10 minutes of the runbook and a person can follow it. */
+const PACE = Number(process.env.VIDEO_PACE ?? 3.2);
+const beat = (page: Page, ms = 2500) => page.waitForTimeout(Math.round(ms * PACE));
 
 async function caption(page: Page, text: string) {
   console.log(`[${stamp()}] ${text}`);
@@ -37,7 +39,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
       window.addEventListener("mousemove", (e) => { dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; }, true);
     });
   });
-  test.setTimeout(900_000);
+  test.setTimeout(1_500_000);
 
   // ---- Login, choose Simulator (0:30)
   await page.goto("/");
@@ -122,7 +124,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await beat(page, 5000);
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });
   await caption(page, "Warning 2 of 2, and the supervisor is alerted");
-  await expect(airis(page).getByText("Supervisor alerted")).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Supervisor alerted", { exact: true })).toBeVisible({ timeout: T });
   await beat(page, 5000);
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });

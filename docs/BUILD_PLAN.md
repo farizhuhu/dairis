@@ -14,7 +14,7 @@
 | 5 | Caira and evaluations | Done (real Mailpit check on the demo laptop) |
 | 6 | Quality and ROI | Done |
 | 7 | Real model and free text | Built against fake Claude and OpenAI servers (needs a real key to verify live) |
-| 8 | Demo hardening | Not started |
+| 8 | Demo hardening | Done: 23 acceptance tests green three runs in a row, offline check, `pnpm demo`, backup video (re-record on the demo laptop with real Mailpit) |
 
 ## Decisions and Scope
 
@@ -113,7 +113,7 @@ Thirteen tables. Personal fields are stored masked; the full value sits in a sep
 | `ai_usage` | evaluation, task, provider, model, tokens in and out, transcription minutes, cost | Spend and ROI |
 | `audit_events` | actor, action, target, payload, at | Every change and every reveal |
 
-**Seed (done):** `pnpm db:reset` rebuilds the database from `packages/scenarios` in under 100 ms. Start state: 1 agent (Chiew, offline, 3 slots), 6 customers, 8 prior contacts, 6 tickets, 4 historical survey replies, 6 evaluations of which 3 wait for a human reviewer, and no chats. Today's chats, and the surveys sent or held when they close, are created live. Every NRIC uses an unissued place-of-birth code and every phone a 000 block, enforced by validation.
+**Seed (done):** `pnpm db:reset` rebuilds the database from `packages/scenarios` in under 100 ms. Start state: 1 agent (Chiew, offline, 3 slots), 7 customers, 8 prior contacts, 6 tickets, 4 historical survey replies, 6 evaluations of which 3 wait for a human reviewer, and no chats. Today's chats, and the surveys sent or held when they close, are created live. Every NRIC uses an unissued place-of-birth code and every phone a 000 block, enforced by validation.
 
 ## API Contract and Events
 
@@ -157,7 +157,7 @@ The simulator plays the customers; the API runs all Airis logic.
 | `chat-nadia-roaming.yaml` | Handover summary, Pulse Check, identity check, suggested reply, blocked promise and rewrite, new case linked to an old one | Resolved, survey sent |
 | `chat-mei-ling-wifi.yaml` | Five contacts on four channels, disputed survey, reopened case, technician booked | Case open, survey held |
 | `chat-jason-sim-abuse.yaml` | Two abuse warnings, supervisor alert, agent support, polite closure, incident | Closed under policy, case open |
-| fourth customer (to add) | Queue behaviour when all 3 slots are full | Assigned when a slot frees |
+| `chat-priya-plan.yaml` | Queue behaviour when all 3 slots are full | Assigned when a slot frees |
 
 **Free-text mode** (Phase 7): with a real model set, a judge types any reply, the model plays the customer inside the scenario persona, and Airis checks run on the judge's actual words.
 

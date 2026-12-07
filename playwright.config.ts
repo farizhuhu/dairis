@@ -46,7 +46,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  timeout: RECORD ? 900_000 : 180_000,
+  timeout: RECORD ? 1_500_000 : 180_000,
   expect: { timeout: 10_000 },
   reporter: [["list"]],
   outputDir: `${SCRATCH}/${RECORD ? "backup-video-raw" : "e2e-results"}`,
