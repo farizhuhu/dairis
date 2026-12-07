@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { schema as tables } from "@dairis/db";
-import type { ChatScenario } from "@dairis/scenarios";
+import type { ChatScenario, SurveyFile } from "@dairis/scenarios";
 import { writeAudit } from "../audit/index.js";
 import type { AppEnv, Db } from "../context.js";
 import { runWithEscalation } from "./escalation.js";
@@ -16,12 +16,12 @@ export interface Models {
 }
 
 /** Chooses the provider from AI_PROVIDER. Only mock exists in this phase; real adapters are Phase 7 and never touch the network here. */
-export function createModels(env: AppEnv, scenarios: ChatScenario[]): Models {
+export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile): Models {
   const name = (env.AI_PROVIDER ?? "mock").toLowerCase();
   if (name === "mock") {
     return {
-      primary: new MockAirisModel({ scenarios, model: "mock-airis-1" }),
-      reference: new MockAirisModel({ scenarios, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
+      primary: new MockAirisModel({ scenarios, surveys, model: "mock-airis-1" }),
+      reference: new MockAirisModel({ scenarios, surveys, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
     };
   }
   if (name === "openai" || name === "anthropic") throw new Error(`AI provider "${name}" is not configured. Only "mock" is available until Phase 7; set AI_PROVIDER=mock.`);
@@ -39,6 +39,8 @@ export interface AiOutcome<T> {
   confidence: number;
   model: string;
   route: AirisRoute;
+  /** Every model call made, in order (the escalation ladder), as metered. */
+  calls: Array<{ provider: AirisModel["provider"]; model: string; confidence: number; tokensIn: number; tokensOut: number; costRm: number }>;
 }
 
 /** Runs tasks with escalation and meters every call: one ai_usage row and one audit_events row per model call. */
@@ -68,7 +70,13 @@ export class AiService {
         payload: { task, provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, costRm: c.result.costRm, latencyMs: c.result.latencyMs, route: c === out.calls.at(-1) ? out.route : "escalated" },
       });
     }
-    return { output: out.result.output, confidence: out.result.confidence, model: out.result.model, route: out.route };
+    return {
+      output: out.result.output,
+      confidence: out.result.confidence,
+      model: out.result.model,
+      route: out.route,
+      calls: out.calls.map((c) => ({ provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, costRm: c.result.costRm })),
+    };
   }
 }
 

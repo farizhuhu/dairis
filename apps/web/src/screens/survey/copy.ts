@@ -29,6 +29,7 @@ export const SURVEY_COPY = {
     waitingBody: "The survey email is with the customer. Press Read Mailbox to have Caira check the survey mailbox for new replies.",
     heldBody: "No email has gone out for this case. The survey sends when the case is resolved.",
     scoreRight: "From the reply text",
+    lowestScore: "Lowest Score",
     themesRight: "In the customer’s words",
     effortRight: "From the journey",
     evidenceRight: "Linked call, chat and ticket",

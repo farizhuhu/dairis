@@ -1,9 +1,9 @@
 import type { z } from "zod";
-import type { ChatScenario } from "@dairis/scenarios";
+import type { ChatScenario, SurveyFile } from "@dairis/scenarios";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
-import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, MessageCheckInput, ScenarioInput } from "./types.js";
+import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, ScenarioInput, SurveyInsightInput } from "./types.js";
 
 /** Unconfirmed-promise phrases the demo policy blocks. */
 const PROMISE = /\b(guarantee[ds]?|promise[ds]?|100\s?%)|won[’']?t pay anything|will not pay anything/i;
@@ -17,6 +17,8 @@ const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim(
 
 export interface MockOptions {
   scenarios: ChatScenario[];
+  /** Scripted survey replies and evaluations (surveys.yaml). Without it, survey_insight and evaluate answer from the text alone. */
+  surveys?: SurveyFile;
   model?: string;
   /** Added to every confidence (the reference mock is slightly more confident). */
   confidenceBoost?: number;
@@ -43,13 +45,13 @@ export class MockAirisModel implements AirisModel {
   }
 
   async run<T>(task: AirisTask, input: unknown, schema: z.ZodType<T>): Promise<AirisRunResult<T>> {
-    const { output, confidence } = this.answer(task, input);
+    const { output, confidence, exact } = this.answer(task, input);
     const parsed = schema.parse(output);
     const tokensIn = PROMPT_TOKENS[task] + Math.ceil(JSON.stringify(input ?? null).length / 4);
     const tokensOut = 12 + Math.ceil(JSON.stringify(parsed).length / 4);
     return {
       output: parsed,
-      confidence: Math.min(1, Math.round((confidence + this.boost) * 100) / 100),
+      confidence: Math.min(1, Math.round((confidence + (exact ? 0 : this.boost)) * 100) / 100),
       model: this.model,
       tokensIn,
       tokensOut,
@@ -58,7 +60,7 @@ export class MockAirisModel implements AirisModel {
     };
   }
 
-  private answer(task: AirisTask, input: unknown): { output: unknown; confidence: number } {
+  private answer(task: AirisTask, input: unknown): { output: unknown; confidence: number; exact?: boolean } {
     const i = (input ?? {}) as ScenarioInput;
     const sc = this.scenario(i);
     switch (task) {
@@ -90,8 +92,55 @@ export class MockAirisModel implements AirisModel {
         const c = caseCheckFromScenario(sc);
         return { output: c, confidence: c.confidence };
       }
+      case "survey_insight":
+        return { output: this.insight(input as SurveyInsightInput), confidence: 0.95, exact: true };
+      case "evaluate":
+        return this.evaluate(input as EvaluateInput);
       default:
-        throw new Error(`The ${task} task is added in Phase 5; the mock provider does not implement it yet.`);
+        throw new Error(`The ${task} task is not implemented by the mock provider.`);
     }
+  }
+
+  /** Scripted for the surveys in surveys.yaml; a reading of the score and words for any other reply. */
+  private insight(i: SurveyInsightInput) {
+    const split = (line: string) => ({ level: line.split(":")[0].trim().toLowerCase() as "low" | "medium" | "high", text: line });
+    const sv = this.surveys?.surveys.find((v) => v.reply && (v.id === i.surveyId || norm(v.reply) === norm(i.text)));
+    if (sv?.reply && sv.score && sv.sentiment && sv.themes && sv.effort) {
+      return { score: sv.score, sentiment: sv.sentiment, themes: sv.themes.split(" · "), effort: split(sv.effort) };
+    }
+    const score = Number(i.text.trim().match(/^[1-5]/)?.[0] ?? 3);
+    const sentiment = score >= 4 ? "Positive" : score === 3 ? "Mixed" : "Negative";
+    const themes = [/not fixed|still|unresolved/i.test(i.text) ? "Closed but not fixed" : null, /again|repeat|three times/i.test(i.text) ? "Repeat effort across channels" : null, /call ?back|promised/i.test(i.text) ? "Broken promise" : null, /fast|quick/i.test(i.text) ? "Fast resolution" : null, /clear|explain/i.test(i.text) ? "Clear explanation" : null].filter((t): t is string => !!t);
+    const effort = score >= 4 ? "Low: one contact, one channel" : score === 3 ? "Medium: two contacts, one channel" : "High: repeat contact likely";
+    return { score, sentiment, themes: themes.length ? themes : ["General feedback"], effort: split(effort) };
+  }
+
+  /** Scripted confidences and findings for the surveys that have an evaluation in surveys.yaml; a reading of the text for any other. */
+  private evaluate(i: EvaluateInput): { output: unknown; confidence: number; exact: boolean } {
+    const isReference = this.model !== "mock-airis-1";
+    const sv = this.surveys?.surveys.find((v) => v.evaluation && v.id === i.surveyId);
+    if (sv?.evaluation) {
+      const e = sv.evaluation;
+      const confs = [...e.conf.matchAll(/(\d\.\d\d)/g)].map((m) => Number(m[1]));
+      return { output: { finding: e.finding, rationale: e.why, evidence: e.evidence.split("\n"), recommendation: e.rec, risk: e.risk }, confidence: isReference ? (confs[1] ?? confs[0] ?? 0.9) : (confs[0] ?? 0.9), exact: true };
+    }
+    const t = i.text;
+    const finding = /not fixed|still|unresolved/i.test(t) ? "Incomplete Resolution" : /again|repeat|three times/i.test(t) ? "Repeat Effort" : /call ?back|promised|promise/i.test(t) ? "Communication" : "Service Quality";
+    const money = /charged|bill|refund|credit|compensat/i.test(t);
+    const rec = money ? "Goodwill credit of RM 30 on the next bill, with a call to confirm the fix." : "Call the customer back within one working day to confirm the fix.";
+    const sensitive = /regulator|lawyer|legal|court|ombudsman/i.test(t);
+    // Simulated confidences: a clear case stays on the distilled model, a doubtful one needs the reference model, a sensitive one still needs a person.
+    const [d, r] = sensitive ? [0.55, 0.7] : (i.score ?? 3) <= 2 ? [0.72, 0.87] : [0.86, 0.9];
+    return {
+      output: {
+        finding,
+        rationale: `The customer scored the case ${i.score ?? "low"} of 5. The reply points to ${finding.toLowerCase()}; the case history should be checked against it.`,
+        evidence: [`Customer reply: “${t.slice(0, 200)}”`, ...(i.ticketId ? [`Ticket ${i.ticketId}: linked from the survey.`] : [])],
+        recommendation: rec,
+        risk: money ? "high" : "low",
+      },
+      confidence: isReference ? r : d,
+      exact: true,
+    };
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Evaluation, MailboxReadResponse, SurveyItem } from "@dairis/contracts";
 import "../shared/shared.css";
 import "./survey.css";
@@ -28,6 +28,8 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
   useEffect(() => { if (stream === "open") void reload(); }, [stream, reload]);
 
   const data = s.view.data;
+  const aside = useRef<HTMLElement>(null);
+  useEffect(() => { aside.current?.scrollTo?.({ top: 0 }); }, [s.selectedId]);
   const item = data?.items.find((i) => i.id === s.selectedId) ?? null;
   return (
     <div className="sv-root">
@@ -77,7 +79,7 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
               {item ? <Detail item={item} /> : <span style={{ color: "var(--ink-muted)" }}>No survey selected.</span>}
             </main>
 
-            <aside aria-label="Caira insight" className="sv-col sv-aside">
+            <aside ref={aside} aria-label="Caira insight" className="sv-col sv-aside">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                 <h2>{C.insightHeading}</h2>
                 {item?.reply && <span className="caption">{C.insightCaption}</span>}
@@ -164,7 +166,7 @@ function Cards({ item, approving, approvedAt, onApprove }: { item: SurveyItem; a
   return (
     <>
       <InsightCard title={K.score} tone={scoreTone} body={`Score: ${ins.score} of 5\nSentiment: ${ins.sentiment}`}
-        rightNode={<StatusPill tone={scoreTone}>{C.captions.scoreRight}</StatusPill>} />
+        rightNode={critical ? <StatusPill tone={scoreTone}>{C.captions.lowestScore}</StatusPill> : undefined} right={C.captions.scoreRight} />
       {ev ? <EvaluationCards ev={ev} approving={approving} approvedAt={approvedAt} onApprove={onApprove} /> : (
         <InsightCard title={K.evaluationNot} body={item.evaluationNote ?? ""} right="Not triggered" />
       )}
@@ -181,7 +183,7 @@ function EvaluationCards({ ev, approving, approvedAt, onApprove }: { ev: Evaluat
   const a = ev.approval;
   // A high-risk recommendation blocked until approved is the one very critical item: bold tone, and it blinks.
   const recTone = pillTone(a.tone, a.blocked);
-  const approvedLine = a.status === "approved" ? `${a.label} · ${whenLabel(approvedAt?.approvedAt ?? a.approvedAt)}` : null;
+  const approvedLine = a.status === "approved" ? `Approved ${whenLabel(approvedAt?.approvedAt ?? a.approvedAt)}${a.auditId ? ` · Audit ${a.auditId}` : ""}` : null;
   return (
     <>
       <InsightCard title={`${K.evaluation} · ${ev.finding}`} body={ev.rationale} right={ev.id} tone="watch" />
@@ -192,7 +194,7 @@ function EvaluationCards({ ev, approving, approvedAt, onApprove }: { ev: Evaluat
         extra={
           <>
             {a.blocked && <p style={{ fontWeight: 600, color: "var(--status-alert-ink)" }}>Blocked · Do not act on this recommendation until it is approved.</p>}
-            {approvedLine && <p className="caption" style={{ fontWeight: 600 }}>{approvedLine}{a.auditId ? ` · Audit ${a.auditId}` : ""}</p>}
+            {approvedLine && <p className="caption" style={{ fontWeight: 600 }}>{approvedLine}</p>}
             {a.canApprove && (
               <Button onClick={() => onApprove(ev.id)} disabled={approving} style={{ borderRadius: 999, fontWeight: 700, marginTop: 8 }}>
                 {approving ? "Approving…" : C.approve}

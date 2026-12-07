@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CaseCheck, Emotion, MessageCheck } from "@dairis/contracts";
+import { CaseCheck, Emotion, MessageCheck, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are implemented in Phase 5. */
 export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate"] as const;
@@ -51,3 +51,32 @@ export const SuggestOut = z.object({ reply: z.string() });
 export type SuggestOut = z.infer<typeof SuggestOut>;
 export const CaseCheckOut = CaseCheck.extend({ verdict: z.string(), tone: z.string() });
 export type CaseCheckOut = z.infer<typeof CaseCheckOut>;
+
+// ---- Phase 5: survey_insight and evaluate ----
+export interface SurveyInsightInput {
+  /** The survey id (scripted replies are matched by it first, then by their text). */
+  surveyId: string | null;
+  /** The customer's reply text. */
+  text: string;
+}
+export const SurveyInsightOut = SurveyInsight;
+export type SurveyInsightOut = z.infer<typeof SurveyInsightOut>;
+
+export interface EvaluateInput {
+  surveyId: string | null;
+  source: "survey" | "post_call" | "live";
+  channel: string;
+  ticketId: string | null;
+  score: number | null;
+  /** Survey reply text, or the chat transcript for a live evaluation. */
+  text: string;
+}
+export const EvaluateOut = z.object({
+  finding: z.string(),
+  rationale: z.string(),
+  /** One line each, in order. */
+  evidence: z.array(z.string()),
+  recommendation: z.string(),
+  risk: Risk,
+});
+export type EvaluateOut = z.infer<typeof EvaluateOut>;
