@@ -78,6 +78,7 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
   - `suspendedReason` reads `Linked Gold Case GC-1002 was withdrawn`.
   - Withdrawing the Gold Case writes `playbook.suspended` for each affected playbook and publishes `guidance.updated` (reason suspended).
   - A suspended playbook never reaches Agent Assist. Approving a revision that no longer cites the withdrawn case lifts the suspension.
+- **Body.** `POST /v1/playbooks` and `/revisions` take `PlaybookSubmission` (`PlaybookContent` plus `resolvedDifferences` from the Airis draft, default `[]`), stored in `resolved_differences`.
 - **Submitting a playbook** needs every linked Gold Case to be approved and in the playbook's category. 409 otherwise: `GC-1007 is not approved`.
 
 ## 4. Submission paths (one form, one queue)
@@ -153,6 +154,7 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
     | `customer_said` / `agent_said` | any keyword appears in that sender's messages (case-insensitive, curly quotes folded) | conversation; evidence is the first matching message, quoted and cut to 80 characters |
     | `agent_confirms`, or any decision | the agent confirms it | agent |
 
+  - Every item carries `checkSource` (conversation, system or agent), so the card can say where Daisy will look before it is done.
   - `next` is the first item not done. Its status is `confirm` when `needsAgentConfirmation` is true (`agent_confirms` or decision), else `next`.
   - Later items can already be done; they show as done.
 - **Confirming.** `POST /v1/chats/{id}/playbook/confirm { itemId, branch? }` runs under the chat lock.

@@ -1154,7 +1154,7 @@ export const PlaybookStep = z.object({
 export type PlaybookStep = z.infer<typeof PlaybookStep>;
 
 /**
- * POST /v1/playbooks (gold_case.review) and POST /v1/playbooks/{id}/revisions: the short, editable checklist.
+ * The short, editable checklist. Sent as PlaybookSubmission to POST /v1/playbooks (gold_case.review) and POST /v1/playbooks/{id}/revisions.
  * Every linked Gold Case must be approved and in the same category. A decision step needs two or more branches, each with when and then.
  */
 export const PlaybookContent = z.object({
@@ -1190,6 +1190,13 @@ export const PlaybookDraft = PlaybookContent.omit({ steps: true, teamScope: true
   steps: z.array(PlaybookStep.extend({ branches: z.array(PlaybookBranch.extend({ when: z.string() })) })),
 });
 export const PlaybookDraftResponse = z.object({ draft: PlaybookDraft, differences: z.array(PlaybookDifference), confidence: z.number().min(0).max(1), model: z.string(), auditId: z.string() });
+
+/**
+ * POST /v1/playbooks and POST /v1/playbooks/{id}/revisions body: the content plus the differences from an Airis draft that the reviewer
+ * resolved (stored in playbook_versions.resolved_differences and shown to the approver). Empty when written by hand.
+ */
+export const PlaybookSubmission = PlaybookContent.extend({ resolvedDifferences: z.array(PlaybookDifference).default([]) });
+export type PlaybookSubmission = z.infer<typeof PlaybookSubmission>;
 export type PlaybookDraftResponse = z.infer<typeof PlaybookDraftResponse>;
 
 /**
@@ -1284,6 +1291,8 @@ export const ChecklistItemState = z.object({
   chosenBranch: z.number().int().nullable(),
   /** True when the signal is agent_confirms (Daisy cannot check it). */
   needsAgentConfirmation: z.boolean(),
+  /** Where Daisy will look, done or not: conversation (customer_said, agent_said), system (identity_verified, case_opened) or agent (agent_confirms, decisions). */
+  checkSource: z.enum(["conversation", "system", "agent"]),
   stpCandidate: z.boolean(),
 });
 export type ChecklistItemState = z.infer<typeof ChecklistItemState>;
