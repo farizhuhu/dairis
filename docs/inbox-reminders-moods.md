@@ -86,7 +86,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - It sends the closing message, then follows the normal close path: the slot is freed and the next chat is assigned.
   - Actor `airis`. Audit `chat.closed_no_response`. Event `chat.closed`.
   - The case: an opened case stays open, and no new ticket is created when none was opened.
-  - The survey is held with the reason `No response from the customer`.
+  - The survey: with an opened case it is held on that ticket with the reason `No response from the customer`. With no case, no survey is written; the close returns ticket null and survey `not_sent`.
   - Close label: `Chat Closed · No Response`.
 - **A customer reply** resets the cycle: the reminder count goes back to 0.
 - **Agents** may also choose **No Response** as a close reason themselves.
@@ -102,8 +102,8 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
 - While a chat is quiet, the simulator sends no scripted or free-text customer replies for it. `ChatDetail.customerQuiet` shows the state.
 - The Workbench chat header's more menu (⋮) offers **Customer Goes Quiet (Demo)** and **Customer Replies Again (Demo)**.
 - **Demo walk:**
-  1. Open Priya and send the suggested reply.
-  2. Press Customer Goes Quiet.
+  1. Open Priya and press Customer Goes Quiet (before replying, so her scripted answer is held).
+  2. Send the suggested reply.
   3. The inbox shows Waiting on Customer, then `Reminder 1 of 2`, then `Reminder 2 of 2 · Closes in 0:20`.
   4. The chat moves to Ended Chats as `No Response`, and the next waiting chat takes the slot.
 
