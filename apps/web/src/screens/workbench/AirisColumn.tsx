@@ -8,6 +8,10 @@ import { StateMessage } from "./StateMessage";
 import { caseActionLabel, intentLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
 import type { Loadable } from "./useWorkbench";
+import { useSession } from "../../api/session";
+import { Link } from "../../router";
+import { GuidanceCard } from "../goldcases/GuidanceCard";
+import "../goldcases/goldcases.css";
 
 function Card({ title, right, tone = "neutral", children }: { title: string; right?: ReactNode; tone?: Tone; children?: ReactNode }) {
   const t = TONE_STYLE[tone];
@@ -110,8 +114,9 @@ function JourneyCard({ journey, onRetry }: { journey: Loadable<Journey>; onRetry
   );
 }
 
-export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry }: { chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void }) {
+export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, onConfirm }: { chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void; onConfirm: (itemId: string, branch?: number) => Promise<string | null> }) {
   const p = panel.data;
+  const canNominate = !!useSession()?.permissions?.includes("gold_case.submit");
   const abuseCritical = !!p?.abuse && (p.abuse.warnings >= 2 || p.closed?.reason === "abuse_policy");
   return (
     <aside aria-label="Airis" className="wb-col" style={{ background: "var(--surface-airis)", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 14 }}>
@@ -124,6 +129,7 @@ export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCas
       {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
       {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
       {chatSelected && <CaseCheckCard journey={journey} panel={p} caseState={caseState} onOpenCase={onOpenCase} onRetry={onRetry} />}
+      {p?.guidance && <GuidanceCard guidance={p.guidance} onConfirm={onConfirm} />}
       {p?.abuse && (
         <Card title={`Abuse Intervention · ${p.abuse.title}`} tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"}
           right={<StatusPill tone={abuseCritical ? "critical" : p.abuse.warnings >= 1 ? "alert" : "watch"} blink={abuseCritical}>{p.abuse.status}</StatusPill>}>
@@ -150,6 +156,11 @@ export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCas
           {p.closed && (
             <Card title="Chat Closed" tone="neutral" right={p.closed.label}>
               {[p.closed.caseAction && `Case: ${caseActionLabel(p.closed.caseAction)}`, p.closed.ticketId && `Ticket: ${p.closed.ticketId}`, p.closed.linkedTicket && `Linked to: ${p.closed.linkedTicket}`, p.closed.incidentId && `Incident: ${p.closed.incidentId}`].filter(Boolean).join("\n")}
+              {canNominate && p.closed.reason === "resolved" && p.closed.ticketId && (
+                <span style={{ display: "block", marginTop: 8 }}>
+                  <Link to={`/gold-cases/new?sourceType=resolved_case&sourceRef=${encodeURIComponent(p.closed.ticketId)}`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, background: "var(--purple)", color: "#fff", fontWeight: 600, textDecoration: "none" }}>Nominate as Gold Case</Link>
+                </span>
+              )}
             </Card>
           )}
           {p.surveyOnClose && <Card title="Caira Survey" tone={toneOf(p.surveyOnClose.tone)} right={p.surveyOnClose.status}>{p.surveyOnClose.explanation}</Card>}

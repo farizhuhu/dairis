@@ -4,7 +4,7 @@ import "../shared/shared.css";
 import "./quality.css";
 import { useSession } from "../../api/session";
 import { useEventStream } from "../../api/events";
-import { navigate } from "../../router";
+import { Link, navigate } from "../../router";
 import { ScreenHeader } from "../../shell/ScreenHeader";
 import { ApiBarConnected } from "../../shell/ApiBarConnected";
 import { Button, StatusPill, Tabs, titleCase } from "../../ui";
@@ -157,7 +157,8 @@ function Voice({ voice }: { voice: Q["voice"] }) {
   );
 }
 
-function VoiceBody({ voice: v }: { detail: EvaluationDetail; voice: NonNullable<EvaluationDetail["voice"]> }) {
+function VoiceBody({ detail, voice: v }: { detail: EvaluationDetail; voice: NonNullable<EvaluationDetail["voice"]> }) {
+  const canNominate = !!useSession()?.permissions?.includes("gold_case.submit");
   const first = Math.max(0, v.criteria.findIndex((k) => k.result === "Not Met"));
   const [sel, setSel] = useState(first);
   const crit = v.criteria[sel] ?? v.criteria[0];
@@ -186,6 +187,9 @@ function VoiceBody({ voice: v }: { detail: EvaluationDetail; voice: NonNullable<
           <strong style={{ fontSize: 22 }} aria-label={`${v.score} of ${v.maxScore}`}>{v.score} / {v.maxScore}</strong>
         </div>
         <span className="caption">{v.summaryLine} · {C.voiceHint}</span>
+        {canNominate && (
+          <span><Link to={`/gold-cases/new?sourceType=qa_interaction&sourceRef=${encodeURIComponent(detail.id)}`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, background: "var(--purple)", color: "#fff", fontWeight: 600, textDecoration: "none" }}>Nominate as Gold Case</Link></span>
+        )}
         {v.criteria.map((k, i) => {
           const on = i === sel;
           const bad = k.result === "Not Met";

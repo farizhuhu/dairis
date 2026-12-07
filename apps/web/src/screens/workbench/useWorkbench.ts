@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { chatAction, confirmPlaybookItem, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -99,6 +99,8 @@ export function useWorkbench(agentId: string) {
 
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const onEvent = useCallback((e: Event) => {
+    // Gold Cases: an approval, withdrawal or suspension changes the guidance. Refetch the panel for the open chat.
+    if (e.type === "guidance.updated") { const id = selected.current; if (id) void loadPanel(id); return; }
     if (e.type === "agent.status_changed" || e.type === "chat.assigned" || e.type === "chat.closed") void loadAgent();
     const chatId = "chatId" in e ? e.chatId : null;
     const inboxEvent = e.type.startsWith("chat.") || e.type === "agent.status_changed" || e.type === "message.received" || e.type.startsWith("airis.");
@@ -110,7 +112,7 @@ export function useWorkbench(agentId: string) {
       refreshSelected();
       if (e.type === "airis.updated" || e.type === "chat.closed") { const cid = detailCustomer.current; if (cid) void loadJourney(cid, chatId); }
     }
-  }, [loadAgent, loadChats, refreshSelected, loadJourney]);
+  }, [loadAgent, loadChats, refreshSelected, loadJourney, loadPanel]);
   const detailCustomer = useRef<string | null>(null);
   detailCustomer.current = customerId;
 
@@ -183,6 +185,17 @@ export function useWorkbench(agentId: string) {
     if (r.ok) { void loadPanel(id); if (customerId) void loadJourney(customerId, id); }
   };
 
+  /** Confirms a playbook item Daisy cannot check, or picks a path at a decision. Returns an error message, or null. */
+  const confirmItem = async (itemId: string, branch?: number): Promise<string | null> => {
+    const id = selected.current;
+    if (!id) return null;
+    const r = await confirmPlaybookItem(id, branch === undefined ? { itemId } : { itemId, branch });
+    if (selected.current !== id) return null;
+    if (r.ok) { setPanel({ state: "ready", data: r.data.panel }); return null; }
+    void loadPanel(id);
+    return r.unavailable ? "Not available yet" : r.error;
+  };
+
   const retryInbox = () => { setChatsError(null); void loadChats(); };
   const retryConversation = () => { const id = selected.current; if (!id) return; setDetail((d) => (d.data ? d : { state: "loading", data: null })); void loadDetail(id); };
   const retryAiris = () => { const id = selected.current; if (!id) return; setPanel((p) => ({ ...p, state: "loading" })); setJourney((j) => ({ ...j, state: "loading" })); void loadPanel(id); if (customerId) void loadJourney(customerId, id); };
@@ -199,5 +212,5 @@ export function useWorkbench(agentId: string) {
     }
   };
 
-  return { chats, chatsError, caseState, openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
+  return { chats, chatsError, caseState, confirmItem, openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
 }
