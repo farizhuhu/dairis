@@ -17,8 +17,8 @@ export function ScreenHeader({ children }: { children?: ReactNode }) {
   const path = usePath();
   const session = useSession();
   return (
-    <AppHeader>
-      <nav aria-label="Screens" style={{ display: "flex", gap: 18 }}>
+    <AppHeader nav={
+      <nav aria-label="Screens" style={{ display: "flex", gap: 18, marginLeft: 10 }}>
         {NAV.map((n) => {
           const on = path === n.to;
           return (
@@ -29,6 +29,7 @@ export function ScreenHeader({ children }: { children?: ReactNode }) {
           );
         })}
       </nav>
+    }>
       {children}
       <SettingsMenu />
       {session && (
