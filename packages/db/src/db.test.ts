@@ -5,6 +5,8 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DDL, openDb, schema } from "./index";
 import { seed } from "./seed";
+import { loadScenarios } from "@dairis/scenarios";
+import { chargedCounts, generateWaHistory } from "./waHistory";
 
 describe("demo database", () => {
   const { sqlite, db } = openDb(join(mkdtempSync(join(tmpdir(), "dairis-")), "test.db"));
@@ -88,5 +90,61 @@ describe("demo database", () => {
   it("writes an audit history for the seeded Gold Cases", () => {
     const actions = (sqlite.prepare("SELECT action FROM audit_events WHERE target='GC-018' ORDER BY at").all() as { action: string }[]).map((r) => r.action);
     expect(actions).toEqual(["gold_case.submitted", "gold_case.approved", "gold_case.withdrawn"]);
+  });
+});
+
+describe("WhatsApp reply consolidation history", () => {
+  const { sqlite, db } = openDb(join(mkdtempSync(join(tmpdir(), "dairis-wa-")), "wa.db"));
+  sqlite.exec(DDL);
+  sqlite.transaction(() => seed(db))();
+  const wa = loadScenarios().waCost;
+
+  it("seeds about 1,100 to 1,600 service messages per number in each full month, and charges only above 1,000 from October", () => {
+    const rows = sqlite.prepare("SELECT month, number_id AS n, COUNT(*) AS sent, SUM(charged) AS charged FROM wa_service_messages GROUP BY month, number_id").all() as { month: string; n: string; sent: number; charged: number }[];
+    for (const r of rows.filter((x) => x.month < "2026-12")) {
+      expect(r.sent).toBeGreaterThan(1100);
+      expect(r.sent).toBeLessThan(1600);
+      expect(r.charged).toBe(r.month < "2026-10" ? 0 : r.sent - 1000);
+    }
+    expect(rows.filter((x) => x.month === "2026-12").every((x) => x.sent < 1000 && x.charged === 0)).toBe(true);
+  });
+
+  it("is deterministic: the same seed gives the same rows", () => {
+    expect(JSON.stringify(generateWaHistory(wa))).toBe(JSON.stringify(generateWaHistory(wa)));
+  });
+
+  it("fills the BSP invoices from the generated charged counts, keeping the +4 KM-BIZ November variance", () => {
+    const charged = chargedCounts(generateWaHistory(wa).messages);
+    for (const inv of wa.bspInvoices) {
+      expect(inv.billed).toBe((charged[`${inv.month}|${inv.numberId}`] ?? 0) + (inv.variance ?? 0));
+      expect(inv.amountRm).toBeCloseTo(inv.billed! * wa.rateRm, 2);
+    }
+    expect(wa.bspInvoices.filter((i) => i.variance)).toHaveLength(1);
+  });
+
+  it("seeds pilot and December LLM rows with the use-wa- prefix and the new columns", () => {
+    const rows = sqlite.prepare("SELECT * FROM ai_usage WHERE id LIKE 'use-wa-%'").all() as Record<string, unknown>[];
+    expect(rows.length).toBeGreaterThan(500);
+    expect(rows.every((r) => r.chat_id && r.full_history_tokens_est !== null)).toBe(true);
+    expect(rows.some((r) => r.cache_hit === 1)).toBe(true);
+    expect(rows.some((r) => (r.tokens_cached as number) > 0)).toBe(true);
+    expect(rows.every((r) => String(r.at) >= "2026-11" && String(r.at) < "2026-12-07")).toBe(true);
+  });
+
+  it("refuses UPDATE on the four append-only tables and an early DELETE", () => {
+    for (const t of ["reply_interventions", "wa_service_messages", "ai_usage", "audit_events"]) {
+      expect(() => sqlite.prepare(`UPDATE ${t} SET at = at`).run(), t).toThrow(/append-only/);
+      expect(() => sqlite.prepare(`DELETE FROM ${t}`).run(), t).toThrow(/retention/);
+    }
+  });
+
+  it("allows DELETE only for rows older than the retention days", () => {
+    sqlite.prepare("INSERT INTO audit_events (id, actor, action, target, payload, at) VALUES ('old', 'x', 'test', null, null, '2010-01-01T00:00:00Z'), ('new', 'x', 'test', null, null, ?)").run(new Date().toISOString());
+    expect(sqlite.prepare("DELETE FROM audit_events WHERE id = 'old'").run().changes).toBe(1);
+    expect(() => sqlite.prepare("DELETE FROM audit_events WHERE id = 'new'").run()).toThrow(/retention/);
+    // a shorter retention setting makes more rows deletable
+    sqlite.prepare("INSERT INTO settings (key, value) VALUES ('replyConsolidation.retentionDays', '30')").run();
+    sqlite.prepare("INSERT INTO audit_events (id, actor, action, at) VALUES ('mid', 'x', 'test', '2026-01-01T00:00:00Z')").run();
+    expect(sqlite.prepare("DELETE FROM audit_events WHERE id = 'mid'").run().changes).toBe(1);
   });
 });

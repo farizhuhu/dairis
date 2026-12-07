@@ -160,7 +160,7 @@ generator:
     avgFullHistoryTokens: 2100
 
 # Simulated BSP (ADA) invoices. billed must equal our charged count, except where note explains a variance.
-# The API builder fills billed and amountRm from the generator's counts (see docs/reply-consolidation.md section 6).
+# billed and amountRm are filled from the generator's charged counts (a test in packages/db pins them); KM-BIZ November adds the +4 variance.
 bspInvoices:
   - { month: "2026-10", numberId: KM-CARE, invoiceNo: ADA-SIM-2026-10-0001, billed: 519, amountRm: 29.27, note: null }
   - { month: "2026-10", numberId: KM-BIZ, invoiceNo: ADA-SIM-2026-10-0002, billed: 250, amountRm: 14.10, note: null }
