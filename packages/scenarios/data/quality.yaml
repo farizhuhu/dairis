@@ -21,7 +21,7 @@ voiceEvaluation:
       text: I’ll verify your account first. Can you confirm your date of birth and postcode?
     - t: 00:55
       who: Customer
-      text: "[answer: date of birth], [answer: postcode]."
+      text: "[Answer: date of birth], [Answer: postcode]."
     - t: 01:30
       who: Agent
       text: Thank you. I can see an outage in your area, Taman Desa. Engineers are on site.

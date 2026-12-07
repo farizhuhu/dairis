@@ -113,5 +113,5 @@ steps:
         Customer: Mei Ling T.
         Category: Broadband › Intermittent Connection
         Summary: Evening drops around 8 pm, fourth contact in six days. Line check confirms signal dips. Technician booked for tomorrow, 10 am to 12 pm.
-        Close reason: Pending Technician Visit · case stays open until the fix is confirmed
+        Close reason: Pending Technician Visit · Case stays open until the fix is confirmed
     api: 'POST /v1/chats/C-1002/close { reason: "pending_technician" } → case: { action: "reopened", status: "open", ticket: "DEMO-103655", merged: ["email 3 Dec"] }, airis.ticket_draft: ready'

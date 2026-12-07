@@ -78,11 +78,11 @@ steps:
         tag: Airis to Customer · Verify Identity, Sent for Chiew
     customerReplies:
       - from: customer_token
-        text: "[answer: date of birth]"
+        text: "[Answer: date of birth]"
       - from: customer_token
-        text: "[answer: NRIC last 4]"
+        text: "[Answer: NRIC last 4]"
       - from: customer_token
-        text: "[answer: postcode]"
+        text: "[Answer: postcode]"
     airis:
       verify: true
       task: Verify Identity|Verified · 3 of 3 checks

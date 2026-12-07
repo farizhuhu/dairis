@@ -7,7 +7,7 @@ import { useEventStream } from "../../api/events";
 import { navigate } from "../../router";
 import { ScreenHeader } from "../../shell/ScreenHeader";
 import { ApiBarConnected } from "../../shell/ApiBarConnected";
-import { Button, StatusPill, Tabs } from "../../ui";
+import { Button, StatusPill, Tabs, titleCase } from "../../ui";
 import { PageTitle, Tile, Unavailable } from "../shared/Parts";
 import { BAR_COLOUR, CARD_STYLE, pillTone } from "../shared/tone";
 import type { Loadable } from "../shared/load";
@@ -264,7 +264,7 @@ function ReviewCard({ r, busy, onReview }: { r: ReviewQueueItem; busy: boolean; 
       {!done && (
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button disabled={busy} onClick={() => void onReview(r, "upheld")} style={{ borderRadius: 999, fontWeight: 700 }}>{C.uphold}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => void onReview(r, "overridden")} style={{ borderRadius: 999, fontWeight: 700 }}>Override: {r.suggestedOverride.reason}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => void onReview(r, "overridden")} style={{ borderRadius: 999, fontWeight: 700 }}>{titleCase(`Override: ${r.suggestedOverride.reason}`)}</Button>
         </span>
       )}
       {done && r.result && (

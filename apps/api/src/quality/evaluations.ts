@@ -173,7 +173,7 @@ export function voiceView(ctx: AppContext, row: EvalRow): z.infer<typeof VoiceEv
     agentName: v.agent,
     ticketId: v.ticket,
     callLine: v.callLine,
-    summaryLine: `Rubric ${v.rubric} · ${v.model} · confidence ${v.confidence.toFixed(2)}, no escalation`,
+    summaryLine: `Rubric ${v.rubric} · ${v.model} · Confidence ${v.confidence.toFixed(2)}, no escalation`,
     score: v.score,
     maxScore: 100,
     transcript: v.transcript.map((l, i) => ({ id: `L${i}`, t: l.t, who: l.who === "Agent" ? "Agent" : "Customer", text: l.text })),

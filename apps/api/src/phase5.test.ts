@@ -255,7 +255,7 @@ describe("evaluations", () => {
     const v = e.voice!;
     expect(v).toMatchObject({ customerName: "Kumar R.", agentName: "Hafiz", ticketId: "DEMO-103154", score: 83, maxScore: 100 });
     expect(v.callLine).toBe("Voice · 28 Nov, 1:58 pm · 6:04 · Agent Hafiz · Ticket DEMO-103154 · Evaluated 3 minutes after the call ended");
-    expect(v.summaryLine).toBe("Rubric QA-Voice v2.7 · airis-distilled v1.4 · confidence 0.88, no escalation");
+    expect(v.summaryLine).toBe("Rubric QA-Voice v2.7 · airis-distilled v1.4 · Confidence 0.88, no escalation");
     expect(e).toMatchObject({ confidence: 0.88, route: "distilled_only", routeLabel: "No Escalation", rubricVersion: "QA-Voice v2.7", agentName: "Hafiz" });
     expect(v.transcript.map((l) => l.id)).toEqual(["L0", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"]);
     expect(v.criteria).toHaveLength(6);

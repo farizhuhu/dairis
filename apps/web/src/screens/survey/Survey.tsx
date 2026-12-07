@@ -125,7 +125,7 @@ function Detail({ item }: { item: SurveyItem }) {
         <span style={{ fontSize: 14, color: "var(--ink-muted)" }}>{item.topic} · Survey {item.id}</span>
       </div>
       <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: "12px 14px", background: "var(--grey-100)", display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-muted)" }}>{item.sentLabel ? `Survey email · ${item.sentLabel}` : "Survey email · not sent"}</span>
+        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-muted)" }}>{item.sentLabel ? `Survey email · ${item.sentLabel}` : "Survey email · Not sent"}</span>
         <span style={{ whiteSpace: "pre-line" }}>
           {item.email ? `Subject: ${item.email.subject}\n\n${item.email.body}` : held ? (item.heldReason ?? C.captions.notSent) : C.captions.notSent}
         </span>

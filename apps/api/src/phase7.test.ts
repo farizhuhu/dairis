@@ -389,7 +389,7 @@ describe("free-text mode", () => {
     await app.ctx.engine.settled();
     const calls = f.seen.length;
     const r = await post(app, "/v1/simulator/customer-turn", { chatId: "C-1001" });
-    expect(r.json().text).toBe("[answer: date of birth]");
+    expect(r.json().text).toBe("[Answer: date of birth]");
     expect(f.seen).toHaveLength(calls);
   });
 

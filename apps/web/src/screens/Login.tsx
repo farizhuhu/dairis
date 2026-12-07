@@ -152,7 +152,7 @@ export function Login() {
                 <button type="submit" disabled={busy}
                   style={{ height: 48, border: 0, borderRadius: 8, background: "#5D3FD3", color: "#fff", fontSize: 16, lineHeight: "20px", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, opacity: busy ? 0.7 : 1 }}>
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                  Continue With Single Sign-On
+                  Continue with Single Sign-On
                 </button>
               </form>
             )}

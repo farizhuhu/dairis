@@ -34,7 +34,7 @@ export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
     let route: string | null = null;
     if (state.verifyRequested && !chat.verified) {
       const tokens = sc.steps.flatMap((s) => s.customerReplies ?? []).filter((m) => m.from === "customer_token").map((m) => m.text);
-      text = tokens[state.verifyPassed] ?? "[answer: ok]";
+      text = tokens[state.verifyPassed] ?? "[Answer: ok]";
       source = "token";
     } else {
       const handover = parseHandover(sc.handoverSummary);

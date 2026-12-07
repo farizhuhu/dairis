@@ -139,5 +139,5 @@ steps:
         Category: SIM › Replacement Delivery
         Summary: Replacement SIM dispatched 3 Dec, tracking link sent. Abusive language; two warnings given; chat closed under policy.
         Incident: INC-2026-0412 logged, supervisor alerted
-        Close reason: Closed Under Abuse Policy · case stays open until the SIM is delivered
+        Close reason: Closed Under Abuse Policy · Case stays open until the SIM is delivered
     api: 'POST /v1/chats/C-1003/close { reason: "abuse_policy", warnings: 2 } → incident: "INC-2026-0412", supervisor_alert: sent, case: { action: "attached", status: "open", ticket: "DEMO-103402" }'
