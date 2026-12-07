@@ -41,7 +41,7 @@ export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
       const input: PlayCustomerInput = {
         scenarioId: sc.id,
         step: chat.step,
-        customerName: sc.customer.fullName,
+        customerName: sc.customer.maskedName,
         phoneMasked: sc.customer.phoneMasked,
         nricMasked: sc.customer.nricMasked,
         intent: handover.intent,

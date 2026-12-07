@@ -24,7 +24,7 @@ export async function checkMessage(ctx: AppContext, chat: { id: string; scenario
   const sc = scenarioOf(ctx, chat);
   const base = { scenarioId: sc?.id ?? null, step: chat.step, text };
   // The Mock provider's input (and so its token count and cost) stays exactly as it was.
-  const input = ctx.ai.provider === "mock" ? base : { ...base, intent: sc ? parseHandover(sc.handoverSummary).intent : null, customerName: sc?.customer.fullName ?? null, transcript: recentTranscript(ctx, chat.id) };
+  const input = ctx.ai.provider === "mock" ? base : { ...base, intent: sc ? parseHandover(sc.handoverSummary).intent : null, customerName: sc?.customer.maskedName ?? null, transcript: recentTranscript(ctx, chat.id) };
   const run = await ctx.ai.run("message_check", input, MessageCheckOut, { chatId: chat.id });
   return { ...run.output, confidence: run.confidence };
 }

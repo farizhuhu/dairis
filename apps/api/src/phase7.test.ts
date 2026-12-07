@@ -367,7 +367,7 @@ describe("free-text mode", () => {
     expect(r.json()).toEqual({ text: "Okay, but how much will it cost me in total?" });
     const persona = f.seen.filter((s) => s.body.system.includes("Task: play_customer")).at(-1)!;
     const sent = JSON.parse(persona.body.messages[0].content).input;
-    expect(sent).toMatchObject({ scenarioId: "nadia-roaming", customerName: "Nadia Aziz", intent: "roaming_activation", phoneMasked: expect.stringContaining("••"), nricMasked: expect.stringContaining("••") });
+    expect(sent).toMatchObject({ scenarioId: "nadia-roaming", customerName: "N•••• A.", intent: "roaming_activation", phoneMasked: expect.stringContaining("••"), nricMasked: expect.stringContaining("••") });
     expect(sent.transcript.length).toBeGreaterThan(0);
     const wire = JSON.stringify(f.seen.map((s) => s.body));
     expect(wire).not.toContain("900314-18-5126"); // full NRIC
@@ -461,6 +461,31 @@ describe("free-text mode", () => {
     const ok = SendMessageResponse.parse((await post(app, "/v1/chats/C-1001/messages", { text: "Let me check that for you.", useRewrite: false })).json());
     expect(ok.check.result).toBe("passed");
     expect(ok.message?.text).toBe("Let me check that for you.");
+  });
+});
+
+describe("no full personal values reach a provider", () => {
+  it.each(["anthropic", "openai"] as const)("%s request bodies hold no customer's full name, NRIC or phone", async (kind) => {
+    const f = await fake(kind);
+    const env: AppEnv = kind === "anthropic" ? claudeEnv(f, { FREE_TEXT_MODE: "true" }) : { AI_PROVIDER: "openai", OPENAI_API_KEY: OKEY, OPENAI_BASE_URL: `${f.url}/v1`, FREE_TEXT_MODE: "true" };
+    const app = await appWith(env);
+    await online(app);
+    await say(app, PHONES.nadia, "I’m going to Tokyo next week, will my data work?", "pii-1"); // handover, case_check, emotion
+    await post(app, "/v1/simulator/customer-turn", { chatId: "C-1001" }); // play_customer
+    await post(app, "/v1/chats/C-1001/messages", { text: "Thanks, Nadia. Let me check that for you." }); // message_check
+    await app.ctx.ai.run("suggest_reply", { scenarioId: "nadia-roaming", step: 2 }, MessageCheckOut);
+    await app.ctx.ai.run("survey_insight", { surveyId: "S-2041", text: "5. Clear." }, MessageCheckOut);
+    await app.ctx.ai.run("evaluate", { surveyId: "S-2041", source: "survey", channel: "email", ticketId: null, score: 5, text: "Clear." }, MessageCheckOut);
+    const tasks = new Set(f.seen.map((s) => (kind === "anthropic" ? s.body.system : s.body.messages[0].content).match(/Task: (\w+)/)![1]));
+    for (const t of ["handover_summary", "case_check", "emotion", "play_customer", "message_check", "suggest_reply", "survey_insight", "evaluate"]) expect(tasks.has(t)).toBe(true);
+    const wire = JSON.stringify(f.seen.map((s) => s.body));
+    for (const sc of app.ctx.scenarios.chats) {
+      const { fullName, nricFull, phoneFull } = sc.customer;
+      expect(wire).not.toContain(fullName);
+      expect(wire).not.toContain(nricFull);
+      expect(wire).not.toContain(phoneFull);
+      expect(wire).not.toContain(phoneFull.replace(/\D/g, ""));
+    }
   });
 });
 
