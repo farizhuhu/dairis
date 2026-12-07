@@ -1,0 +1,119 @@
+# Customer Mood, Inbox Waiting Filters and Chat Reminders
+
+The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts: `packages/contracts` (`Emotion`, `ChatSummary` waiting fields,
+`ChatTimingSettings`, `CloseChat` reason `no_response`, `SimulatorQuiet`, event `chat.reminder_sent`).
+
+## 1. Customer mood (9 moods, animated)
+
+- `Emotion` is now the 9-mood scale of the user's DAISY sentiment animations, in this order:
+  `Angry, Frustrated, Disappointed, Concerned, Neutral, Reassured, Satisfied, Pleased, Happy`.
+  The old values map as follows: Calm becomes Neutral, Positive becomes Pleased or as set per step, Concerned and Angry stay.
+- **Scenario moods** (YAML `airis.emotion`):
+
+  | Chat | Moods, in order |
+  |---|---|
+  | Nadia | Neutral → Concerned (price worry) → Pleased |
+  | Mei Ling | Frustrated (third contact) → Neutral → Reassured |
+  | Jason | Frustrated → Angry → Concerned → Angry |
+  | Priya | Neutral → Satisfied |
+
+- **Free text.** The mock's free-text heuristics and the real-provider prompt for `emotion` return the 9 values.
+- **Assets.** `apps/web/src/brand/moods/` holds the 9 loops, the 72 transitions and 9 still frames (frame 1 of each loop, for reduced motion). It also holds `moods.json`, which gives each file's play length in ms.
+  - Files are used as supplied: no recolouring, no cropping. Each is 200 × 135 and is sized by height only.
+- **MoodAvatar** (chat header, replacing the initials circle; 64 px high):
+  - It shows the current mood's loop.
+  - When `emotion` changes for the open chat, it plays `transitions["Old>New"]` once (its `ms` from the manifest), then switches to the new loop.
+  - Switching chats shows the new chat's loop with no transition.
+  - Null emotion shows Neutral.
+  - With `prefers-reduced-motion` it shows the still and swaps without a transition.
+  - Alt text: `Customer mood: Concerned`. The mood pill beside it shows the same word.
+- **Inbox rows** keep initials and the mood pill. The face would be too small there.
+- **Pill tones** (pastel traffic light, text always shown):
+  - Angry: critical. Bold, and blinking only when the admin blink setting is on, as today.
+  - Frustrated: alert.
+  - Disappointed and Concerned: watch.
+  - Neutral: neutral.
+  - Reassured, Satisfied, Pleased and Happy: ok.
+
+## 2. Inbox: Waiting on Agent and Waiting on Customer
+
+- **The API computes these fields on every chat summary:**
+  - `waitingOn` is `agent` when the customer wrote last, and `customer` when the agent or Airis wrote last. It is null when the chat is ended or not assigned.
+  - `waitingSince` is the time of that last message.
+  - `lastCustomerAt` is the time of the customer's last message.
+  - `waitLevel` applies only when `waitingOn` is agent. It is `overdue` at the alert time (default 2 min) or more, and `critical` at twice that. Otherwise it is `ok`.
+  - `reminders` is `{ sent, of, closesAt }` while waiting on the customer and reminders are on; otherwise null.
+- **Order** (`GET /v1/chats`):
+  - Waiting on the agent comes first, by `lastCustomerAt` newest first, so the most active customers are on top.
+  - Waiting on the customer comes next, by `waitingSince` newest first.
+  - Unassigned and ended chats come after, newest first, as today.
+  - The web app keeps the API order inside each section. React does not sort.
+- **Filter buttons** at the top of the inbox, under search: **All (n)**, **Waiting on Agent (n)** and **Waiting on Customer (n)**. They filter every section except Ended Chats, which always shows.
+- **Row status line**
+  - Waiting on the agent: `Waiting on you · 0:42`.
+    - Overdue: a pastel amber pill reading `Waiting 3 Min`.
+    - Critical: a bold amber pill that blinks only when the blink setting is on.
+  - Waiting on the customer: `Waiting on customer`, plus `Reminder 1 of 2 · Closes in 0:20` once reminders have started.
+
+## 3. Reminders and auto-close
+
+**Settings** (`GET` and `PUT /v1/settings/chat-timing`). Every changed key writes audit `settings.updated`.
+
+| Key | Default | Range |
+|---|---|---|
+| remindersEnabled | true | |
+| firstReminderAfterMin | 3 | 0.5 to 60 |
+| reminderCount | 2 | 0 to 3 |
+| betweenRemindersMin | 3 | 0.5 to 60 |
+| closeAfterFinalMin | 2 | 0.5 to 60 |
+| agentWaitAlertMin | 2 | 0.5 to 60 |
+| demoSpeed | true | |
+
+- **Demo speed:** for chats where the presenter pressed **Customer Goes Quiet**, one setting minute passes in 10 seconds. With the defaults that is 30 s, 30 s, then 20 s. Every other chat runs in real minutes.
+- **Overriding the default.** The env `CHAT_REMINDERS=off` makes `remindersEnabled` default to false. The e2e stacks and unit tests use it; the reminder tests turn reminders on themselves.
+
+**The cycle** runs on an API scheduler that ticks every second (started in `server.ts` only). Tests call the tick directly with a given time.
+
+- **Which chats.** Assigned chats that have not ended and are waiting on the customer, Pulse Check included.
+- **Reminders.**
+  - Reminder N is sent once silence reaches `firstReminderAfterMin` plus (N − 1) × `betweenRemindersMin`. Silence is measured from the last agent message, or from the Airis greeting if the agent has not written.
+  - It is an Airis message to the customer, tagged `Airis to Customer · Reminder N of M, Sent for <agent first name>`.
+  - It publishes `message.received` and `chat.reminder_sent { chatId, number, of }`, and writes audit `chat.reminder_sent`.
+  - The last reminder uses the final wording.
+  - Reminder messages do not restart the silence clock.
+- **Auto-close.** At `closeAfterFinalMin` after the final reminder (or at the first-reminder time when `reminderCount` is 0), the chat closes with reason `no_response`.
+  - It sends the closing message, then follows the normal close path: the slot is freed and the next chat is assigned.
+  - Actor `airis`. Audit `chat.closed_no_response`. Event `chat.closed`.
+  - The case: an opened case stays open, and no new ticket is created when none was opened.
+  - The survey is held with the reason `No response from the customer`.
+  - Close label: `Chat Closed · No Response`.
+- **A customer reply** resets the cycle: the reminder count goes back to 0.
+- **Agents** may also choose **No Response** as a close reason themselves.
+- **Wording** lives in `packages/scenarios/data/reminders.yaml`. It never names the customer:
+  - `regular` (one line per reminder before the final one)
+  - `final` (uses `{closeIn}`, for example "2 minutes")
+  - `closed`
+
+## 4. Demo control: Customer Goes Quiet
+
+- `POST /v1/simulator/chats/{id}/quiet { quiet }` returns `{ chatId, quiet }`. Audit `simulator.customer_quiet`. It is available in Simulator mode only; Live Production returns 403.
+- While a chat is quiet, the simulator sends no scripted or free-text customer replies for it. `ChatDetail.customerQuiet` shows the state.
+- The Workbench chat header's more menu (⋮) offers **Customer Goes Quiet (Demo)** and **Customer Replies Again (Demo)**.
+- **Demo walk:**
+  1. Open Priya and send the suggested reply.
+  2. Press Customer Goes Quiet.
+  3. The inbox shows Waiting on Customer, then `Reminder 1 of 2`, then `Reminder 2 of 2 · Closes in 0:20`.
+  4. The chat moves to Ended Chats as `No Response`, and the next waiting chat takes the slot.
+
+## 5. Tests
+
+- **API**
+  - waitingOn, waitLevel and order for a mixed inbox
+  - each reminder's time and tag, the final wording, and reset on reply
+  - auto-close effects: case unchanged, survey held, slot reassigned, audit
+  - settings validation and audit
+  - CHAT_REMINDERS=off
+  - the quiet flag stops simulator replies
+  - mood values through the scenarios and the emotion task
+- **Web unit:** the MoodAvatar state machine (loop, transition and back to loop, reduced motion, chat switch) using the manifest durations.
+- **e2e** (`tests/e2e/08-inbox-moods.spec.ts`): the mood transition on Nadia's price question, the filter counts, most-active-first order, the overdue pill, and Priya's quiet demo with fast settings through to auto-close. Screenshots at 1366×768 go to `<E2E_OUT_DIR>/moods/`.
