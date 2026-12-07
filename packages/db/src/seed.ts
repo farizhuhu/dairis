@@ -194,7 +194,7 @@ function seedGold(db: BetterSQLite3Database<typeof s>, gold: Gold) {
           playbookId: p.id,
           version: v.version,
           status: v.status,
-          content: JSON.stringify({ categoryId: v.categoryId, scenarioId: v.scenarioId, title: v.title, goldCaseIds: v.goldCaseIds, appliesWhen: v.appliesWhen, verify: v.verify, steps: v.steps, escalateWhen: v.escalateWhen, closeWhen: v.closeWhen, teamScope: v.teamScope }),
+          content: JSON.stringify({ categoryId: v.categoryId, scenarioId: v.scenarioId, title: v.title, goldCaseIds: v.goldCaseIds, appliesWhen: v.appliesWhen, verify: v.verify, steps: v.steps, escalateWhen: v.escalateWhen, closeWhen: v.closeWhen, notice: v.notice, teamScope: v.teamScope }),
           resolvedDifferences: JSON.stringify(v.resolvedDifferences),
           submittedBy: v.submittedBy,
           submittedAt: v.submittedAt,

@@ -36,13 +36,22 @@ describe("gold-cases.yaml", () => {
   const g = loadScenarios().gold;
 
   it("loads the three people in routing order, with reviewers who take no chats", () => {
-    expect(g.staff.map((p) => [p.id, p.permissions.includes("gold_case.review")])).toEqual([["chiew", false], ["aisyah", true], ["daniel", true]]);
+    expect(g.staff.map((p) => [p.id, p.permissions.includes("gold_case.review")])).toEqual([["chiew", false], ["aisyah", true], ["rina", true]]);
   });
 
-  it("seeds eight Gold Cases and one playbook that cite only known Gold Cases", () => {
-    expect(g.goldCases.map((c) => c.id)).toEqual(["GC-1001", "GC-1002", "GC-1003", "GC-1004", "GC-1005", "GC-1006", "GC-1007", "GC-1008"]);
+  it("seeds ten Gold Cases and two playbooks that cite only known Gold Cases", () => {
+    expect(g.goldCases.map((c) => c.id)).toEqual(["GC-011", "GC-012", "GC-013", "GC-014", "GC-015", "GC-016", "GC-017", "GC-018", "GC-019", "GC-020"]);
     const ids = new Set(g.goldCases.map((c) => c.id));
     for (const pb of g.playbooks) for (const v of pb.versions) for (const id of v.goldCaseIds) expect(ids.has(id)).toBe(true);
+  });
+
+  it("every article a scenario, check or step names exists, and every chat topic is a scenario", () => {
+    const articles = new Set(g.knowledgeArticles.map((k) => k.id));
+    const scenarios = g.taxonomy.flatMap((c) => c.scenarios);
+    for (const s of scenarios) if (s.articleId) expect(articles.has(s.articleId)).toBe(true);
+    for (const pb of g.playbooks) for (const v of pb.versions) for (const i of [...v.verify, ...v.steps]) if (i.articleId) expect(articles.has(i.articleId)).toBe(true);
+    for (const chat of loadScenarios().chats) for (const id of Object.keys(chat.briefTopics ?? {})) expect(scenarios.some((s) => s.id === id)).toBe(true);
+    expect(loadScenarios().chats.find((c) => c.id === "nadia-roaming")?.briefTopics?.["roaming-price-inquiry"]).toBe("Tokyo roaming price inquiry");
   });
 
   it("uses only taxonomy categories, scenarios and teams", () => {

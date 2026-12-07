@@ -22,6 +22,8 @@ export const ChatScenario = z.object({
     nricFull: z.string().regex(/^\d{6}-(18|19|20)-\d{4}$/, "simulated NRICs use unissued place-of-birth codes 18, 19 or 20"),
     account: z.record(z.string()),
   }),
+  /** Agent Brief "Now" line per Gold Case scenario id this chat can be classified as. */
+  briefTopics: z.record(z.string()).optional(),
   needsVerify: z.boolean(),
   arrivesAt: z.string(),
   closeLabel: z.string(),
@@ -135,9 +137,10 @@ const GoldSignal = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("agent_said"), any: z.array(z.string()).min(1) }),
   z.object({ kind: z.literal("agent_confirms") }),
 ]);
+const Extras = { doneLabel: z.string().nullable().default(null), detail: z.string().nullable().default(null), articleId: z.string().nullable().default(null) };
 const GoldBranch = z.object({ when: z.string(), then: z.string(), goldCaseIds: z.array(z.string()) });
-const GoldStep = z.object({ id: z.string(), text: z.string(), kind: z.enum(["step", "decision"]), branches: z.array(GoldBranch), signal: GoldSignal, stpCandidate: z.boolean(), stpNote: z.string().nullable() });
-const GoldCheck = z.object({ id: z.string(), text: z.string(), signal: GoldSignal });
+const GoldStep = z.object({ id: z.string(), text: z.string(), kind: z.enum(["step", "decision"]), branches: z.array(GoldBranch), signal: GoldSignal, stpCandidate: z.boolean(), stpNote: z.string().nullable(), ...Extras });
+const GoldCheck = z.object({ id: z.string(), text: z.string(), signal: GoldSignal, ...Extras });
 const GoldDifference = z.object({ id: z.string(), topic: z.string(), stepId: z.string(), options: z.array(z.object({ goldCaseId: z.string(), sourceType: z.enum(["qa_interaction", "resolved_case", "authored_example"]), action: z.string() })) });
 const VersionStatus = z.enum(["pending_review", "approved", "returned", "superseded", "withdrawn"]);
 const Permission = z.enum(["gold_case.submit", "gold_case.review"]);
@@ -146,7 +149,7 @@ const Review = { submittedBy: z.string(), submittedAt: Stamp, assignedReviewer: 
 export const GoldFile = z.object({
   staff: z.array(z.object({ id: z.string(), name: z.string(), role: z.string(), team: z.string(), permissions: z.array(Permission) })).min(1),
   teams: z.array(z.string()).min(1),
-  taxonomy: z.array(z.object({ id: z.string(), label: z.string(), scenarios: z.array(z.object({ id: z.string(), label: z.string(), intents: z.array(z.string()), ticketCategories: z.array(z.string()) })) })),
+  taxonomy: z.array(z.object({ id: z.string(), label: z.string(), scenarios: z.array(z.object({ id: z.string(), label: z.string(), classification: z.string(), intents: z.array(z.string()).default([]), cues: z.array(z.string()).default([]), articleId: z.string().nullable().default(null), ticketCategories: z.array(z.string()).default([]) })) })),
   historicalTickets: z.array(z.object({ id: z.string(), customerId: z.string(), category: z.string(), opened: Stamp, closed: Stamp })),
   goldCases: z.array(
     z.object({
@@ -189,6 +192,7 @@ export const GoldFile = z.object({
           steps: z.array(GoldStep),
           escalateWhen: z.string(),
           closeWhen: z.string(),
+          notice: z.string().nullable().default(null),
           teamScope: z.array(z.string()),
           resolvedDifferences: z.array(GoldDifference),
           ...Review,
@@ -204,6 +208,7 @@ export const GoldFile = z.object({
       differences: z.array(GoldDifference),
     }),
   ),
+  knowledgeArticles: z.array(z.object({ id: z.string(), title: z.string(), version: z.number().int(), approvedAt: Stamp, owner: z.string(), summary: z.string(), points: z.array(z.string()), scenarioIds: z.array(z.string()) })),
   playbookDraftDefaults: z.object({ verifyIdentity: z.string(), escalateWhen: z.string(), closeWhen: z.string() }),
 });
 export type GoldFile = z.infer<typeof GoldFile>;
