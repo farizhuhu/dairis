@@ -1,9 +1,10 @@
 import type { z } from "zod";
-import { stageConfidences, type ChatScenario, type SurveyFile } from "@dairis/scenarios";
+import { stageConfidences, type ChatScenario, type GoldFile, type SurveyFile } from "@dairis/scenarios";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
-import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, ScenarioInput, SurveyInsightInput } from "./types.js";
+import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, PlaybookDraftInput, ScenarioInput, SurveyInsightInput } from "./types.js";
+import { mockPlaybookDraft } from "../gold/draft.js";
 
 /** Unconfirmed-promise phrases the demo policy blocks. */
 const PROMISE = /\b(guarantee[ds]?|promise[ds]?|100\s?%)|won[’']?t pay anything|will not pay anything/i;
@@ -14,7 +15,7 @@ const ABUSE_MARKER = "[abusive language removed]";
 const ABUSE_WORDS = /\b(idiots?|stupid|useless|morons?|shut up)\b/i;
 
 /** Fixed prompt overhead per task, so token counts look like a real system prompt plus the input. */
-const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300 };
+const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640 };
 
 const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -22,6 +23,8 @@ export interface MockOptions {
   scenarios: ChatScenario[];
   /** Scripted survey replies and evaluations (surveys.yaml). Without it, survey_insight and evaluate answer from the text alone. */
   surveys?: SurveyFile;
+  /** Gold Cases fixtures (gold-cases.yaml): the mock answers playbook_draft from them. */
+  gold?: GoldFile;
   model?: string;
   /** Added to every confidence (the reference mock is slightly more confident). */
   confidenceBoost?: number;
@@ -37,10 +40,12 @@ export class MockAirisModel implements AirisModel {
   private boost: number;
   private scenarios: ChatScenario[];
   private surveys?: SurveyFile;
+  private gold?: GoldFile;
 
   constructor(opts: MockOptions) {
     this.scenarios = opts.scenarios;
     this.surveys = opts.surveys;
+    this.gold = opts.gold;
     this.model = opts.model ?? "mock-airis-1";
     this.boost = opts.confidenceBoost ?? 0;
   }
@@ -108,6 +113,11 @@ export class MockAirisModel implements AirisModel {
         const lines = sc?.steps[pc.step]?.customerReplies ?? [];
         const line = lines[pc.repliesSoFar] ?? lines.at(-1);
         return { output: { text: line?.text ?? "Thanks, I will wait for your reply." }, confidence: 0.9 };
+      }
+      case "playbook_draft": {
+        if (!this.gold) throw new Error("The mock provider needs the Gold Cases fixtures (gold-cases.yaml) to draft a playbook.");
+        const r = mockPlaybookDraft(this.gold, input as PlaybookDraftInput);
+        return { output: { draft: r.draft, differences: r.differences }, confidence: r.confidence, exact: true };
       }
       default:
         throw new Error(`The ${task} task is not implemented by the mock provider.`);

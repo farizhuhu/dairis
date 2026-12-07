@@ -60,6 +60,8 @@ export class HttpError extends Error {
   constructor(
     public statusCode: number,
     message: string,
+    /** A full response body to send instead of { error } (for example the 422 IdentifierFindings). */
+    public body?: unknown,
   ) {
     super(message);
   }

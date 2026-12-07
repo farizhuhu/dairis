@@ -37,6 +37,8 @@ const FALLBACK_OUTPUT: Record<AirisTask, unknown> = {
   survey_insight: { score: 3, sentiment: "Mixed", themes: [], effort: { level: "medium", text: "Medium: not assessed" } },
   evaluate: { finding: "Needs Human Review", rationale: "The model did not give a usable answer.", evidence: [], recommendation: "Send to a human reviewer.", risk: "low" },
   play_customer: { text: "Sorry, could you say that again?" },
+  // No usable draft: the route sees zero steps and tells the reviewer to write it by hand.
+  playbook_draft: { draft: { categoryId: "", scenarioId: "", title: "Draft Unavailable", goldCaseIds: [], appliesWhen: "", verify: [], steps: [], escalateWhen: "", closeWhen: "" }, differences: [] },
 };
 
 export class ProviderError extends Error {

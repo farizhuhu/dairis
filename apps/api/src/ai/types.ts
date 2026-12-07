@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { CaseCheck, Emotion, MessageCheck, Risk, SurveyInsight } from "@dairis/contracts";
+import { CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer"] as const;
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -99,3 +99,19 @@ export interface PlayCustomerInput extends ScenarioInput {
 }
 export const PlayCustomerOut = z.object({ text: z.string().min(1).max(1000) });
 export type PlayCustomerOut = z.infer<typeof PlayCustomerOut>;
+
+// ---- Gold Cases: playbook_draft ----
+export interface PlaybookDraftInput {
+  /** No chat scenario applies; the mock reads the Gold Cases below. */
+  scenarioId: null;
+  step: 0;
+  categoryId: string;
+  categoryLabel: string;
+  goldScenarioId: string;
+  scenarioLabel: string;
+  /** The approved Gold Cases to draft from. Reusable guidance only: no customer data. */
+  goldCases: Array<{ id: string; sourceType: "qa_interaction" | "resolved_case" | "authored_example"; title: string; recommendedHandling: string; appliesWhen: string; exampleContent: string | null }>;
+  defaults: { verifyIdentity: string; escalateWhen: string; closeWhen: string };
+}
+export const PlaybookDraftOut = z.object({ draft: PlaybookDraft, differences: z.array(PlaybookDifference) });
+export type PlaybookDraftOut = z.infer<typeof PlaybookDraftOut>;

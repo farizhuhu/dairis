@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { schema as tables } from "@dairis/db";
-import type { ChatScenario, SurveyFile } from "@dairis/scenarios";
+import type { ChatScenario, GoldFile, SurveyFile } from "@dairis/scenarios";
 import { writeAudit } from "../audit/index.js";
 import type { AppEnv, Db } from "../context.js";
 import { runWithEscalation } from "./escalation.js";
@@ -39,12 +39,12 @@ export const freeTextOn = (env: AppEnv) => String(env.FREE_TEXT_MODE ?? "").toLo
  * A real provider without its key does not stop the API: it falls back to mock, logs one warning (never any key text)
  * and says so in GET /v1/meta. An unknown AI_PROVIDER is still a configuration error.
  */
-export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile): Models {
+export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile, gold?: GoldFile): Models {
   const requested = (env.AI_PROVIDER ?? "mock").trim().toLowerCase() || "mock";
   setUsdToMyr(env.USD_TO_MYR);
   const mock = (info: ProviderInfo): Models => ({
-    primary: new MockAirisModel({ scenarios, surveys, model: "mock-airis-1" }),
-    reference: new MockAirisModel({ scenarios, surveys, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
+    primary: new MockAirisModel({ scenarios, surveys, gold, model: "mock-airis-1" }),
+    reference: new MockAirisModel({ scenarios, surveys, gold, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
     info,
   });
   if (requested === "mock") return mock({ requested, active: "mock", ready: true });

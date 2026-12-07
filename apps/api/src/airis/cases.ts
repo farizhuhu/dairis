@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { eq, sql } from "drizzle-orm";
+import { eq, notInArray, sql } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { CaseCheckOut } from "../ai/types.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -34,7 +34,8 @@ export function applyCaseAction(ctx: AppContext, chat: { customerId: string; age
   const db = ctx.db;
   const exists = (id: string) => !!db.select().from(schema.tickets).where(eq(schema.tickets.id, id)).get();
   if (check.action === "new") {
-    const count = db.select({ n: sql<number>`count(*)` }).from(schema.tickets).get()!.n;
+    // The seeded earlier resolved tickets (Gold Cases) are not counted, so generated ids do not depend on them.
+    const count = db.select({ n: sql<number>`count(*)` }).from(schema.tickets).where(notInArray(schema.tickets.id, ctx.scenarios.gold.historicalTickets.map((t) => t.id))).get()!.n;
     const ticketId = draft?.ticketId ?? `DEMO-${104300 + count}`;
     const linkedTicket = draft?.linkedTicket ?? check.linkedTicket ?? null;
     const st = status === "unchanged" ? "open" : status;
