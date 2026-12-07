@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AirisPanel } from "@dairis/contracts";
+import type { AirisPanel, DraftAdvisories } from "@dairis/contracts";
 import { checkDraft } from "../../api/client";
 import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRewriteCheck, useRewriteFlag, type Block, type DraftState } from "./draft";
 
@@ -7,7 +7,7 @@ import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRe
  * Binds the pure draft state machine in draft.ts to the composer and POST /v1/chats/:id/messages/check.
  * State lives in a ref as well as React state so a late result is compared with the draft as it is now.
  */
-export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean) {
+export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean, consolidationOn = false) {
   const [draft, setDraft] = useState<DraftState>(() => initialDraft(chatId, ""));
   const ref = useRef(draft);
   const apply = useCallback((next: DraftState) => { ref.current = next; setDraft(next); }, []);
@@ -30,6 +30,24 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
     apply(receive(ref.current, request, outcome));
   }, [apply]);
 
+  /** Reply consolidation: advice from the draft check (FR5 questions, FR6 exception). Asked after a short pause in typing; only while the queue has consolidation on. */
+  const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories } | null>(null);
+  const text = draft.text;
+  useEffect(() => {
+    if (!consolidationOn || !text.trim() || busy) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void checkDraft(chatId, text).then((r) => { if (live && r.ok && r.data.advisories) setAdv({ chatId, text, advisories: r.data.advisories }); });
+    }, 700);
+    return () => { live = false; clearTimeout(t); };
+  }, [chatId, text, consolidationOn, busy]);
+  const advisories = adv && adv.chatId === chatId && adv.text === text ? adv.advisories : null;
+
+  /** The send went out or is held: the composer empties. */
+  const clear = useCallback(() => apply(initialDraft(chatId, "")), [apply, chatId]);
+  /** Edit on a held reply, or Add Questions: put text in the composer. */
+  const fill = useCallback((t: string) => apply(initialDraft(chatId, t)), [apply, chatId]);
+
   const ctx = { block, busy };
   return {
     draft,
@@ -37,6 +55,9 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
     text: draft.text,
     setText,
     applyRewrite,
+    advisories,
+    clear,
+    fill,
     sendBlockedBy: sendBlockedBy(draft, ctx),
     canSend: canSend(draft, ctx),
     useRewrite: useRewriteFlag(draft, block),

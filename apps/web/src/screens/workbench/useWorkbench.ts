@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
-import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
+import { chatAction, getAgent, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
 const idle = <T,>(): Loadable<T> => ({ state: "idle", data: null });
@@ -29,6 +29,8 @@ export function useWorkbench(agentId: string) {
   const [revealNote, setRevealNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Send stays locked this long after a click (LM5). The API's setting; 2 s until it answers.
+  const [debounceSeconds, setDebounceSeconds] = useState(2);
   const [chatsError, setChatsError] = useState<string | null>(null);
   const [caseState, setCaseState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
@@ -78,6 +80,7 @@ export function useWorkbench(agentId: string) {
   }, []);
 
   useEffect(() => { void loadChats(); void loadAgent(); }, [loadChats, loadAgent]);
+  useEffect(() => { void getReplyConsolidation().then((r) => { if (r.ok) setDebounceSeconds(r.data.debounceSeconds); }); }, []);
 
   // Keep a valid selection: first chat in the list when nothing is chosen.
   useEffect(() => {
@@ -115,6 +118,8 @@ export function useWorkbench(agentId: string) {
   const onEvent = useCallback((e: Event) => {
     // Gold Cases: an approval, withdrawal or suspension changes the guidance. Refetch the panel for the open chat.
     if (e.type === "guidance.updated") { const id = selected.current; if (id) { void loadPanel(id); setTick((n) => n + 1); } return; }
+    // Reply consolidation: a hold was added, merged, delivered or cancelled. The open chat refetches below; the inbox row may have changed too.
+    if (e.type === "reply.hold_changed") { clearTimeout(timer.current); timer.current = setTimeout(() => void loadChats(), 120); }
     if (e.type === "agent.status_changed" || e.type === "chat.assigned" || e.type === "chat.closed") void loadAgent();
     const chatId = "chatId" in e ? e.chatId : null;
     // chat.waiting_changed and chat.reminder_sent are chat.* events, so they refetch the inbox here.
@@ -156,15 +161,41 @@ export function useWorkbench(agentId: string) {
     setActionNote(r.ok ? null : r.unavailable ? "Not available yet" : r.error ?? "That did not work.");
   };
 
-  const send = async (text: string, useRewrite = false) => {
+  /** Returns the API's answer so the composer can show the consolidation notice; null when the call failed. */
+  const send = async (text: string, useRewrite = false, sendAnyway = false): Promise<SendMessageResponseT | null> => {
     const id = selected.current;
-    if (!id || !text.trim()) return;
+    if (!id || !text.trim()) return null;
     setBusy(true);
-    const r = await sendMessage(id, useRewrite ? { text, useRewrite: true } : { text });
+    const r = await sendMessage(id, { text, ...(useRewrite ? { useRewrite: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}) });
     setBusy(false);
     note(r);
     refreshSelected();
     void loadChats();
+    return r.ok ? r.data : null;
+  };
+
+  /** Send Now on the held reply. */
+  const sendHeldNow = async () => {
+    const id = selected.current;
+    if (!id) return;
+    setBusy(true);
+    const r = await holdSend(id);
+    setBusy(false);
+    note(r);
+    refreshSelected();
+    void loadChats();
+  };
+
+  /** Edit on the held reply: the API cancels the hold and returns the text for the composer. */
+  const editHeld = async (): Promise<string | null> => {
+    const id = selected.current;
+    if (!id) return null;
+    setBusy(true);
+    const r = await holdCancel(id);
+    setBusy(false);
+    note(r);
+    refreshSelected();
+    return r.ok ? r.data.composerText : null;
   };
 
   const act = async (type: "verify_identity" | "pulse_check") => {
@@ -246,5 +277,5 @@ export function useWorkbench(agentId: string) {
     }
   };
 
-  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, setQuiet, reveal };
+  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
 }

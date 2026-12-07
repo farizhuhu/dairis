@@ -117,9 +117,10 @@ function JourneyCard({ journey, onRetry }: { journey: Loadable<Journey>; onRetry
   );
 }
 
-export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, chatId, view, setView, tick, updated, onPanel }: {
+export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, chatId, view, setView, tick, updated, onPanel, consolidationOn, waitingNoteHeld, onSendSuggested }: {
   chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void;
   chatId: string | null; view: AssistView; setView: (v: AssistView) => void; tick: number; updated: boolean; onPanel: (p: AirisPanel) => void;
+  consolidationOn: boolean; waitingNoteHeld: boolean; onSendSuggested: (text: string) => void;
 }) {
   const p = panel.data;
   const abuseCritical = !!p?.abuse && (p.abuse.warnings >= 2 || p.closed?.reason === "abuse_policy");
@@ -170,7 +171,15 @@ export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCas
             {!p.verification.required ? "No identity check needed for this request." : p.verification.verified ? "Verified by Airis. The agent sees the result, never the answers." : "Waiting for the customer to pass three approved questions."}
           </Card>
           {p.task && <Card title="Tasks" tone={p.verification.verified || p.closed ? "ok" : "watch"}>{`${p.task.title}\n${p.task.detail}`}</Card>}
-          {p.suggestedReply && <Card title="Advice for You" tone="watch">{`Suggested Reply\n${p.suggestedReply}`}</Card>}
+          {p.suggestedReply && (
+            <Card title="Advice for You" tone="watch">
+              <span style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start", whiteSpace: "pre-line" }}>
+                <span>{`Suggested Reply\n${p.suggestedReply}`}</span>
+                {consolidationOn && <StatusPill tone="info">One Reply · Greeting, Context and Answer</StatusPill>}
+                {consolidationOn && waitingNoteHeld && <Button onClick={() => onSendSuggested(p.suggestedReply ?? "")} style={{ borderRadius: 999, padding: "0 20px" }}>Send as One Reply</Button>}
+              </span>
+            </Card>
+          )}
           {p.scenario && <Card title="Scenario Identified" tone="ok" right={pct(p.scenario.confidence)}>{`${p.scenario.name}\nAiris names a scenario once confidence reaches 85%.`}</Card>}
           <Card title="Emotion Trend" right={p.emotion ? <StatusPill tone={emotionTone(p.emotion)}>{p.emotion}</StatusPill> : "Not read yet"} />
           {p.ticketDraft && <Card title="Ticket · Airis Draft" tone="ok" right={p.closed ? "Saved" : "Draft"}>{p.ticketDraft}</Card>}

@@ -12,6 +12,7 @@ import { PageTitle, Tile, Unavailable } from "../shared/Parts";
 import { BAR_COLOUR, CARD_STYLE, pillTone } from "../shared/tone";
 import type { Loadable } from "../shared/load";
 import { QUALITY_COPY as C } from "./copy";
+import { WhatsAppCost } from "./WhatsAppCost";
 import { QA_MAX, QA_MIN, QA_STEP, inQaRange, useQuality } from "./useQuality";
 
 export function Quality() {
@@ -45,6 +46,7 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
         {tab === "roi" && <Roi q={q} />}
         {tab === "voice" && <Voice voice={q.voice} />}
         {tab === "cal" && <Calibration q={q} />}
+        {tab === "wa" && <WhatsAppCost active />}
       </div>
       <ApiBarConnected stream={stream} />
     </div>

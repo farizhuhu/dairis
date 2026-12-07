@@ -77,10 +77,10 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
             )
           ) : (
             <Conversation detail={detail.data} panel={panel} revealed={wb.revealed} revealNote={wb.revealNote} actionNote={wb.actionNote} busy={wb.busy} agentName={agentName.split(" ")[0]}
-              onReveal={wb.reveal} onSend={wb.send} onAct={wb.act} onClose={wb.close} onQuiet={wb.setQuiet} />
+              onReveal={wb.reveal} onSend={wb.send} onSendHeldNow={wb.sendHeldNow} onEditHeld={wb.editHeld} debounceSeconds={wb.debounceSeconds} onAct={wb.act} onClose={wb.close} onQuiet={wb.setQuiet} />
           )}
         </main>
-        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} />
+        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} consolidationOn={!!detail.data?.consolidationOn} waitingNoteHeld={detail.data?.hold?.reason === "waiting_note"} onSendSuggested={(t) => void wb.send(t)} />
       </div>
       {apiActivityVisible && <ApiBarConnected stream={stream} />}
     </div>

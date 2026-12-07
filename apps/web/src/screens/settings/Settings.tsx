@@ -5,6 +5,7 @@ import { useSession } from "../../api/session";
 import { navigate } from "../../router";
 import { ScreenHeader } from "../../shell/ScreenHeader";
 import { Button, Card, Toggle } from "../../ui";
+import { ReplyConsolidation } from "./ReplyConsolidation";
 
 type NumberKey = "firstReminderAfterMin" | "reminderCount" | "betweenRemindersMin" | "closeAfterFinalMin" | "agentWaitAlertMin";
 const FIELDS: { key: NumberKey; label: string; hint: string; step: number; min: number; max: number }[] = [
@@ -89,6 +90,7 @@ export function Settings() {
         <div style={{ width: "min(900px, 100%)", display: "flex", flexDirection: "column", gap: 16 }}>
           <h1 style={{ margin: 0 }}>Settings</h1>
           <ChatTiming />
+          <ReplyConsolidation />
         </div>
       </main>
     </div>

@@ -7,6 +7,7 @@ import {
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
+  HoldSendResponse, HoldCancelResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
   type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
@@ -125,3 +126,33 @@ export const confirmPlaybookItem = (chatId: string, body: z.infer<typeof Confirm
 export const getPlaybookRun = (chatId: string, playbookId: string) => call(`/v1/chats/${enc(chatId)}/playbooks/${enc(playbookId)}`, { schema: PlaybookRun });
 export const getAssistGoldCase = (chatId: string, goldCaseId: string) => call(`/v1/chats/${enc(chatId)}/gold-cases/${enc(goldCaseId)}`, { schema: AssistGoldCase });
 export const getKnowledgeArticle = (id: string) => call(`/v1/knowledge/${enc(id)}`, { schema: KnowledgeArticle });
+
+// ---------- Reply consolidation (docs/reply-consolidation.md) ----------
+export const holdSend = (id: string) => post(`/v1/chats/${enc(id)}/hold/send`, {}, HoldSendResponse);
+export const holdCancel = (id: string) => post(`/v1/chats/${enc(id)}/hold/cancel`, {}, HoldCancelResponse);
+export const getReplyConsolidation = () => call("/v1/settings/reply-consolidation", { schema: ReplyConsolidationSettings });
+export const putReplyConsolidation = (s: Partial<z.infer<typeof ReplyConsolidationSettings>>) => call("/v1/settings/reply-consolidation", { method: "PUT", body: s, schema: ReplyConsolidationSettings });
+export const getWaOverview = (queue?: string) => call(`/v1/whatsapp-cost/overview${query({ queue })}`, { schema: WaOverview });
+export const getWaRoi = () => call("/v1/whatsapp-cost/roi", { schema: WaRoi });
+export const getWaBaseline = () => call("/v1/whatsapp-cost/baseline", { schema: WaBaseline });
+export const getWaReconciliation = () => call("/v1/whatsapp-cost/reconciliation", { schema: WaReconciliation });
+export const listWaInterventions = (q: Record<string, string | number | undefined>) => call(`/v1/whatsapp-cost/interventions${query(q)}`, { schema: WaInterventionList });
+export const listWaLlmCalls = (q: Record<string, string | number | undefined>) => call(`/v1/whatsapp-cost/llm-calls${query(q)}`, { schema: WaLlmCallList });
+export const listWaServiceMessages = (q: Record<string, string | number | undefined>) => call(`/v1/whatsapp-cost/service-messages${query(q)}`, { schema: WaServiceMessageList });
+
+/** Downloads an export CSV with the session token. The file is whatever the API sends; nothing is built here. */
+export async function downloadWaCsv(kind: "interventions" | "llm-calls" | "service-messages" | "roi", q: Record<string, string | number | undefined> = {}): Promise<{ ok: boolean; error?: string }> {
+  const token = getSession()?.token;
+  const path = `/v1/whatsapp-cost/export/${kind}.csv${query(q)}`;
+  try {
+    const res = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    recordCall({ method: "GET", path, status: res.status, body: "CSV" });
+    if (!res.ok) return { ok: false, error: `Export failed (${res.status}).` };
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = `whatsapp-cost-${kind}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { ok: true };
+  } catch { return { ok: false, error: "The Airis API is not reachable." }; }
+}

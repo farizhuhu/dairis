@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "../../api/session";
 import { MoodAvatar } from "./MoodAvatar";
-import type { AirisPanel } from "@dairis/contracts";
-import type { ChatDetailT, CloseReason, FieldName } from "../../api/types";
+import type { AirisPanel, HeldReply } from "@dairis/contracts";
+import type { ChatDetailT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
 import { blockReasonLabel } from "./labels";
 import { CustomerDetails } from "./CustomerDetails";
@@ -13,6 +13,7 @@ import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
 import { buildTranscript, verificationCardChip, verificationHeaderChip, type TranscriptEntry } from "./transcript";
 import { useDraft } from "./useDraft";
+import { appendQuestions, holdLabel, isLocked, lockUntil } from "./holdView";
 import { emotionTone } from "./tone";
 import type { Loadable, Revealed } from "./useWorkbench";
 
@@ -24,6 +25,22 @@ const REASONS: { id: CloseReason; label: string }[] = [
   { id: "no_response", label: "No Response" },
 ];
 const EXTRA_ACTIONS = new Set(["Verify Identity", "Use Suggested Reply", "Close Chat"]);
+
+type Notice = { kind: "greeting_warning" | "greeting_blocked" | "waiting_note" | "exception"; title: string | null; text: string | null };
+
+/** The agent's held reply at the end of the thread: what the customer will get, when, and the two ways out. */
+function HeldBubble({ hold, now, busy, onSendNow, onEdit }: { hold: HeldReply; now: number; busy: boolean; onSendNow: () => void; onEdit: () => void }) {
+  return (
+    <div role="group" aria-label="Held Reply" style={{ alignSelf: "flex-end", maxWidth: "80%", display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+      <StatusPill tone={hold.reason === "waiting_note" ? "info" : "watch"}>{holdLabel(hold, now)}</StatusPill>
+      <div style={{ background: "#fff", color: "var(--ink)", border: "2px dashed var(--purple)", borderRadius: 14, padding: "8px 14px", whiteSpace: "pre-line" }}>{hold.mergedText}</div>
+      <span style={{ display: "flex", gap: 8 }}>
+        <Button disabled={busy} onClick={onSendNow} style={{ borderRadius: 999, padding: "0 20px" }}>Send Now</Button>
+        <Button variant="secondary" disabled={busy} onClick={onEdit} style={{ borderRadius: 999, padding: "0 20px" }}>Edit</Button>
+      </span>
+    </div>
+  );
+}
 
 const small = { fontSize: 12.5, color: "var(--muted-on-lavender)" } as const;
 
@@ -119,12 +136,26 @@ function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: bool
 
 export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
-  onReveal: (f: FieldName) => void; onSend: (text: string, useRewrite?: boolean) => void; onAct: (t: "verify_identity" | "pulse_check") => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
+  onReveal: (f: FieldName) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check") => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
 }) {
-  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onAct, onClose, onQuiet } = props;
+  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet } = props;
   const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
-  const d = useDraft(detail.id, p, busy);
+  const d = useDraft(detail.id, p, busy, detail.consolidationOn);
+  const hold = detail.hold;
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  // Reply consolidation notice from the last send, and the Send lock (LM5). Both clear when the agent edits or changes chat.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [lockedTo, setLockedTo] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!hold && !isLocked(lockedTo, Date.now())) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [hold, lockedTo]);
+  useEffect(() => { setNotice(null); setLockedTo(0); }, [detail.id]);
+  const locked = isLocked(lockedTo, now);
   const [picking, setPicking] = useState(false);
   const [reason, setReason] = useState<CloseReason | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -139,7 +170,7 @@ export function Conversation(props: {
     if (!el) return;
     if (lastChat.current !== detail.id) { lastChat.current = detail.id; atBottom.current = true; setPicking(false); }
     if (atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [detail.id, detail.messages.length, tagSig, p?.block, d.view, revealNote, actionNote, p?.closed]);
+  }, [detail.id, detail.messages.length, tagSig, p?.block, d.view, revealNote, actionNote, p?.closed, !!hold]);
 
   const closed = !!p?.closed || detail.section === "ended";
   const waiting = detail.agentId === null;
@@ -152,8 +183,30 @@ export function Conversation(props: {
     if (!extra || !p) return;
     if (extra === "Verify Identity") onAct("verify_identity");
     else if (extra === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
-    else if (p.suggestedReply?.trim()) onSend(p.suggestedReply);
+    else if (p.suggestedReply?.trim()) void onSend(p.suggestedReply);
   };
+
+  /** One click on Send (or Send Anyway). The API decides what happens; this shows what it says. */
+  const submit = async (anyway = false) => {
+    setLockedTo(lockUntil(Date.now(), debounceSeconds));
+    setNow(Date.now());
+    const r = await onSend(d.text, d.useRewrite || undefined, anyway);
+    const c = r?.consolidation;
+    if (!c) { setNotice(null); return; }
+    if (c.status === "greeting_warning" || c.status === "greeting_blocked") { setNotice({ kind: c.status, title: c.title, text: c.text }); return; }
+    if (c.status === "debounced") return;
+    d.clear();
+    if (c.status === "held" && c.rule === "waiting_note") setNotice({ kind: "waiting_note", title: c.title, text: c.text });
+    else if (c.status === "sent" && c.rule?.startsWith("exception_")) setNotice({ kind: "exception", title: c.title, text: c.text });
+    else setNotice(null);
+  };
+  const editHeld = async () => {
+    const t = await onEditHeld();
+    if (t !== null) { d.fill(t); setNotice(null); composerRef.current?.focus(); }
+  };
+  const typed = (t: string) => { setNotice(null); d.setText(t); };
+  const bundled = d.advisories?.bundledQuestions && d.advisories.bundledQuestions.missing.length ? d.advisories.bundledQuestions : null;
+  const exceptionAdvice = d.advisories?.exception ?? null;
 
   const emotion = p?.emotion ?? detail.emotion;
   const vChip = verificationHeaderChip(p?.verification);
@@ -194,6 +247,7 @@ export function Conversation(props: {
       </div>
       <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" tabIndex={0} aria-label="Conversation" style={{ flex: "1 1 0", minHeight: 80, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
         {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} />)}
+        {hold && <HeldBubble hold={hold} now={now} busy={busy} onSendNow={onSendHeldNow} onEdit={() => void editHeld()} />}
       </div>
       <div style={{ flex: "none", position: "relative", background: "#fff", borderTop: "1px solid var(--line)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
         {shown && (
@@ -221,9 +275,38 @@ export function Conversation(props: {
         {d.draft.status === "error" && (
           <div role="status" style={{ fontSize: 13, color: "var(--status-watch-ink)", fontWeight: 600 }}>The check did not finish · Airis checks again when you send</div>
         )}
-        <textarea aria-label="Reply" value={closed ? "" : d.text} disabled={!canType || busy} rows={2}
+        {notice && (
+          <div role="status" aria-label={notice.title ?? "Notice"} style={{ border: `1.5px solid ${notice.kind === "greeting_warning" ? "#E0A526" : notice.kind === "greeting_blocked" ? "#F0A7A0" : "var(--purple-200)"}`, background: notice.kind === "greeting_warning" ? "#FFF8E6" : notice.kind === "greeting_blocked" ? "#FEF1EF" : "var(--purple-100)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ flex: "1 1 240px", display: "flex", flexDirection: "column", gap: 2 }}>
+              {notice.title && <strong style={{ fontSize: 14.5 }}>{notice.title}</strong>}
+              {notice.text && <span style={{ fontSize: 13.5 }}>{notice.text}</span>}
+            </span>
+            {notice.kind === "greeting_warning" && (
+              <span style={{ display: "flex", gap: 8 }}>
+                <Button disabled={busy} onClick={() => composerRef.current?.focus()} style={{ borderRadius: 999, padding: "0 18px" }}>Add the Answer</Button>
+                <Button variant="secondary" disabled={busy || locked} onClick={() => void submit(true)} style={{ borderRadius: 999, padding: "0 18px" }}>Send Anyway</Button>
+              </span>
+            )}
+          </div>
+        )}
+        {!notice && exceptionAdvice && (
+          <div role="status" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13.5 }}>
+            <StatusPill tone="info">{`Sent Separately · ${exceptionAdvice.label}`}</StatusPill>
+            <span style={{ color: "var(--ink-muted)" }}>This reply goes out on its own, not merged.</span>
+          </div>
+        )}
+        {bundled && (
+          <div role="group" aria-label={bundled.title} style={{ border: "1.5px solid var(--purple-200)", background: "var(--purple-100)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ flex: "1 1 240px", display: "flex", flexDirection: "column", gap: 2 }}>
+              <strong style={{ fontSize: 14.5 }}>{bundled.title}</strong>
+              <span style={{ fontSize: 13.5 }}>{bundled.missing.join(" ")}</span>
+            </span>
+            <Button disabled={busy} onClick={() => { d.fill(appendQuestions(d.text, bundled.missing)); composerRef.current?.focus(); }} style={{ borderRadius: 999, padding: "0 18px" }}>Add Questions</Button>
+          </div>
+        )}
+        <textarea ref={composerRef} aria-label="Reply" value={closed ? "" : d.text} disabled={!canType || busy} rows={2}
           placeholder={closed ? "Chat closed." : waiting ? "Waiting for a free slot." : "Type a reply"}
-          onChange={(e) => d.setText(e.target.value)}
+          onChange={(e) => typed(e.target.value)}
           style={{ minHeight: 62, boxSizing: "border-box", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "9px 12px", color: "var(--ink)", fontFamily: "inherit", fontSize: 15, resize: "none", background: canType ? "#fff" : "var(--grey-100)" }} />
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
@@ -231,7 +314,7 @@ export function Conversation(props: {
           </span>
           {canType && extra && <Button variant="primary" disabled={busy} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
           {canType && (
-            <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend} aria-busy={checking || undefined} onClick={() => onSend(d.text, d.useRewrite || undefined)} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked} aria-busy={checking || undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
               {checking ? "Checking" : <>Send <SendIcon /></>}
             </Button>
           )}

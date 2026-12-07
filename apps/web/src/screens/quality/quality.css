@@ -15,3 +15,17 @@
 .q-change { border-left: 4px solid var(--purple); background: var(--grey-100); border-radius: 6px; padding: 7px 10px; font-size: 14px; }
 @media (min-width: 1180px) { .q-root { height: 100vh; } .q-scroll { overflow-y: auto; } }
 @media (max-width: 1179px) { .q-grid { grid-template-columns: 1fr; } }
+
+.wa-bar { position: relative; height: 14px; background: var(--purple-100); border-radius: 4px; display: flex; gap: 2px; }
+.wa-seg-free { background: var(--purple); border-radius: 4px 0 0 4px; }
+.wa-seg-charged { background: #3B2A99; border-radius: 0 4px 4px 0; }
+.wa-mark { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--ink); }
+.wa-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 190px; gap: 10px; align-items: center; font-size: 14px; }
+.wa-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.wa-filters label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; }
+.wa-filters select, .wa-filters input { min-height: 40px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; color: var(--ink); }
+.wa-scroll { overflow-x: auto; }
+.wa-tbl td, .wa-tbl th { white-space: nowrap; }
+.wa-tbl td.wrap { white-space: normal; min-width: 220px; max-width: 360px; }
+.wa-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+.wa-tiles { display: flex; gap: 10px; flex-wrap: wrap; }

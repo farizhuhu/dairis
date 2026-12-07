@@ -5,6 +5,7 @@ export const QUALITY_COPY = {
     { id: "roi", label: "Coverage and ROI" },
     { id: "voice", label: "Post-Call Voice Evaluation" },
     { id: "cal", label: "QA Calibration and Coaching" },
+    { id: "wa", label: "WhatsApp Cost" },
   ],
   headlineRegion: "Headline Results",
   spendHeading: "AI Spend This Month",
