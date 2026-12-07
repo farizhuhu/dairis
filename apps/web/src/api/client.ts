@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import {
-  AgentStatusResponse, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, Health, Journey, Meta,
+  AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, Health, Journey, Meta,
   RevealResponse, SendMessageResponse, Session, WebhookResponse,
   type ChatAction, type CloseChat, type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
@@ -47,6 +47,7 @@ const post = <S extends z.ZodTypeAny>(path: string, body: unknown, schema: S) =>
 export const getHealth = () => call("/health", { schema: Health });
 export const getMeta = () => call("/v1/meta", { schema: Meta });
 export const signInDemo = (body: z.infer<typeof DemoSignIn>) => post("/v1/auth/demo", body, Session);
+export const getAgent = (agentId: string) => call(`/v1/agents/${enc(agentId)}`, { schema: AgentView });
 export const setAgentStatus = (agentId: string, status: z.infer<typeof SetAgentStatus>["status"]) => post(`/v1/agents/${enc(agentId)}/status`, { status }, AgentStatusResponse);
 export const postWhatsAppWebhook = (body: z.infer<typeof WhatsAppWebhook>) => post("/v1/channels/whatsapp/webhook", body, WebhookResponse);
 export const listChats = (agent?: string) => call(`/v1/chats${agent ? `?agent=${enc(agent)}` : ""}`, { schema: ChatList });

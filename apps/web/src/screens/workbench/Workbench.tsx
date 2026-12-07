@@ -48,7 +48,7 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
         <StatusControl available={available} since={wb.agent.since} busy={wb.busy} onToggle={wb.toggleStatus} />
       </ScreenHeader>
       <div className="wb-body">
-        <Inbox chats={wb.chats} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} />
+        <Inbox chats={wb.chats} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} usedSlots={wb.agent.usedSlots} />
         <main className="wb-main">
           {!wb.selectedId || !detail.data ? (
             <div style={{ margin: "auto", padding: 32, textAlign: "center", color: "var(--ink-muted)", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, maxWidth: 420 }}>

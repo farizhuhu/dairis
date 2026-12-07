@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, closeChat, getAirisPanel, getChat, getJourney, listChats, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -15,15 +15,8 @@ export function useWorkbench(agentId: string) {
   const [detail, setDetail] = useState<Loadable<ChatDetailT>>(idle());
   const [panel, setPanel] = useState<Loadable<AirisPanel>>(idle());
   const [journey, setJourney] = useState<Loadable<Journey>>(idle());
-  const [agent, setAgent] = useState<{ status: "available" | "offline"; since: number; maxSlots: number }>(() => {
-    let status: "available" | "offline" = "offline";
-    let since = Date.now();
-    try {
-      const raw = sessionStorage.getItem("airis.agent");
-      if (raw) { const o = JSON.parse(raw); status = o.status === "available" ? "available" : "offline"; since = Number(o.since) || since; }
-    } catch { /* ignore */ }
-    return { status, since, maxSlots: 3 };
-  });
+  // Shown until the API answers; every value after that comes from GET /v1/agents/:id.
+  const [agent, setAgent] = useState<{ status: "available" | "offline"; since: number; maxSlots: number; usedSlots: number }>({ status: "offline", since: Date.now(), maxSlots: 3, usedSlots: 0 });
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const [revealNote, setRevealNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
@@ -33,9 +26,10 @@ export function useWorkbench(agentId: string) {
   selected.current = selectedId;
   const seq = useRef({ detail: 0, panel: 0, journey: 0 });
 
-  const persistAgent = (status: "available" | "offline", since: number) => {
-    try { sessionStorage.setItem("airis.agent", JSON.stringify({ status, since })); } catch { /* ignore */ }
-  };
+  const loadAgent = useCallback(async () => {
+    const r = await getAgent(agentId);
+    if (r.ok) setAgent({ status: r.data.status, since: Date.parse(r.data.statusSince) || Date.now(), maxSlots: r.data.maxSlots, usedSlots: r.data.usedSlots });
+  }, [agentId]);
 
   const loadChats = useCallback(async () => {
     // All chats, not only this agent's: queued chats have no agent yet and wait in Kept Warm By AI.
@@ -68,7 +62,7 @@ export function useWorkbench(agentId: string) {
     else setJourney((j) => (r.unavailable ? { state: "unavailable", data: null } : { state: "error", data: j.data, error: r.error }));
   }, []);
 
-  useEffect(() => { void loadChats(); }, [loadChats]);
+  useEffect(() => { void loadChats(); void loadAgent(); }, [loadChats, loadAgent]);
 
   // Keep a valid selection: first chat in the list when nothing is chosen.
   useEffect(() => {
@@ -98,9 +92,7 @@ export function useWorkbench(agentId: string) {
 
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const onEvent = useCallback((e: Event) => {
-    if (e.type === "agent.status_changed" && e.agentId === agentId) {
-      setAgent((a) => { const since = Date.parse(e.at) || Date.now(); persistAgent(e.status, since); return { ...a, status: e.status, since }; });
-    }
+    if (e.type === "agent.status_changed" || e.type === "chat.assigned" || e.type === "chat.closed") void loadAgent();
     const chatId = "chatId" in e ? e.chatId : null;
     const inboxEvent = e.type.startsWith("chat.") || e.type === "agent.status_changed" || e.type === "message.received" || e.type.startsWith("airis.");
     if (inboxEvent) {
@@ -111,7 +103,7 @@ export function useWorkbench(agentId: string) {
       refreshSelected();
       if (e.type === "airis.updated" || e.type === "chat.closed") { const cid = detailCustomer.current; if (cid) void loadJourney(cid, chatId); }
     }
-  }, [agentId, loadChats, refreshSelected, loadJourney]);
+  }, [loadAgent, loadChats, refreshSelected, loadJourney]);
   const detailCustomer = useRef<string | null>(null);
   detailCustomer.current = customerId;
 
@@ -123,7 +115,7 @@ export function useWorkbench(agentId: string) {
     return () => clearTimeout(t);
   }, [revealed]);
 
-  const refreshAll = useCallback(() => { void loadChats(); refreshSelected(); }, [loadChats, refreshSelected]);
+  const refreshAll = useCallback(() => { void loadAgent(); void loadChats(); refreshSelected(); }, [loadAgent, loadChats, refreshSelected]);
 
   const toggleStatus = async () => {
     const next = agent.status === "available" ? "offline" : "available";
@@ -131,9 +123,7 @@ export function useWorkbench(agentId: string) {
     const r = await setAgentStatus(agentId, next);
     setBusy(false);
     if (r.ok) {
-      const since = Date.parse(r.data.statusSince) || Date.now();
-      setAgent({ status: r.data.status, since, maxSlots: r.data.maxSlots });
-      persistAgent(r.data.status, since);
+      void loadAgent();
       void loadChats();
     } else setActionNote(r.error);
   };

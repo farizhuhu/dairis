@@ -26,21 +26,20 @@ const SECTIONS: SectionDef[] = [
 
 const metaFor = (c: ChatSummaryT, key: string): { text: string; watch: boolean } => {
   if (key === "warm") return { text: "Kept warm by Airis · Waiting for a free slot", watch: false };
-  if (key === "pulse") return { text: "Waiting for customer · No chat slot used yet", watch: true };
+  if (key === "pulse") return { text: "Waiting for customer", watch: true };
   if (key === "ended") return { text: "Chat ended", watch: false };
   return { text: c.unread > 0 ? `${c.unread} unread` : "No unread messages", watch: false };
 };
 
-export function Inbox({ chats, selectedId, onSelect, agentId, maxSlots }: { chats: ChatSummaryT[] | null; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number }) {
+export function Inbox({ chats, selectedId, onSelect, agentId, maxSlots, usedSlots }: { chats: ChatSummaryT[] | null; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number; usedSlots: number }) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const shown = (chats ?? []).filter((c) => !q || c.customerName.toLowerCase().includes(q));
-  const used = (chats ?? []).filter((c) => !c.queued && c.section === "active" && c.agentId === agentId).length;
   return (
     <nav aria-label="My chats" className="wb-col" style={{ background: "#fff", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column" }}>
       <div style={{ padding: "12px 14px 8px", display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
         <h1 style={{ margin: 0, fontSize: 19, lineHeight: "26px", color: "var(--ink)" }}>My Chats</h1>
-        <span style={{ color: "var(--ink-muted)", fontSize: 12.5, fontWeight: 600 }}>{sentenceCase(`Using ${used} of ${maxSlots} chat slots`)}</span>
+        <span style={{ color: "var(--ink-muted)", fontSize: 12.5, fontWeight: 600 }}>{sentenceCase(`Using ${usedSlots} of ${maxSlots} chat slots`)}</span>
       </div>
       <input aria-label="Search name or number" placeholder="Search name or number" value={query} onChange={(e) => setQuery(e.target.value)}
         style={{ margin: "0 14px 10px", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "8px 12px", color: "var(--ink)", fontSize: 14, fontFamily: "inherit", background: "#fff" }} />

@@ -103,6 +103,17 @@ export const AgentStatusResponse = z.object({
   assignedChatIds: z.array(z.string()),
 });
 
+/** GET /v1/agents/{id}. usedSlots counts the agent's chats that are not ended, the same rule assignment uses. */
+export const AgentView = z.object({
+  id: z.string(),
+  name: z.string(),
+  team: z.string(),
+  status: SetAgentStatus.shape.status,
+  statusSince: z.string(),
+  maxSlots: z.number().int(),
+  usedSlots: z.number().int().nonnegative(),
+});
+
 /** POST /v1/channels/whatsapp/webhook */
 export const WebhookResponse = z.object({
   accepted: z.number().int().nonnegative(),
