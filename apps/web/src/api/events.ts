@@ -48,7 +48,7 @@ export function useEventStream(token: string | undefined, agentId: string | unde
         timer = setTimeout(async () => {
           if (failures >= 2) {
             const prev = getSession();
-            const r = await signInDemo({ mode: "simulator" });
+            const r = await signInDemo({ mode: "simulator", agentId: prev?.agentId });
             if (r.ok && prev) { setSession(r.data); current = r.data.token; }
           }
           connect();

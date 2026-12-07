@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The signed-in demo session. The token also authorises the event stream (?token=); the API sets an HttpOnly cookie too. */
-export type StoredSession = { token: string; agentId: string; agentName: string; mode: "simulator" | "production"; expiresAt: string };
+export type StoredSession = { token: string; agentId: string; agentName: string; mode: "simulator" | "production"; expiresAt: string; role?: string; team?: string; permissions?: string[] };
 
 const KEY = "airis.session";
 const listeners = new Set<() => void>();

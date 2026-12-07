@@ -1,8 +1,11 @@
 import type { z } from "zod";
 import {
+  GoldCaseRevision, Withdraw, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
+  DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
+  type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
   type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
@@ -13,7 +16,7 @@ import { recordCall, redact, shortBody } from "./lastCall";
 /** Every call returns a result; nothing throws. 404, 501 and 503 read as "not available yet" for routes still being built. */
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number; error: string; unavailable: boolean };
+  | { ok: false; status: number; error: string; unavailable: boolean; body?: unknown };
 
 type Opts<S extends z.ZodTypeAny> = { method?: string; body?: unknown; schema: S };
 
@@ -40,7 +43,7 @@ async function call<S extends z.ZodTypeAny>(path: string, { method = "GET", body
     return { ok: false, status, error: "The API answered in an unexpected shape.", unavailable: false };
   }
   const error = json && typeof json === "object" && "error" in json && typeof (json as { error: unknown }).error === "string" ? (json as { error: string }).error : `Request failed (${status}).`;
-  return { ok: false, status, error, unavailable: status === 404 || status === 501 || status === 503 };
+  return { ok: false, status, error, unavailable: status === 404 || status === 501 || status === 503, body: json };
 }
 
 const enc = encodeURIComponent;
@@ -93,3 +96,25 @@ export const getCoverage = () => call("/v1/metrics/coverage", { schema: Coverage
 export const getSpend = (qaCostPerPersonRm?: number) => call(`/v1/metrics/spend${query({ qaCostPerPersonRm })}`, { schema: SpendMetrics });
 export const getRouting = () => call("/v1/metrics/routing", { schema: RoutingMetrics });
 export const getImprovements = () => call("/v1/metrics/improvements", { schema: ImprovementsMetrics });
+
+// ---------- Gold Case Management and Playbooks ----------
+export const getDemoUsers = () => call("/v1/auth/demo-users", { schema: DemoUsers });
+export const getGoldTaxonomy = () => call("/v1/gold-cases/taxonomy", { schema: GoldTaxonomy });
+export const getGoldSources = (sourceType: "qa_interaction" | "resolved_case") => call(`/v1/gold-cases/sources${query({ sourceType })}`, { schema: GoldSourceList });
+export const getGoldPrefill = (sourceType: "qa_interaction" | "resolved_case", sourceRef: string) => call(`/v1/gold-cases/prefill${query({ sourceType, sourceRef })}`, { schema: GoldPrefill });
+export const listGoldCases = (q: { q?: string; categoryId?: string; sourceType?: string; status?: string } = {}) => call(`/v1/gold-cases${query(q)}`, { schema: GoldCaseList });
+export const getGoldCase = (id: string) => call(`/v1/gold-cases/${enc(id)}`, { schema: GoldCaseDetail });
+export const submitGoldCase = (body: GoldCaseSubmission) => post("/v1/gold-cases", body, GoldWriteResponse);
+export const reviseGoldCase = (id: string, body: z.infer<typeof GoldCaseRevision>) => post(`/v1/gold-cases/${enc(id)}/revisions`, body, GoldWriteResponse);
+export const decideGoldCase = (id: string, body: ReviewDecision) => post(`/v1/gold-cases/${enc(id)}/decision`, body, GoldWriteResponse);
+export const withdrawGoldCase = (id: string, body: z.infer<typeof Withdraw>) => post(`/v1/gold-cases/${enc(id)}/withdraw`, body, GoldWriteResponse);
+export const getGoldQueue = () => call("/v1/gold-cases/queue", { schema: GoldQueue });
+export const listPlaybooks = (q: { q?: string; categoryId?: string; status?: string } = {}) => call(`/v1/playbooks${query(q)}`, { schema: PlaybookList });
+export const getPlaybook = (id: string) => call(`/v1/playbooks/${enc(id)}`, { schema: PlaybookDetail });
+export const submitPlaybook = (body: PlaybookContent) => post("/v1/playbooks", body, GoldWriteResponse);
+export const revisePlaybook = (id: string, body: PlaybookContent) => post(`/v1/playbooks/${enc(id)}/revisions`, body, GoldWriteResponse);
+export const decidePlaybook = (id: string, body: ReviewDecision) => post(`/v1/playbooks/${enc(id)}/decision`, body, GoldWriteResponse);
+export const withdrawPlaybook = (id: string, body: z.infer<typeof Withdraw>) => post(`/v1/playbooks/${enc(id)}/withdraw`, body, GoldWriteResponse);
+export const flagPlaybookStp = (id: string, body: z.infer<typeof StpFlag>) => post(`/v1/playbooks/${enc(id)}/stp`, body, GoldWriteResponse);
+export const draftPlaybook = (body: z.infer<typeof PlaybookDraftRequest>) => post("/v1/playbooks/draft", body, PlaybookDraftResponse);
+export const confirmPlaybookItem = (chatId: string, body: z.infer<typeof ConfirmPlaybookItem>) => post(`/v1/chats/${enc(chatId)}/playbook/confirm`, body, ChatActionResponse);
