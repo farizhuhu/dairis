@@ -183,7 +183,7 @@ function EvaluationCards({ ev, approving, approvedAt, onApprove }: { ev: Evaluat
   const a = ev.approval;
   // A high-risk recommendation blocked until approved is the one very critical item: bold tone, and it blinks.
   const recTone = pillTone(a.tone, a.blocked);
-  const approvedLine = a.status === "approved" ? `Approved ${whenLabel(approvedAt?.approvedAt ?? a.approvedAt)}${a.auditId ? ` · Audit ${a.auditId}` : ""}` : null;
+  const approvedLine = a.status === "approved" ? `Approved ${whenLabel(approvedAt?.approvedAt ?? a.approvedAt)}${a.auditId ? " · Audit logged" : ""}` : null;
   return (
     <>
       <InsightCard title={`${K.evaluation} · ${ev.finding}`} body={ev.rationale} right={ev.id} tone="watch" />

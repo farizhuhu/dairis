@@ -211,7 +211,7 @@ const FOLLOW_UP: Record<ReviewFollowUp["kind"], string> = {
   calibration_case: "Calibration Case Logged",
   knowledge_update: "Knowledge Update Recorded",
 };
-const followUpDetail = (f: ReviewFollowUp) => (f.kind === "coaching_item" ? `${f.agentName} · ${f.id}` : f.kind === "rubric_proposal" ? `${f.rubric} · ${f.id}` : f.id);
+const followUpDetail = (f: ReviewFollowUp) => (f.kind === "coaching_item" ? f.agentName : f.kind === "rubric_proposal" ? f.rubric : "");
 
 function Calibration({ q }: { q: Q }) {
   const cal: CalibrationSummary | null = q.calibration;
@@ -270,7 +270,7 @@ function ReviewCard({ r, busy, onReview }: { r: ReviewQueueItem; busy: boolean; 
       {done && r.result && (
         <div role="status" style={{ background: st.bg, border: `1px solid ${st.line}`, borderRadius: 10, padding: "8px 12px", fontSize: 14, display: "flex", flexDirection: "column", gap: 4 }}>
           <span><strong>{r.result.outcomeText}</strong> {r.result.nextText}</span>
-          {r.result.followUp && <span style={{ fontWeight: 600 }}>{FOLLOW_UP[r.result.followUp.kind]} · {followUpDetail(r.result.followUp)}</span>}
+          {r.result.followUp && <span style={{ fontWeight: 600 }}>{FOLLOW_UP[r.result.followUp.kind]}{followUpDetail(r.result.followUp) && ` · ${followUpDetail(r.result.followUp)}`}</span>}
         </div>
       )}
     </div>
