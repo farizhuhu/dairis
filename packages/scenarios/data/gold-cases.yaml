@@ -1,0 +1,451 @@
+# Gold Cases and Gold Case Playbooks. Fictional people and simulated data only. Edit here, not in code.
+# Design and rules: docs/gold-cases.md. Contracts: packages/contracts (Gold Case Management block).
+# Reusable content never names a customer or holds an NRIC, phone number, email address or postcode.
+
+# Demo people. chiew already exists (the agent who takes chats); the seed adds the role and permissions.
+# The reviewers take no chats (maxSlots 0). Reviewer routing takes the first person in this order who
+# holds gold_case.review and is not the submitter.
+staff:
+  - id: chiew
+    name: Chiew
+    role: Agent
+    team: Kirana Care EN
+    permissions: [gold_case.submit]
+  - id: aisyah
+    name: Aisyah R.
+    role: QA Reviewer
+    team: Kirana Care EN
+    permissions: [gold_case.submit, gold_case.review]
+  - id: daniel
+    name: Daniel T.
+    role: Team Lead
+    team: Kirana Care EN
+    permissions: [gold_case.submit, gold_case.review]
+
+# Teams a Gold Case or Playbook can be scoped to. An agent sees guidance only for their own team.
+teams: [Kirana Care EN, Kirana Care BM, Kirana Business Care]
+
+# Issue categories and the scenarios within them. A chat maps to a scenario by its handover intent;
+# a ticket maps by its category.
+taxonomy:
+  - id: roaming
+    label: Roaming
+    scenarios:
+      - id: roaming-activation
+        label: Roaming Activation Before Travel
+        intents: [roaming_activation]
+        ticketCategories: ["Roaming › Activation"]
+  - id: broadband
+    label: Broadband
+    scenarios:
+      - id: intermittent-connection
+        label: Intermittent Connection
+        intents: [connection_fault]
+        ticketCategories: ["Broadband › Intermittent Connection"]
+      - id: area-outage
+        label: Area Outage
+        intents: [area_outage]
+        ticketCategories: ["Service › Outage"]
+  - id: sim
+    label: SIM
+    scenarios:
+      - id: sim-replacement-delivery
+        label: SIM Replacement Delivery
+        intents: [sim_delivery_status]
+        ticketCategories: ["SIM › Replacement Delivery"]
+  - id: billing
+    label: Billing
+    scenarios:
+      - id: bill-amount-query
+        label: Bill Amount Query
+        intents: [bill_query]
+        ticketCategories: ["Billing › Bill Query", "Billing › Dispute"]
+  - id: plans
+    label: Plans
+    scenarios:
+      - id: plan-information
+        label: Plan Information
+        intents: [plan_information]
+        ticketCategories: ["Plans › Information", "Plan › Upgrade"]
+
+# Earlier resolved cases that seeded Gold Cases cite. Customers are the existing fictional ones.
+historicalTickets:
+  - { id: DEMO-102977, customerId: cus-siti, category: "Roaming › Activation", opened: 2026-10-12, closed: 2026-10-12 }
+  - { id: DEMO-102841, customerId: cus-kumar, category: "Broadband › Intermittent Connection", opened: 2026-10-03, closed: 2026-10-04 }
+  - { id: DEMO-102760, customerId: cus-farid, category: "SIM › Replacement Delivery", opened: 2026-09-24, closed: 2026-09-26 }
+  - { id: DEMO-102655, customerId: cus-siti, category: "Roaming › Activation", opened: 2026-09-15, closed: 2026-09-15 }
+
+goldCases:
+  - id: GC-1001
+    sourceType: resolved_case
+    sourceRef: DEMO-102977
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-activation
+        title: "Short Asia Trip: Schedule Asia Roam 7D From the Departure Date"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Confirm the destination and the travel dates.
+          For a trip of 7 days or less, offer Asia Roam 7D: RM 38 for 7 days with 5 GB of data.
+          State the price and that charging starts only when the add-on starts. Never promise there will be no extra charges.
+          Schedule the add-on from the departure date and confirm the start date in the chat.
+        appliesWhen: A verified customer travelling within Asia for 7 days or less asks whether their data will work abroad.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: chiew
+        submittedAt: 2026-11-18T10:12:00+08:00
+        assignedReviewer: aisyah
+        decidedBy: aisyah
+        decidedAt: 2026-11-20T15:40:00+08:00
+        decisionNote: Clear steps and a confirmed price. The customer accepted the first offer.
+
+  - id: GC-1002
+    sourceType: authored_example
+    sourceRef: null
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-activation
+        title: "Month-Long Trip: Offer Asia Roam 30D Instead of Repeating 7D"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Confirm the destination and the travel dates.
+          For a trip longer than 7 days, offer Asia Roam 30D: RM 98 for 30 days with 20 GB of data. Explain that it costs less than renewing Asia Roam 7D.
+          State the price and that charging starts only when the add-on starts.
+          Schedule the add-on from the departure date and confirm the start date in the chat.
+        appliesWhen: A verified customer travelling within Asia for more than 7 days asks about roaming.
+        exampleContent: |-
+          Customer: I'm in Bangkok for a month from Friday. Will my data work?
+          Agent: I can help with that. For a month-long trip, Asia Roam 30D is the better fit: RM 98 for 30 days with 20 GB of data. Renewing Asia Roam 7D four times would cost more.
+          Customer: OK, the 30-day one then.
+          Agent: Done. Asia Roam 30D starts on Friday, and you are only charged once it starts.
+        exampleFileName: month-long-trip.md
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: aisyah
+        submittedAt: 2026-11-22T09:30:00+08:00
+        assignedReviewer: daniel
+        decidedBy: daniel
+        decidedAt: 2026-11-24T14:05:00+08:00
+        decisionNote: Authored to cover longer trips. Prices checked against the December roaming sheet.
+
+  - id: GC-1003
+    sourceType: resolved_case
+    sourceRef: DEMO-102841
+    versions:
+      - version: 1
+        status: approved
+        categoryId: broadband
+        scenarioId: intermittent-connection
+        title: "Drops Several Times a Day: Line Test, Then Remote Reset"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Ask when the drops happen and whether all devices are affected.
+          Run a line test from the Fibre tools while the customer waits.
+          If the line test passes, reset the line remotely and ask the customer to restart the router.
+          Monitor for 24 hours and call back at an agreed time to confirm the connection is stable.
+        appliesWhen: The connection drops several times a day on all devices and no area outage is reported.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: chiew
+        submittedAt: 2026-11-10T16:20:00+08:00
+        assignedReviewer: aisyah
+        decidedBy: aisyah
+        decidedAt: 2026-11-12T10:00:00+08:00
+        decisionNote: Good diagnosis order, and the call-back closed the loop.
+
+  - id: GC-1004
+    sourceType: authored_example
+    sourceRef: null
+    versions:
+      - version: 1
+        status: approved
+        categoryId: broadband
+        scenarioId: intermittent-connection
+        title: "Line Test Shows a Fault: Book a Technician Within 48 Hours"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Ask when the drops happen and whether all devices are affected.
+          Run a line test from the Fibre tools while the customer waits.
+          If the line test shows a fault, do not reset the line. Book a technician within 48 hours and give the time window.
+          Explain that line repairs are free and that the service rebate applies automatically after 48 hours.
+        appliesWhen: The connection drops on all devices and the line test shows a fault on the line.
+        exampleContent: |-
+          Agent: The line test shows a fault on the line outside your home, so a reset will not fix it.
+          Agent: I have booked a technician for Thursday between 9 am and 1 pm. That is within 48 hours.
+          Customer: Will I be charged for the visit?
+          Agent: No. A line fault is repaired at no cost, and a service rebate is applied automatically if the repair takes longer than 48 hours.
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: daniel
+        submittedAt: 2026-11-25T11:45:00+08:00
+        assignedReviewer: aisyah
+        decidedBy: aisyah
+        decidedAt: 2026-11-26T09:15:00+08:00
+        decisionNote: Written from the repair policy. Complements GC-1003 for when the line test fails.
+
+  - id: GC-1005
+    sourceType: resolved_case
+    sourceRef: DEMO-102760
+    versions:
+      - version: 1
+        status: pending_review
+        categoryId: sim
+        scenarioId: sim-replacement-delivery
+        title: "Courier Delay: Give the Tracking Link and a Firm Delivery Date"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before giving delivery details.
+          Check the courier status and share the tracking link.
+          Give a firm delivery date, not a range, and say what happens if it is missed.
+          Offer a store pickup if the customer needs the SIM sooner.
+        appliesWhen: A replacement SIM is late and the customer asks where it is.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: chiew
+        submittedAt: 2026-12-06T17:05:00+08:00
+        assignedReviewer: aisyah
+        decidedBy: null
+        decidedAt: null
+        decisionNote: null
+
+  - id: GC-1006
+    sourceType: resolved_case
+    sourceRef: DEMO-103388
+    versions:
+      - version: 1
+        status: returned
+        categoryId: billing
+        scenarioId: bill-amount-query
+        title: "Unexpected Charge: Explain the Line Item, Then Offer a Waiver"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the bill.
+          Open the bill and explain each line item in plain words.
+          If the charge is wrong, waive the charge.
+        appliesWhen: A customer queries an amount on their monthly bill.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN]
+        submittedBy: aisyah
+        submittedAt: 2026-12-01T13:30:00+08:00
+        assignedReviewer: daniel
+        decidedBy: daniel
+        decidedAt: 2026-12-02T10:20:00+08:00
+        decisionNote: "\"Waive the charge\" does not say who can approve a waiver or up to what amount. Add the approval limit, then resubmit."
+
+  - id: GC-1007
+    sourceType: authored_example
+    sourceRef: null
+    versions:
+      - version: 1
+        status: withdrawn
+        categoryId: plans
+        scenarioId: plan-information
+        title: "Comparing Postpaid Plans: Lead With the Customer's Data Use"
+        recommendedHandling: |-
+          Ask how much data the customer used in the last three months before naming a plan.
+          Compare at most two plans, starting with the one that fits their data use.
+          Quote the monthly price and the contract length together.
+        appliesWhen: A customer asks which postpaid plan suits them.
+        exampleContent: |-
+          Customer: Which plan should I take?
+          Agent: You used about 40 GB a month recently, so Kirana Postpaid 69 fits best at RM 69 a month on a 12-month contract.
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: aisyah
+        submittedAt: 2026-10-18T10:00:00+08:00
+        assignedReviewer: daniel
+        decidedBy: daniel
+        decidedAt: 2026-10-20T16:30:00+08:00
+        decisionNote: Approved for the October price sheet.
+    withdrawal:
+      by: aisyah
+      at: 2026-12-02T09:00:00+08:00
+      reason: Plan prices changed on 1 Dec. The example quotes the old Kirana Postpaid 69 price.
+
+  - id: GC-1008
+    sourceType: resolved_case
+    sourceRef: DEMO-102655
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-activation
+        title: "Company Line: Check the Corporate Roaming Bundle First"
+        recommendedHandling: |-
+          Confirm the caller is an authorised user on the company account.
+          Check whether the corporate bundle already covers the destination before offering an add-on.
+          If it does, explain what the bundle includes and do not sell an add-on.
+        appliesWhen: A business customer on a company account asks about roaming before travel.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Business Care]
+        submittedBy: aisyah
+        submittedAt: 2026-11-13T15:00:00+08:00
+        assignedReviewer: daniel
+        decidedBy: daniel
+        decidedAt: 2026-11-15T09:40:00+08:00
+        decisionNote: Business Care only. Consumer agents must not apply corporate bundle rules.
+
+playbooks:
+  - id: PB-2001
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-activation
+        title: Roaming Activation Before Travel
+        goldCaseIds: [GC-1001, GC-1002]
+        appliesWhen: A customer travelling within Asia asks whether their data will work abroad, or asks to add roaming.
+        verify:
+          - id: v1
+            text: Identity verified with the three approved checks
+            signal: { kind: identity_verified }
+          - id: v2
+            text: Destination and travel dates confirmed
+            signal: { kind: customer_said, any: [tokyo, japan, bangkok, travel, trip, next week] }
+          - id: v3
+            text: No roaming add-on is already active on the line
+            signal: { kind: agent_confirms }
+        steps:
+          - id: s1
+            text: Ask how long the trip is and offer the matching add-on
+            kind: decision
+            branches:
+              - when: The trip is 7 days or less
+                then: Offer Asia Roam 7D, RM 38 for 7 days with 5 GB of data
+                goldCaseIds: [GC-1001]
+              - when: The trip is longer than 7 days
+                then: Offer Asia Roam 30D, RM 98 for 30 days with 20 GB of data
+                goldCaseIds: [GC-1002]
+            signal: { kind: agent_confirms }
+            stpCandidate: false
+            stpNote: null
+          - id: s2
+            text: State the price and that charging starts only when the add-on starts
+            kind: step
+            branches: []
+            signal: { kind: agent_said, any: [RM 38, RM 98, charged once] }
+            stpCandidate: false
+            stpNote: null
+          - id: s3
+            text: Schedule the add-on from the departure date and confirm the start date in the chat
+            kind: step
+            branches: []
+            signal: { kind: agent_confirms }
+            stpCandidate: true
+            stpNote: Test against the provisioning sandbox before any automation is considered.
+          - id: s4
+            text: Open the case and record the add-on and its start date
+            kind: step
+            branches: []
+            signal: { kind: case_opened }
+            stpCandidate: false
+            stpNote: null
+        escalateWhen: Escalate to the Billing team if the customer disputes an earlier roaming charge, or if the add-on cannot be scheduled.
+        closeWhen: Close as Resolved once the add-on is scheduled and the customer has confirmed the start date.
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        resolvedDifferences:
+          - id: d1
+            topic: Which roaming add-on to offer
+            stepId: s1
+            options:
+              - { goldCaseId: GC-1001, sourceType: resolved_case, action: "Offer Asia Roam 7D" }
+              - { goldCaseId: GC-1002, sourceType: authored_example, action: "Offer Asia Roam 30D" }
+        submittedBy: aisyah
+        submittedAt: 2026-11-26T15:10:00+08:00
+        assignedReviewer: daniel
+        decidedBy: daniel
+        decidedAt: 2026-11-28T11:05:00+08:00
+        decisionNote: Both trip lengths are covered, and each path cites its Gold Case.
+
+# Mock provider answers for task playbook_draft. Matched on the set of linked Gold Case ids (order ignored).
+# Any other set gets the fallback built from playbookDraftDefaults (see docs/gold-cases.md).
+playbookDrafts:
+  - goldCaseIds: [GC-1003, GC-1004]
+    confidence: 0.86
+    draft:
+      categoryId: broadband
+      scenarioId: intermittent-connection
+      title: Intermittent Connection on All Devices
+      goldCaseIds: [GC-1003, GC-1004]
+      appliesWhen: The connection drops several times a day on all devices and no area outage is reported.
+      verify:
+        - id: v1
+          text: Identity verified with the three approved checks
+          signal: { kind: identity_verified }
+        - id: v2
+          text: When the drops happen and whether all devices are affected
+          signal: { kind: customer_said, any: [keeps dropping, every evening, every night, all devices, drops] }
+        - id: v3
+          text: No area outage is reported for the customer's area
+          signal: { kind: agent_confirms }
+      steps:
+        - id: s1
+          text: Run a line test from the Fibre tools while the customer waits
+          kind: step
+          branches: []
+          signal: { kind: agent_said, any: [line test, line check] }
+          stpCandidate: false
+          stpNote: null
+        - id: s2
+          text: Act on the line test result
+          kind: decision
+          branches:
+            - when: ""
+              then: Reset the line remotely and ask the customer to restart the router, then monitor for 24 hours
+              goldCaseIds: [GC-1003]
+            - when: ""
+              then: Do not reset the line. Book a technician within 48 hours and give the time window
+              goldCaseIds: [GC-1004]
+          signal: { kind: agent_confirms }
+          stpCandidate: false
+          stpNote: null
+        - id: s3
+          text: Tell the customer what happens next, a call-back time or the technician's time window
+          kind: step
+          branches: []
+          signal: { kind: agent_said, any: [call you back, booked a technician] }
+          stpCandidate: false
+          stpNote: null
+        - id: s4
+          text: Open the case and record the line test result
+          kind: step
+          branches: []
+          signal: { kind: case_opened }
+          stpCandidate: false
+          stpNote: null
+      escalateWhen: Escalate to Network Operations if the line test cannot run, or if no technician can be booked within 48 hours.
+      closeWhen: Close as Pending Technician Visit when a visit is booked. Close as Resolved once the customer confirms the connection is stable.
+    differences:
+      - id: d1
+        topic: What to do after the line test
+        stepId: s2
+        options:
+          - { goldCaseId: GC-1003, sourceType: resolved_case, action: "Reset the line remotely, then monitor for 24 hours" }
+          - { goldCaseId: GC-1004, sourceType: authored_example, action: "Book a technician within 48 hours" }
+
+playbookDraftDefaults:
+  verifyIdentity: Identity verified with the three approved checks
+  escalateWhen: Escalate to a team lead if the customer disputes the outcome, or if these steps do not resolve the issue.
+  closeWhen: Close as Resolved once the customer confirms the issue is fixed.

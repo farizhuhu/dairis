@@ -19,7 +19,8 @@ export const EvaluationRoute = z.enum(["distilled_only", "reference_model", "hum
 export const Risk = z.enum(["low", "high"]);
 
 // ---------- requests ----------
-export const DemoSignIn = z.object({ mode: z.enum(["simulator", "production"]), email: z.string().email().optional() });
+/** agentId (Gold Cases): sign in as another seeded demo person; defaults to "chiew". 404 for an unknown id. */
+export const DemoSignIn = z.object({ mode: z.enum(["simulator", "production"]), email: z.string().email().optional(), agentId: z.string().min(1).optional() });
 export const SetAgentStatus = z.object({ status: z.enum(["available", "offline"]) });
 
 /** Same shape as a WhatsApp Cloud API message webhook, reduced to what the demo uses. */
@@ -79,6 +80,8 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("survey.mailbox_read"), read: z.number().int().nonnegative(), insights: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative() }),
   z.object({ type: z.literal("insight.created"), surveyId: z.string(), score: z.number().int().min(1).max(5), sentiment: z.enum(["Positive", "Mixed", "Neutral", "Negative"]), evaluationId: z.string().nullable() }),
   z.object({ type: z.literal("evaluation.approved"), evaluationId: z.string(), approver: z.string(), auditId: z.string() }),
+  // Added for Gold Cases and Playbooks: live guidance changed (approve, withdraw, suspend). Open Workbenches refetch the Airis panel.
+  z.object({ type: z.literal("guidance.updated"), kind: z.enum(["gold_case", "playbook"]), id: z.string(), reason: z.enum(["approved", "withdrawn", "suspended", "stp_flagged"]) }),
 ]);
 export type Event = z.infer<typeof Event>;
 
@@ -110,6 +113,10 @@ export const Session = z.object({
   agentName: z.string(),
   mode: DemoSignIn.shape.mode,
   expiresAt: z.string(),
+  /** Gold Cases: the signed-in person's role label, team and permissions. Optional so older clients still parse. */
+  role: z.string().optional(),
+  team: z.string().optional(),
+  permissions: z.array(z.enum(["gold_case.submit", "gold_case.review"])).default([]),
 });
 
 /** POST /v1/agents/{id}/status */
@@ -231,6 +238,8 @@ export const AirisPanel = z.object({
   suggestedCloseReason: CloseChat.shape.reason.nullable().optional(),
   /** Workbench Option 1: the case opened for this chat through POST /v1/chats/{id}/case, if any. Closing reuses it. */
   openedCase: z.object({ ticketId: z.string(), action: CaseAction, status: TicketStatus }).nullable().optional(),
+  /** Gold Cases: approved guidance for this chat's scenario within the agent's team scope. See AgentGuidance below. */
+  guidance: z.lazy(() => AgentGuidance).nullable().optional(),
 });
 export type AirisPanel = z.infer<typeof AirisPanel>;
 
@@ -900,3 +909,411 @@ export const OpenCaseResponse = z.object({
   linkedTicketStatus: TicketStatus.nullable(),
   alreadyOpen: z.boolean(),
 });
+
+// =====================================================================================
+// Gold Case Management and Gold Case Playbooks. Additive only.
+// Routes, statuses, audit names, seed and builder notes: docs/gold-cases.md
+// =====================================================================================
+
+export const Permission = z.enum(["gold_case.submit", "gold_case.review"]);
+export type Permission = z.infer<typeof Permission>;
+
+/** GET /v1/auth/demo-users: the seeded demo people the header can switch between. */
+export const DemoUser = z.object({ id: z.string(), name: z.string(), role: z.string(), team: z.string(), permissions: z.array(Permission) });
+export const DemoUsers = z.object({ users: z.array(DemoUser) });
+export type DemoUser = z.infer<typeof DemoUser>;
+
+/** Where a Gold Case came from. qa_interaction and resolved_case are real cases; authored_example is written by a person. */
+export const GoldCaseSource = z.enum(["qa_interaction", "resolved_case", "authored_example"]);
+export type GoldCaseSource = z.infer<typeof GoldCaseSource>;
+/** Library status. revisionPending on the summary says an approved case also has a newer version awaiting review. */
+export const GoldCaseStatus = z.enum(["pending_review", "approved", "returned", "withdrawn"]);
+export type GoldCaseStatus = z.infer<typeof GoldCaseStatus>;
+/** One version's own status. superseded: an approved version replaced by a newer approved one. */
+export const VersionStatus = z.enum(["pending_review", "approved", "returned", "superseded", "withdrawn"]);
+
+/** GET /v1/gold-cases/taxonomy (YAML: packages/scenarios/data/gold-cases.yaml). */
+export const GoldTaxonomy = z.object({
+  categories: z.array(z.object({ id: z.string(), label: z.string(), scenarios: z.array(z.object({ id: z.string(), label: z.string() })) })),
+  /** Teams a case can be scoped to (the agents' access scope). */
+  teams: z.array(z.string()),
+});
+export type GoldTaxonomy = z.infer<typeof GoldTaxonomy>;
+
+/** A transcript turn of a QA reviewed interaction ("L0", "L1", ...), shown for highlighting and stored as a snapshot. */
+export const GoldTurn = z.object({ id: z.string(), time: z.string(), who: z.string(), text: z.string() });
+export type GoldTurn = z.infer<typeof GoldTurn>;
+export const GoldEvidence = z.object({ qaScore: z.number().nullable(), maxScore: z.number().nullable(), reviewerNotes: z.string().nullable() });
+
+/** GET /v1/gold-cases/sources?sourceType=qa_interaction|resolved_case: what can be nominated (reviewed evaluations; resolved tickets). */
+export const GoldSourceQuery = z.object({ sourceType: z.enum(["qa_interaction", "resolved_case"]) });
+export const GoldSourceOption = z.object({ ref: z.string(), label: z.string(), categoryId: z.string().nullable(), scenarioId: z.string().nullable(), date: z.string() });
+export const GoldSourceList = z.object({ sources: z.array(GoldSourceOption) });
+
+/**
+ * GET /v1/gold-cases/prefill?sourceType=&sourceRef=: what the form starts with. 404 unknown ref.
+ * 409 when a resolved_case ticket is not resolved, or a qa_interaction has no QA result.
+ */
+export const GoldPrefillQuery = z.object({ sourceType: z.enum(["qa_interaction", "resolved_case"]), sourceRef: z.string().min(1) });
+export const GoldPrefill = z.object({
+  sourceType: GoldCaseSource,
+  sourceRef: z.string(),
+  /** e.g. "Resolved Case DEMO-104233 · Roaming › Activation · Closed 7 Dec" or "Voice · Agent Hafiz · DEMO-103154 · QA 83/100". */
+  sourceLabel: z.string(),
+  categoryId: z.string().nullable(),
+  scenarioId: z.string().nullable(),
+  /** qa_interaction only: the turns the reviewer can highlight. Empty for a resolved case. */
+  turns: z.array(GoldTurn),
+  /** Supporting evidence where available: the QA score and the QA reviewer's notes. Never publishes anything on its own. */
+  evidence: GoldEvidence,
+});
+export type GoldPrefill = z.infer<typeof GoldPrefill>;
+
+/** The reusable guidance every source type captures, in one form. Customer identifiers must be removed (attested, and scanned on the server). */
+export const GoldCaseContent = z.object({
+  categoryId: z.string().min(1),
+  scenarioId: z.string().min(1),
+  title: z.string().trim().min(5).max(120),
+  /** What the agent did well / the recommended handling. One step per line reads best. */
+  recommendedHandling: z.string().trim().min(20).max(2000),
+  /** When this guidance applies. */
+  appliesWhen: z.string().trim().min(10).max(600),
+  /** authored_example only: the written or uploaded example (one .txt or .md file, read as text in the browser). */
+  exampleContent: z.string().trim().min(20).max(6000).nullable(),
+  exampleFileName: z.string().regex(/\.(txt|md)$/i, "Upload a .txt or .md file").nullable(),
+  /** qa_interaction only: highlighted turn ids (at least one). */
+  highlights: z.array(z.string()),
+  /** Submitter's note on the QA evidence (optional). */
+  reviewerNotes: z.string().trim().max(600).nullable(),
+  /** Access scope: the teams whose agents may see it in Agent Assist. */
+  teamScope: z.array(z.string()).min(1),
+  /** The submitter confirms the reusable content has no customer identifiers. */
+  identifiersRemoved: z.literal(true, { errorMap: () => ({ message: "Confirm you removed customer identifiers" }) }),
+});
+export type GoldCaseContent = z.infer<typeof GoldCaseContent>;
+
+/**
+ * POST /v1/gold-cases (permission gold_case.submit). sourceRef is required for qa_interaction (an evaluation id) and resolved_case
+ * (a resolved ticket id) and must be null for authored_example. 422 IdentifierFindings when the scan finds a customer identifier.
+ * Creates GC-xxxx version 1, pending review, assigned to an authorised reviewer who is not the submitter. Audited gold_case.submitted.
+ */
+export const GoldCaseSubmission = GoldCaseContent.extend({ sourceType: GoldCaseSource, sourceRef: z.string().min(1).nullable() });
+export type GoldCaseSubmission = z.infer<typeof GoldCaseSubmission>;
+/** POST /v1/gold-cases/{id}/revisions (gold_case.submit): new content, same source. Always a new pending version; an approved version stays live until the revision is approved. */
+export const GoldCaseRevision = GoldCaseContent;
+
+/** 422 body when reusable content holds a customer identifier. match is masked (first and last character only). */
+export const IdentifierFindings = z.object({
+  error: z.string(),
+  findings: z.array(z.object({ field: z.string(), kind: z.enum(["nric", "phone", "email", "postcode", "customer_name"]), match: z.string() })),
+});
+export type IdentifierFindings = z.infer<typeof IdentifierFindings>;
+
+/** Who did what. Names are display names ("Aisyah R."). */
+export const GoldVersionView = z.object({
+  version: z.number().int().positive(),
+  status: VersionStatus,
+  content: GoldCaseContent.omit({ identifiersRemoved: true }),
+  categoryLabel: z.string(),
+  scenarioLabel: z.string(),
+  /** Snapshot of the highlighted turns (qa_interaction). */
+  highlightedTurns: z.array(GoldTurn),
+  evidence: GoldEvidence,
+  submittedBy: z.string(),
+  submittedAt: z.string(),
+  assignedReviewer: z.string(),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  /** Approval note, or the reason it was returned or withdrawn. */
+  decisionNote: z.string().nullable(),
+});
+export type GoldVersionView = z.infer<typeof GoldVersionView>;
+
+export const GoldCaseSummary = z.object({
+  id: z.string(),
+  title: z.string(),
+  categoryId: z.string(),
+  categoryLabel: z.string(),
+  scenarioId: z.string(),
+  scenarioLabel: z.string(),
+  sourceType: GoldCaseSource,
+  /** "Resolved Case", "QA Reviewed Interaction" or "Authored Example". */
+  sourceTypeLabel: z.string(),
+  sourceRef: z.string().nullable(),
+  status: GoldCaseStatus,
+  revisionPending: z.boolean(),
+  submittedBy: z.string(),
+  approvedBy: z.string().nullable(),
+  lastApprovedAt: z.string().nullable(),
+  /** The latest decision note: approval note, return reason or withdrawal reason. */
+  reviewNotes: z.string().nullable(),
+  teamScope: z.array(z.string()),
+  liveVersion: z.number().int().nullable(),
+  latestVersion: z.number().int(),
+  /** Approved playbooks that cite it. */
+  playbookCount: z.number().int().nonnegative(),
+});
+export type GoldCaseSummary = z.infer<typeof GoldCaseSummary>;
+
+/** GET /v1/gold-cases?q=&categoryId=&sourceType=&status= (any signed-in person). q searches title, handling, applies-when and id. */
+export const GoldCaseListQuery = z.object({ q: z.string().optional(), categoryId: z.string().optional(), sourceType: GoldCaseSource.optional(), status: GoldCaseStatus.optional() });
+export const GoldCaseList = z.object({ total: z.number().int().nonnegative(), items: z.array(GoldCaseSummary) });
+
+/** One audit_events row, for the history timeline. */
+export const AuditEntry = z.object({ id: z.string(), at: z.string(), actor: z.string(), action: z.string(), summary: z.string() });
+
+/** Approved cases in the same category, for duplicate and conflict checks. similarity is word overlap of handling and applies-when (0 to 1). */
+export const GoldComparison = z.object({
+  id: z.string(),
+  title: z.string(),
+  scenarioLabel: z.string(),
+  sourceType: GoldCaseSource,
+  recommendedHandling: z.string(),
+  appliesWhen: z.string(),
+  similarity: z.number().min(0).max(1),
+  /** possible_duplicate: similarity >= 0.45. same_scenario: same scenario, so check the handling agrees. null otherwise. */
+  hint: z.enum(["possible_duplicate", "same_scenario"]).nullable(),
+});
+
+/** GET /v1/gold-cases/{id} */
+export const GoldCaseDetail = GoldCaseSummary.extend({
+  live: GoldVersionView.nullable(),
+  /** The newest version awaiting review, if any. */
+  pending: GoldVersionView.nullable(),
+  versions: z.array(GoldVersionView),
+  sameCategory: z.array(GoldComparison),
+  history: z.array(AuditEntry),
+  playbooks: z.array(z.object({ id: z.string(), title: z.string(), status: GoldCaseStatus })),
+});
+export type GoldCaseDetail = z.infer<typeof GoldCaseDetail>;
+
+/**
+ * POST /v1/gold-cases/{id}/decision and POST /v1/playbooks/{id}/decision (gold_case.review; only the assigned reviewer, never the submitter: 403).
+ * Acts on the pending version. return needs a reason. Audited gold_case.approved / gold_case.returned (playbook.approved / playbook.returned).
+ */
+export const ReviewDecision = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("approve"), note: z.string().trim().max(600).optional() }),
+  z.object({ decision: z.literal("return"), reason: z.string().trim().min(10, "Say why it is being returned").max(600) }),
+]);
+export type ReviewDecision = z.infer<typeof ReviewDecision>;
+/** POST /v1/gold-cases/{id}/withdraw and POST /v1/playbooks/{id}/withdraw (gold_case.review). Removes it from live guidance at once. */
+export const Withdraw = z.object({ reason: z.string().trim().min(10, "Say why it is being withdrawn").max(600) });
+
+/** Every write returns the item's id, its new status, the version acted on, who reviews it next and the audit row id. */
+export const GoldWriteResponse = z.object({ id: z.string(), kind: z.enum(["gold_case", "playbook"]), status: GoldCaseStatus, version: z.number().int(), assignedReviewer: z.string().nullable(), auditId: z.string() });
+export type GoldWriteResponse = z.infer<typeof GoldWriteResponse>;
+
+/** GET /v1/gold-cases/queue: one approval queue for Gold Cases and Playbooks (pending versions). Any signed-in person may read it. */
+export const GoldQueueItem = z.object({
+  kind: z.enum(["gold_case", "playbook"]),
+  id: z.string(),
+  version: z.number().int(),
+  title: z.string(),
+  categoryLabel: z.string(),
+  scenarioLabel: z.string(),
+  /** Gold Cases only. */
+  sourceType: GoldCaseSource.nullable(),
+  submittedBy: z.string(),
+  submittedAt: z.string(),
+  assignedReviewer: z.string(),
+  assignedToMe: z.boolean(),
+  /** A change to something already approved (needs fresh approval). */
+  isRevision: z.boolean(),
+});
+export const GoldQueue = z.object({ items: z.array(GoldQueueItem) });
+export type GoldQueueItem = z.infer<typeof GoldQueueItem>;
+
+// ---------- Playbooks ----------
+
+/**
+ * How Daisy can tell an item is done. identity_verified and case_opened come from trusted system data; customer_said and agent_said
+ * from the conversation (any keyword, case-insensitive); agent_confirms means Daisy cannot verify it, so the agent is asked to confirm.
+ */
+export const PlaybookSignal = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("identity_verified") }),
+  z.object({ kind: z.literal("case_opened") }),
+  z.object({ kind: z.literal("customer_said"), any: z.array(z.string().min(2)).min(1) }),
+  z.object({ kind: z.literal("agent_said"), any: z.array(z.string().min(2)).min(1) }),
+  z.object({ kind: z.literal("agent_confirms") }),
+]);
+export type PlaybookSignal = z.infer<typeof PlaybookSignal>;
+
+export const PlaybookCheck = z.object({ id: z.string(), text: z.string().trim().min(3).max(200), signal: PlaybookSignal });
+export const PlaybookBranch = z.object({ when: z.string().trim().min(3, "Say when this path applies").max(200), then: z.string().trim().min(3).max(300), goldCaseIds: z.array(z.string()) });
+export const PlaybookStep = z.object({
+  id: z.string(),
+  text: z.string().trim().min(3).max(200),
+  /** decision: a decision point with two or more branches; step: an ordinary step with no branches. */
+  kind: z.enum(["step", "decision"]),
+  branches: z.array(PlaybookBranch),
+  signal: PlaybookSignal,
+  /** Flagged by a reviewer for later straight-through-processing tests. Never authorises automated execution. */
+  stpCandidate: z.boolean(),
+  stpNote: z.string().max(300).nullable(),
+});
+export type PlaybookStep = z.infer<typeof PlaybookStep>;
+
+/**
+ * POST /v1/playbooks (gold_case.review) and POST /v1/playbooks/{id}/revisions: the short, editable checklist.
+ * Every linked Gold Case must be approved and in the same category. A decision step needs two or more branches, each with when and then.
+ */
+export const PlaybookContent = z.object({
+  categoryId: z.string().min(1),
+  scenarioId: z.string().min(1),
+  title: z.string().trim().min(5).max(120),
+  goldCaseIds: z.array(z.string()).min(1, "Link at least one approved Gold Case"),
+  appliesWhen: z.string().trim().min(10).max(600),
+  verify: z.array(PlaybookCheck).min(1).max(6),
+  steps: z
+    .array(PlaybookStep)
+    .min(1)
+    .max(10)
+    .refine((steps) => steps.every((s) => (s.kind === "decision" ? s.branches.length >= 2 : s.branches.length === 0)), { message: "A decision point needs two or more paths; a step has none" }),
+  escalateWhen: z.string().trim().min(10).max(600),
+  closeWhen: z.string().trim().min(10).max(600),
+  teamScope: z.array(z.string()).min(1),
+});
+export type PlaybookContent = z.infer<typeof PlaybookContent>;
+
+/** POST /v1/playbooks/draft (gold_case.review): Airis drafts the checklist from the linked approved Gold Cases (task playbook_draft; metered; audited playbook.drafted). */
+export const PlaybookDraftRequest = z.object({ categoryId: z.string().min(1), scenarioId: z.string().min(1), goldCaseIds: z.array(z.string()).min(1) });
+/** Where the linked cases suggest different actions. The draft holds a decision step (stepId) with one branch per option and an empty when the reviewer must fill. */
+export const PlaybookDifference = z.object({
+  id: z.string(),
+  topic: z.string(),
+  stepId: z.string(),
+  options: z.array(z.object({ goldCaseId: z.string(), sourceType: GoldCaseSource, action: z.string() })).min(2),
+});
+export type PlaybookDifference = z.infer<typeof PlaybookDifference>;
+/** The draft is looser than PlaybookContent: branch when may be empty until the reviewer says when each path applies. */
+export const PlaybookDraft = PlaybookContent.omit({ steps: true, teamScope: true }).extend({
+  steps: z.array(PlaybookStep.extend({ branches: z.array(PlaybookBranch.extend({ when: z.string() })) })),
+});
+export const PlaybookDraftResponse = z.object({ draft: PlaybookDraft, differences: z.array(PlaybookDifference), confidence: z.number().min(0).max(1), model: z.string(), auditId: z.string() });
+export type PlaybookDraftResponse = z.infer<typeof PlaybookDraftResponse>;
+
+/**
+ * POST /v1/playbooks/{id}/stp (gold_case.review): flag or unflag one step as an STP candidate. Not a material change: applied to the
+ * live and pending versions in place, no fresh approval, audited playbook.stp_flagged. Never turns on automation.
+ */
+export const StpFlag = z.object({ stepId: z.string(), candidate: z.boolean(), note: z.string().trim().max(300).nullable() });
+
+export const PlaybookVersionView = z.object({
+  version: z.number().int().positive(),
+  status: VersionStatus,
+  content: PlaybookContent,
+  categoryLabel: z.string(),
+  scenarioLabel: z.string(),
+  /** Set when the version came from an Airis draft: the differences the reviewer resolved. */
+  resolvedDifferences: z.array(PlaybookDifference),
+  submittedBy: z.string(),
+  submittedAt: z.string(),
+  assignedReviewer: z.string(),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  decisionNote: z.string().nullable(),
+});
+export type PlaybookVersionView = z.infer<typeof PlaybookVersionView>;
+
+export const PlaybookSummary = z.object({
+  id: z.string(),
+  title: z.string(),
+  categoryId: z.string(),
+  categoryLabel: z.string(),
+  scenarioId: z.string(),
+  scenarioLabel: z.string(),
+  status: GoldCaseStatus,
+  revisionPending: z.boolean(),
+  /** Approved, but a linked Gold Case was withdrawn: kept out of Agent Assist until a revision is approved. */
+  suspended: z.boolean(),
+  suspendedReason: z.string().nullable(),
+  submittedBy: z.string(),
+  approvedBy: z.string().nullable(),
+  lastApprovedAt: z.string().nullable(),
+  reviewNotes: z.string().nullable(),
+  goldCaseIds: z.array(z.string()),
+  stepCount: z.number().int(),
+  stpCandidateCount: z.number().int(),
+  liveVersion: z.number().int().nullable(),
+  latestVersion: z.number().int(),
+});
+export type PlaybookSummary = z.infer<typeof PlaybookSummary>;
+export const PlaybookListQuery = z.object({ q: z.string().optional(), categoryId: z.string().optional(), status: GoldCaseStatus.optional() });
+export const PlaybookList = z.object({ total: z.number().int().nonnegative(), items: z.array(PlaybookSummary) });
+export const PlaybookDetail = PlaybookSummary.extend({
+  live: PlaybookVersionView.nullable(),
+  pending: PlaybookVersionView.nullable(),
+  versions: z.array(PlaybookVersionView),
+  linkedGoldCases: z.array(z.object({ id: z.string(), title: z.string(), sourceType: GoldCaseSource, status: GoldCaseStatus })),
+  history: z.array(AuditEntry),
+  /** Always false: approval publishes agent guidance only. Shown on the page. */
+  automationAuthorised: z.literal(false),
+});
+export type PlaybookDetail = z.infer<typeof PlaybookDetail>;
+
+// ---------- Agent Assist ----------
+
+/** A citation in the guidance card. A real case is labelled as such; an authored example never implies a real customer outcome. */
+export const GuidanceCitation = z.object({
+  goldCaseId: z.string(),
+  version: z.number().int(),
+  title: z.string(),
+  sourceType: GoldCaseSource,
+  /** "Real Resolved Case · DEMO-102977", "Real QA Reviewed Call · EV-88067" or "Worked Example · Authored, Not a Real Customer Outcome". */
+  sourceLabel: z.string(),
+  realCase: z.boolean(),
+  recommendedHandling: z.string(),
+  appliesWhen: z.string(),
+});
+export type GuidanceCitation = z.infer<typeof GuidanceCitation>;
+
+export const ChecklistItemState = z.object({
+  id: z.string(),
+  section: z.enum(["verify", "step"]),
+  order: z.number().int(),
+  text: z.string(),
+  kind: z.enum(["check", "step", "decision"]),
+  branches: z.array(z.object({ when: z.string(), then: z.string() })),
+  /** next: the first item not done. confirm: next, and Daisy cannot verify it, so the agent is asked to confirm. */
+  status: z.enum(["done", "next", "confirm", "pending"]),
+  /** How it was satisfied: from the conversation, from trusted system data, or confirmed by the agent. */
+  doneBy: z.enum(["conversation", "system", "agent"]).nullable(),
+  /** e.g. 'Customer: "I'm going to Tokyo next week"' or "Identity verified · 3 of 3 checks". */
+  evidence: z.string().nullable(),
+  /** The branch the agent chose at a decision point. */
+  chosenBranch: z.number().int().nullable(),
+  /** True when the signal is agent_confirms (Daisy cannot check it). */
+  needsAgentConfirmation: z.boolean(),
+  stpCandidate: z.boolean(),
+});
+export type ChecklistItemState = z.infer<typeof ChecklistItemState>;
+
+export const PlaybookGuidance = z.object({
+  playbookId: z.string(),
+  version: z.number().int(),
+  title: z.string(),
+  appliesWhen: z.string(),
+  /** The next applicable item (verify checks first, then steps in order). null when all are done. */
+  next: ChecklistItemState.nullable(),
+  /** The full checklist, for Expand. */
+  items: z.array(ChecklistItemState),
+  progress: z.object({ done: z.number().int(), of: z.number().int() }),
+  escalateWhen: z.string(),
+  closeWhen: z.string(),
+  citations: z.array(z.object({ goldCaseId: z.string(), sourceType: GoldCaseSource, sourceLabel: z.string() })),
+  /** Always false. */
+  automationAuthorised: z.literal(false),
+});
+export type PlaybookGuidance = z.infer<typeof PlaybookGuidance>;
+
+/** AirisPanel.guidance: approved, live guidance for the chat's scenario within the signed-in agent's team scope. Withdrawn or suspended items never appear. */
+export const AgentGuidance = z.object({
+  categoryLabel: z.string(),
+  scenarioLabel: z.string(),
+  goldCases: z.array(GuidanceCitation),
+  playbook: PlaybookGuidance.nullable(),
+});
+export type AgentGuidance = z.infer<typeof AgentGuidance>;
+
+/** POST /v1/chats/{id}/playbook/confirm: the agent confirms an item Daisy cannot verify, or picks the path at a decision point. Returns the panel. Audited playbook.item_confirmed. */
+export const ConfirmPlaybookItem = z.object({ itemId: z.string(), branch: z.number().int().nonnegative().optional() });
