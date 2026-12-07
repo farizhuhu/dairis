@@ -17,3 +17,4 @@ export function openDb(path = databasePath()) {
   sqlite.pragma("foreign_keys = ON");
   return { sqlite, db: drizzle(sqlite, { schema }) };
 }
+export { seed, DEMO_TODAY } from "./seed";
