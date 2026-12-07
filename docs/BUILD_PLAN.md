@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 0 | Setup: workspace, three processes, Mailpit, CLAUDE.md, reference screens | Done |
 | 1 | Data and seed: schema, seed from scenarios, `pnpm db:reset` | Done |
-| 2 | API core and events | Not started |
+| 2 | API core and events | Done |
 | 3 | Login and Agent Workbench | Not started |
 | 4 | Simulator and live Airis logic | Not started |
 | 5 | Caira and evaluations | Not started |

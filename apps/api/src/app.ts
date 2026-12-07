@@ -34,7 +34,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
     scenarios: loadScenarios(),
   };
 
-  const app = Fastify({ logger: opts.logger ?? false });
+  const app = Fastify({ logger: opts.logger ?? false, forceCloseConnections: true });
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
     if (err instanceof ZodError) return reply.status(500).send({ error: "Response did not match its contract" });

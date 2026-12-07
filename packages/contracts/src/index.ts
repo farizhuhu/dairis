@@ -145,3 +145,56 @@ export const Journey = z.object({
   caseCheck: CaseCheck.extend({ verdict: z.string(), tone: z.string() }).nullable(),
 });
 export type Journey = z.infer<typeof Journey>;
+
+// ---------- Phase 3 and 4 shared shapes (fixed before both phases start) ----------
+
+/** GET /v1/settings and PUT /v1/settings (administrator; audited). Blinking is only for very critical items. */
+export const DisplaySettings = z.object({ blinkEnabled: z.boolean() });
+export type DisplaySettings = z.infer<typeof DisplaySettings>;
+
+/** POST /v1/chats/{id}/interventions */
+export const Intervention = z.object({ type: z.literal("abuse_warning"), number: z.union([z.literal(1), z.literal(2)]) });
+
+/**
+ * GET /v1/chats/{id}/airis: everything the Airis column shows for one chat at its current step.
+ * The web app renders this as-is and refetches it on any SSE event for the chat. No logic in React.
+ */
+export const AirisPanel = z.object({
+  chatId: z.string(),
+  step: z.number().int().nonnegative(),
+  handover: z.object({ path: z.string(), summary: z.string(), intent: z.string(), language: z.string() }).nullable(),
+  emotion: Emotion.nullable(),
+  /** Title Case label of the next agent action, e.g. "Verify Identity", "Use Suggested Reply", "Send", "Use Rewrite", "Close Chat". */
+  nextAgentAction: z.string().nullable(),
+  /** Text the composer is pre-filled with for the next agent message. */
+  agentDraft: z.string().nullable(),
+  task: z.object({ title: z.string(), detail: z.string() }).nullable(),
+  verification: z.object({ required: z.boolean(), passed: z.number().int(), of: z.number().int(), verified: z.boolean() }),
+  suggestedReply: z.string().nullable(),
+  block: z.object({ original: z.string(), reason: z.string(), rewrite: z.string() }).nullable(),
+  scenario: z.object({ name: z.string(), confidence: z.number().min(0).max(1) }).nullable(),
+  abuse: z.object({ title: z.string(), status: z.string(), detail: z.string(), warnings: z.number().int(), incidentId: z.string().nullable() }).nullable(),
+  /** Agent support card text (shown to the agent only). */
+  support: z.string().nullable(),
+  ticketDraft: z.string().nullable(),
+  closed: z
+    .object({ label: z.string(), reason: CloseChat.shape.reason, caseAction: CaseAction.nullable(), ticketId: z.string().nullable(), linkedTicket: z.string().nullable(), incidentId: z.string().nullable() })
+    .nullable(),
+  surveyOnClose: z.object({ status: z.string(), tone: z.string(), explanation: z.string() }).nullable(),
+});
+export type AirisPanel = z.infer<typeof AirisPanel>;
+
+/** POST /v1/chats/{id}/actions and POST /v1/chats/{id}/interventions return the updated panel. */
+export const ChatActionResponse = z.object({ chatId: z.string(), panel: AirisPanel });
+
+/** POST /v1/chats/{id}/close */
+export const CloseChatResponse = z.object({
+  chatId: z.string(),
+  caseAction: CaseAction,
+  ticketId: z.string(),
+  linkedTicket: z.string().nullable(),
+  incidentId: z.string().nullable(),
+  survey: z.object({ status: z.enum(["sent", "held"]), surveyId: z.string().nullable(), reason: z.string().nullable() }),
+  /** Chats that took the freed slot. */
+  assignedChatIds: z.array(z.string()),
+});
