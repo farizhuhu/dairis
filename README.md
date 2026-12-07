@@ -14,6 +14,17 @@ pnpm dev                 # web :5173 · api :4000 · simulator :4100
 
 Open http://localhost:5173.
 
+## Optional Settings
+
+Set these in `.env`; the defaults are in `.env.example`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AIRIS_AUTO_DELAY_MS` | `800` | Pause before Airis posts its automatic reply. |
+| `SIM_REPLY_MIN_MS` | `1500` | Shortest delay before a simulated customer replies. |
+| `SIM_REPLY_MAX_MS` | `3500` | Longest delay before a simulated customer replies. |
+| `API_URL` | `http://127.0.0.1:4000` | Airis API address the simulator posts to. |
+
 ## Where Things Are
 
 | Path | What |
