@@ -199,7 +199,7 @@ test("Case Check: Open a New Case opens DEMO-104233 and the journey still shows 
   await expect(airis(page).getByRole("button", { name: "Open a New Case", exact: true })).toHaveCount(0);
 
   await airis(page).getByRole("button", { name: "View Full Timeline" }).click();
-  const journey = airis(page).locator("section", { has: page.getByRole("heading", { name: "Customer Journey" }) });
+  const journey = airis(page).locator("section", { has: page.getByRole("heading", { name: "Customer Journey" }) }).last();
   await expect(journey).toContainText(/\d+ contacts? · \d+ channels? · (Today|\d+ days?)/);
   await expect(journey).toContainText("DEMO-103871");
   await expect(journey.getByText("Resolved", { exact: true })).toBeVisible();

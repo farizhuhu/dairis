@@ -14,7 +14,7 @@ export function useLoad<T>(fetcher: () => Promise<ApiResult<T>>, key: string, re
     void fn.current().then((r) => {
       if (n !== seq.current) return;
       if (r.ok) setS({ state: "ready", data: r.data });
-      else setS((p) => ({ state: "error", data: p.data, error: r.error, unavailable: r.unavailable }));
+      else setS((p) => ({ state: "error", data: r.unavailable ? null : p.data, error: r.error, unavailable: r.unavailable }));
     });
   }, []);
   useEffect(() => { setS({ state: "loading", data: null }); run(); }, [key, run]);

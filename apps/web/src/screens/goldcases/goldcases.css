@@ -19,12 +19,13 @@
 .gc-err { color: var(--status-alert-ink); font-size: 13.5px; font-weight: 600; }
 .gc-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .gc-tbl th { background: var(--purple); color: #fff; font-weight: 600; text-align: left; padding: 8px 10px; white-space: nowrap; }
+.gc-tbl td:first-child { white-space: nowrap; }
 .gc-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .gc-tbl tr:nth-child(even) td { background: var(--grey-100); }
 .gc-tbl a { font-weight: 700; }
 .gc-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; line-height: 18px; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
 .gc-chip-real { background: var(--purple); color: #fff; border: 1.5px solid var(--purple); }
-.gc-chip-authored { background: #F6F4FD; color: var(--status-info-ink); border: 1.5px dashed #8E7BDD; }
+.gc-chip-authored { max-width: 100%; border-radius: 14px; white-space: normal; overflow-wrap: anywhere; background: #F6F4FD; color: var(--status-info-ink); border: 1.5px dashed #8E7BDD; }
 .gc-kind { display: inline-block; font-size: 12.5px; font-weight: 700; color: var(--ink); background: var(--grey-100); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 8px; }
 .gc-pills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .gc-block { margin: 24px auto; padding: 24px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px; color: var(--ink-muted); }

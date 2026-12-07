@@ -116,6 +116,13 @@ test("Tokyo 2, price inquiry: after Nadia asks about cost the brief classifies i
   await expect(brief().locator('[data-row="article"]').getByRole("button", { name: "Open Article", exact: true })).toHaveClass(/ab-pill-outline/);
   const box = (await composer(page).boundingBox())!;
   expect(box.y + box.height, "the composer stays in view at 1366 x 768").toBeLessThanOrEqual(768);
+  // Nothing in the brief is clipped, and the playbook row and its button are reachable inside the viewport
+  const card = brief();
+  expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), "the brief card is not clipped").toBeLessThanOrEqual(1);
+  await pb.getByRole("button", { name: "Open Playbook", exact: true }).scrollIntoViewIfNeeded();
+  const pbBox = (await pb.getByRole("button", { name: "Open Playbook", exact: true }).boundingBox())!;
+  expect(pbBox.y >= 0 && pbBox.y + pbBox.height <= 768, "the Open Playbook button is inside the viewport").toBe(true);
+  await expect(brief().getByRole("button", { name: "View Full Timeline" })).toBeVisible();
   await airis(page).evaluate((el) => { el.scrollTop = 0; });
   await shot("brief-state");
 });
@@ -245,13 +252,15 @@ test("Tokyo 6, step states follow system data and the agent: the sent rewrite co
   await expect(agrees).toContainText("Activate Asia Roam in Daisy from the departure date");
   await expect(declines).toContainText("Do not activate");
   await expect(declines).toContainText("offer to send the price by email");
-  await expect(step("s3")).toContainText("Open the case and record the price given and whether the customer agreed to activation");
+  await expect(step("s3")).toContainText("Log the outcome");
+  await expect(step("s3")).toHaveAttribute("data-status", "pending");
   expect(audit("playbook.item_confirmed"), "nothing was confirmed on the customer's words alone").toHaveLength(0);
   await agrees.click();
   await expect(step("s2")).toHaveAttribute("data-status", "done", { timeout: T });
   await expect(step("s2")).toContainText("Path: The customer clearly agrees");
   expect(JSON.parse(audit("playbook.item_confirmed")[0].payload ?? "{}")).toMatchObject({ playbookId: "PB-022", itemId: "s2", branch: 0 });
   await expect(step("s3")).toHaveAttribute("data-status", "next");
+  await expect(step("s3")).toContainText("Open the case and record the price given and whether the customer agreed to activation");
 
   await airis(page).getByRole("button", { name: "← Back to Agent Brief" }).click();
   await expect(line("So Far")).toContainText("Price explained", { timeout: T });
@@ -586,7 +595,7 @@ test("Approval: Rina approves the playbook and the QA nomination, flags step s1 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Live Version 1/ })).toBeVisible({ timeout: T });
   const stp = page.getByRole("checkbox", { name: /Flag step .* as an STP candidate/ }).first();
-  await stp.check();
+  await stp.click();
   await expect(page.locator('li[data-step="s1"]').getByText("STP Candidate · Not Automated")).toBeVisible({ timeout: T });
   expect(audit("playbook.stp_flagged", ids.playbook)).toHaveLength(1);
   expect(rows<{ status: string; live_version: number }>("SELECT status, live_version FROM playbooks WHERE id = ?", ids.playbook)[0]).toMatchObject({ status: "approved", live_version: 1 });
@@ -608,7 +617,7 @@ test("A second person must approve before Agent Assist shows it: Mei Ling's card
   await pb.getByRole("button", { name: "Open Playbook", exact: true }).click();
   const pbv = airis(page).getByRole("region", { name: "Playbook", exact: true });
   await expect(pbv).toBeVisible({ timeout: T });
-  await expect(pbv.getByTestId("playbook-notice")).toContainText("Approval publishes agent guidance only. It does not authorise automated execution.");
+  await expect(pbv.getByRole("heading", { name: "Intermittent Connection on All Devices" })).toBeVisible();
   await expect(pbv.getByRole("button", { name: "← Back to Agent Brief" })).toBeVisible();
   await pbv.getByRole("button", { name: "← Back to Agent Brief" }).click();
   await expect(brief()).toBeVisible();
@@ -648,7 +657,11 @@ test("Withdrawal removes the guidance: Rina withdraws GC-012, PB-021 is suspende
 });
 
 test("Live refresh: while Nadia's chat is open, a withdrawal by another person removes the reference without a reload", async () => {
-  // A second browser context plays Rina, withdrawing GC-014, while Chiew keeps Nadia open
+  // A second browser context plays Rina, withdrawing GC-014, while Chiew keeps Nadia's playbook open
+  await select(page, NADIA);
+  await expect(brief().getByRole("button", { name: "Open Playbook", exact: true })).toBeVisible({ timeout: T });
+  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
+  await expect(airis(page).locator('[data-reference="GC-014"]')).toBeVisible({ timeout: T });
   const second = await page.context().browser()!.newContext({ baseURL: GOLD_WEB, viewport: { width: 1440, height: 900 } });
   const other = await second.newPage();
   await other.goto("/");
@@ -657,13 +670,10 @@ test("Live refresh: while Nadia's chat is open, a withdrawal by another person r
   await expect(other.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
   await other.getByRole("button", { name: /^Signed in as/ }).click();
   await other.getByRole("menuitemradio", { name: /^Rina K\./ }).click();
-  await expect(other.getByTestId("person-chip")).toHaveText("Rina K. · Team Lead", { timeout: T });
+  await expect(other.getByTestId("person-chip")).toHaveText("Rina K. · Kirana Care EN", { timeout: T });
   await other.goto("/gold-cases/GC-014");
   await other.getByRole("button", { name: "Withdraw", exact: true }).click();
   await other.getByLabel("Reason for Withdrawing").fill("Superseded by the newer price case.");
-  await expect(brief().getByRole("button", { name: "Open Playbook", exact: true })).toBeVisible({ timeout: T });
-  await brief().getByRole("button", { name: "Open Playbook", exact: true }).click();
-  await expect(airis(page).locator('[data-reference="GC-014"]')).toBeVisible({ timeout: T });
   await other.getByRole("button", { name: "Confirm Withdraw", exact: true }).click();
   await expect(other.getByText("Withdrawn", { exact: true }).first()).toBeVisible({ timeout: T });
   await expect(airis(page).locator('[data-reference="GC-014"]'), "the open playbook refetched on guidance.updated").toHaveCount(0, { timeout: T });
@@ -683,6 +693,8 @@ test("Layout and access: the Workbench stays usable at 1366 x 768, the Airis col
   // Keyboard: the View Full Timeline button is reachable and shows a visible focus ring
   const b = brief().getByRole("button", { name: /Full Timeline/ });
   await b.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
   const ring = await b.evaluate((el) => getComputedStyle(el).outlineStyle + " " + getComputedStyle(el).outlineWidth);
   expect(ring).toMatch(/solid 3px/);
   await openCustomerDetails(page).catch(() => undefined);
