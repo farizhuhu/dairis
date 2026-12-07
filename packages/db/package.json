@@ -1,0 +1,16 @@
+{
+  "name": "@dairis/db",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "reset": "tsx src/reset.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dairis/scenarios": "workspace:*",
+    "better-sqlite3": "^11.7.0",
+    "drizzle-orm": "^0.38.3"
+  },
+  "devDependencies": { "@types/better-sqlite3": "^7.6.12" }
+}

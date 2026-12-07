@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airis Quality and ROI</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Source Sans Pro','Source Sans 3',Arial,sans-serif;color:#2E2D36;background:#F7F7F7}
+a{color:#4B30C0}a:hover{color:#3A2496}
+button{font-family:inherit;cursor:pointer;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #BDB1F0;outline-offset:2px}
+.q-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.q-tbl th{background:#5D3FD3;color:#FFFFFF;font-weight:600;text-align:left;padding:7px 10px}
+.q-tbl td{padding:7px 10px;border-bottom:1px solid #DCDCE4;vertical-align:top}
+.q-tbl tr:nth-child(even) td{background:#F7F7F7}
+.q-num,.q-tbl th.q-num{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; min-height: 100vh; font-size: 15px; line-height: 1.4">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #DCDCE4; padding: 8px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<img src="/_blob/54f2b46e5bcd04ab40a6981ff37bb3ee" alt="Airis" style="height: 34px; width: auto">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">Quality and ROI</h1>
+<span style="font-size: 13px; font-weight: 700; color: #4B30C0; background: #EFECFB; border: 1px solid #CFC8F2; border-radius: 999px; padding: 5px 12px">Simulated Month · November 2026</span>
+<span style="flex: 1"></span>
+<a href="Workspace.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Agent Workbench</a>
+<a href="Survey.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Caira Survey Insights</a>
+<img src="/_blob/ad0eaaab4d667816997803ec50f28f82" alt="Daythree" style="height: 53px; width: auto">
+</header>
+
+<section aria-label="Headline results" style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<sc-for list="{{ heads }}" as="h" hint-placeholder-count="4">
+<div style="flex: 1 1 220px; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; font-weight: 600; color: #66666F">{{ h.k }}</span>
+<strong style="font-size: 24px; color: {{ h.ink }}">{{ h.v }}</strong>
+<span style="font-size: 13px; color: #66666F">{{ h.note }}</span>
+</div>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #66666F">Top row: results stated in the APICTA submission. Everything below it is simulated data for this demonstration.</span>
+</section>
+
+<div role="tablist" aria-label="Views" style="display: flex; gap: 6px; padding: 12px 16px 0; flex-wrap: wrap">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+<button type="button" role="tab" aria-selected="{{ t.sel }}" onClick="{{ t.pick }}" style="min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14.5px; font-weight: 700; border: 1.5px solid #5D3FD3; background: {{ t.bg }}; color: {{ t.ink }}">{{ t.label }}</button>
+</sc-for>
+</div>
+
+<main style="flex: 1; padding: 12px 16px 16px">
+
+<sc-if value="{{ isRoi }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch">
+<section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">AI Spend This Month</h2>
+<table class="q-tbl">
+<thead><tr><th>Cost Item</th><th class="q-num">Volume</th><th class="q-num">Cost (RM)</th></tr></thead>
+<tbody>
+<sc-for list="{{ spend }}" as="r" hint-placeholder-count="4">
+<tr><td>{{ r.k }}</td><td class="q-num">{{ r.vol }}</td><td class="q-num">{{ r.cost }}</td></tr>
+</sc-for>
+<tr><td><strong>Total AI Cost</strong></td><td class="q-num">80,412 evaluations</td><td class="q-num"><strong>14,990</strong></td></tr>
+</tbody>
+</table>
+<h3 style="margin: 6px 0 0; font-size: 15px; font-weight: 700">How Evaluations Were Routed</h3>
+<sc-for list="{{ routes }}" as="r" hint-placeholder-count="3">
+<div title="{{ r.tip }}" style="display: flex; flex-direction: column; gap: 3px">
+<span style="display: flex; justify-content: space-between; gap: 8px; font-size: 14px"><span>{{ r.k }}</span><span style="font-variant-numeric: tabular-nums; color: #66666F">{{ r.v }}</span></span>
+<span aria-hidden="true" style="height: 10px; background: #F2F0FB; border-radius: 4px; display: block"><span style="display: block; height: 10px; border-radius: 4px; background: #5D3FD3; width: {{ r.w }}"></span></span>
+</div>
+</sc-for>
+<span style="font-size: 12px; color: #66666F">Below the 0.80 confidence threshold a result goes to the reference model, then to a human reviewer if still below.</span>
+</section>
+
+<section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Business Case on Your Baseline</h2>
+<span style="font-size: 14px; color: #66666F">Set your own monthly QA cost per person. The rest comes from the figures above.</span>
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="font-weight: 600">QA Cost per Person per Month</span>
+<button type="button" aria-label="Lower by RM 500" onClick="{{ down }}" style="width: 44px; height: 44px; border: 1.5px solid #5D3FD3; border-radius: 10px; background: #FFFFFF; color: #4B30C0; font-size: 20px; font-weight: 700">−</button>
+<strong style="font-size: 20px; min-width: 96px; text-align: center; font-variant-numeric: tabular-nums">RM {{ fte }}</strong>
+<button type="button" aria-label="Raise by RM 500" onClick="{{ up }}" style="width: 44px; height: 44px; border: 1.5px solid #5D3FD3; border-radius: 10px; background: #FFFFFF; color: #4B30C0; font-size: 20px; font-weight: 700">+</button>
+</div>
+<table class="q-tbl">
+<thead><tr><th>Measure</th><th class="q-num">Manual QA (5% Sample)</th><th class="q-num">With Airis (100%)</th></tr></thead>
+<tbody>
+<sc-for list="{{ roi }}" as="r" hint-placeholder-count="4">
+<tr><td>{{ r.k }}</td><td class="q-num">{{ r.a }}</td><td class="q-num">{{ r.b }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+<span style="font-size: 12px; color: #66666F">Manual baseline: 30 QA staff reviewing about 4,000 interactions a month. With Airis: 5 QA staff plus the AI cost on the left.</span>
+</section>
+
+<section style="flex: 1 1 100%; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Verified Operational Improvements</h2>
+<div style="overflow-x: auto">
+<table class="q-tbl">
+<thead><tr><th>Process Fix From an Airis Finding</th><th>Measure</th><th class="q-num">Before</th><th class="q-num">After 30 Days</th><th>Status</th></tr></thead>
+<tbody>
+<sc-for list="{{ gains }}" as="g" hint-placeholder-count="3">
+<tr><td>{{ g.fix }}</td><td>{{ g.m }}</td><td class="q-num">{{ g.b }}</td><td class="q-num">{{ g.a }}</td><td><span style="border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 600; background: {{ g.bg }}; color: {{ g.ink }}">{{ g.st }}</span></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<span style="font-size: 12px; color: #66666F">A gain counts in ROI only after its 30-day measurement window shows the change.</span>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isVoice }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch">
+<section style="flex: 1 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Call Transcript · Kumar R. · Service Outage</h2>
+<span style="font-size: 13px; color: #66666F">Voice · 28 Nov, 1:58 pm · 6:04 · Agent Hafiz · Ticket DEMO-103154 · Evaluated 3 minutes after the call ended</span>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="9">
+<div style="display: flex; gap: 10px; padding: 6px 10px; border-radius: 8px; font-size: 14.5px; background: {{ l.bg }}; border-left: 4px solid {{ l.bar }}">
+<span style="flex: 0 0 44px; color: #66666F; font-variant-numeric: tabular-nums">{{ l.t }}</span>
+<span style="flex: 0 0 74px; font-weight: 600">{{ l.who }}</span>
+<span>{{ l.text }}</span>
+</div>
+</sc-for>
+</section>
+<section style="flex: 1 1 380px; max-width: 520px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 17px; font-weight: 700">Post-Call Evaluation</h2><strong style="font-size: 22px">83 / 100</strong></div>
+<span style="font-size: 13px; color: #66666F">Rubric QA-Voice v2.7 · airis-distilled v1.4 · confidence 0.88, no escalation · Choose a criterion to see its evidence in the transcript.</span>
+<sc-for list="{{ crit }}" as="c" hint-placeholder-count="6">
+<button type="button" aria-pressed="{{ c.sel }}" onClick="{{ c.pick }}" style="text-align: left; border: 1.5px solid {{ c.bd }}; background: {{ c.bg }}; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 3px; font-size: 14px">
+<span style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 15px">{{ c.k }}</strong><span style="font-weight: 700; color: {{ c.ink }}">{{ c.res }}</span></span>
+<span>{{ c.why }}</span>
+</button>
+</sc-for>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCal }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch">
+<section style="flex: 1 1 100%; min-width: 0; display: flex; gap: 10px; flex-wrap: wrap">
+<sc-for list="{{ calTiles }}" as="t" hint-placeholder-count="4">
+<div style="flex: 1 1 200px; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; font-weight: 600; color: #66666F">{{ t.k }}</span>
+<strong style="font-size: 20px">{{ t.v }}</strong>
+<span style="font-size: 13px; color: #66666F">{{ t.note }}</span>
+</div>
+</sc-for>
+</section>
+<section style="flex: 1 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Human Review Queue</h2>
+<span style="font-size: 13px; color: #66666F">Cases that stayed below the confidence threshold after the reference model. The reviewer upholds or overrides; every outcome feeds calibration.</span>
+<sc-for list="{{ queue }}" as="q" hint-placeholder-count="3">
+<div style="border: 1px solid #DCDCE4; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px">
+<span style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap"><strong>{{ q.id }} · {{ q.ch }} · Agent {{ q.agent }}</strong><span style="font-size: 13px; color: #66666F">Reference model confidence {{ q.conf }}</span></span>
+<span><strong style="font-weight: 600">Airis finding:</strong> {{ q.finding }}</span>
+<span style="font-size: 14px; color: #66666F">{{ q.ev }}</span>
+<sc-if value="{{ q.open }}" hint-placeholder-val="{{ true }}">
+<span style="display: flex; gap: 8px; flex-wrap: wrap">
+<button type="button" onClick="{{ q.uphold }}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #5D3FD3; color: #FFFFFF; font-weight: 700; font-size: 14px">Uphold Finding</button>
+<button type="button" onClick="{{ q.override }}" style="min-height: 44px; padding: 0 16px; border: 1.5px solid #5D3FD3; border-radius: 999px; background: #FFFFFF; color: #4B30C0; font-weight: 700; font-size: 14px">Override: {{ q.reason }}</button>
+</span>
+</sc-if>
+<sc-if value="{{ q.done }}" hint-placeholder-val="{{ false }}">
+<span style="background: {{ q.bg }}; border-radius: 10px; padding: 8px 12px; font-size: 14px"><strong>{{ q.outcome }}</strong> {{ q.next }}</span>
+</sc-if>
+</div>
+</sc-for>
+</section>
+<section style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Distilled Model Against Reference Model</h2>
+<table class="q-tbl">
+<thead><tr><th>Measured on 500 Human-Reviewed Cases</th><th class="q-num">Distilled</th><th class="q-num">Reference</th></tr></thead>
+<tbody>
+<tr><td>Agreement with human reviewer</td><td class="q-num">91.2%</td><td class="q-num">94.6%</td></tr>
+<tr><td>Cost per evaluation</td><td class="q-num">RM 0.04</td><td class="q-num">RM 0.10</td></tr>
+<tr><td>Share of evaluations handled</td><td class="q-num">91.5%</td><td class="q-num">6.4%</td></tr>
+</tbody>
+</table>
+<h3 style="margin: 4px 0 0; font-size: 15px; font-weight: 700">What Reviews Changed This Month</h3>
+<sc-for list="{{ changes }}" as="c" hint-placeholder-count="4">
+<div style="border-left: 4px solid {{ c.bar }}; background: #F7F7F7; border-radius: 6px; padding: 7px 10px; font-size: 14px"><strong style="font-weight: 600">{{ c.k }}:</strong> {{ c.v }}</div>
+</sc-for>
+</section>
+</div>
+</sc-if>
+</main>
+
+<footer style="background: #FFFFFF; border-top: 1px solid #DCDCE4; padding: 8px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px">
+<strong style="color: #4B30C0">Airis API</strong>
+<span style="flex: 1; min-width: 200px; font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 12.5px; background: #F7F7F7; border: 1px solid #DCDCE4; border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere">{{ log }}</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"qaCost":{"editor":"int","default":4500,"min":1000,"max":20000,"step":500,"unit":"RM"},"$preview":{"width":1440,"height":1100}}'>
+/* API-shaped: GET /v1/metrics/coverage · GET /v1/metrics/spend?month= · GET /v1/evaluations/{id} (rubric, criteria, evidence lines)
+   · GET /v1/reviews?status=pending · POST /v1/reviews/{id} { outcome: "upheld" | "overridden", reason }
+   · GET /v1/improvements (fix, measure, before, after, status). Today a local script answers these calls. */
+const LINES = [
+['00:02', 'Agent', 'Good afternoon, Kirana Mobile, this is Hafiz. How can I help?'],
+['00:08', 'Customer', 'My internet’s been down since this morning, and I work from home.'],
+['00:41', 'Agent', 'I’ll verify your account first. Can you confirm your date of birth and postcode?'],
+['00:55', 'Customer', '[answer: date of birth], [answer: postcode].'],
+['01:30', 'Agent', 'Thank you. I can see an outage in your area, Taman Desa. Engineers are on site.'],
+['02:47', 'Agent', 'I’ve also reset your line from our side, so it reconnects once the outage clears.'],
+['03:58', 'Customer', 'It’s back now, thank you.'],
+['04:12', 'Agent', 'Great. I will call you back by 5 pm today to confirm it is stable.'],
+['05:40', 'Agent', 'I’m sorry for the trouble this morning. Have a good afternoon.']
+];
+const CRIT = [
+['Greeting and Identification', 'Met', 'Greeted, named himself and the company.', [0]],
+['Identity Verification', 'Met', 'Two approved checks asked before account details were discussed.', [2, 3]],
+['Diagnosis', 'Met', 'Found the area outage and reset the line remotely.', [4, 5]],
+['Resolution', 'Met', 'Customer confirmed the service was back during the call.', [6]],
+['Commitments Kept', 'Not Met', 'Promised a 5 pm callback. No callback task on the ticket and no outbound call logged on 28 Nov.', [7]],
+['Courtesy and Empathy', 'Met', 'Acknowledged the impact on working from home and apologised.', [1, 8]]
+];
+const QUEUE = [
+{ id: 'EV-88302', ch: 'Voice', agent: 'Farah', conf: '0.74', finding: 'Identity verification not completed before account changes.', ev: 'Transcript shows no spoken verification before the plan change at 02:10.', reason: 'Verified by OTP', over: 'Verification was done by one-time PIN on the customer’s phone, so it does not appear in the transcript.', overNext: 'Rubric change proposed: accept a logged OTP event as verification in QA-Voice v2.8.', upNext: 'Coaching item created for Farah: verify before any account change.' },
+{ id: 'EV-88317', ch: 'WhatsApp', agent: 'Daniel', conf: '0.69', finding: 'Tone: dismissive reply to a frustrated customer.', ev: '“As I already said, there is nothing more I can do.” at 3:42 pm.', reason: 'Tone acceptable', over: 'Reviewer judged the wording firm but polite.', overNext: 'Logged as a disagreement to recalibrate tone scoring.', upNext: 'Coaching item created for Daniel: acknowledge frustration before restating limits.' },
+{ id: 'EV-88329', ch: 'Email', agent: 'Priya', conf: '0.77', finding: 'Incomplete resolution: no confirmation the fix worked.', ev: 'Email thread ends after the fix with no reply from the customer.', reason: 'Confirmed by phone', over: 'Customer confirmed the fix on a phone call logged on the ticket.', overNext: 'Approved knowledge updated: link phone confirmations to the email case.', upNext: 'Coaching item created for Priya: confirm the fix before closing.' }
+];
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const tab = s.tab || 'roi';
+const fte = s.fte ?? this.props.qaCost ?? 4500;
+const fmt = (n, d) => n.toLocaleString('en-MY', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+const tabs = [['roi', 'Coverage and ROI'], ['voice', 'Post-Call Voice Evaluation'], ['cal', 'QA Calibration and Coaching']].map((t) => ({ label: t[1], sel: tab === t[0] ? 'true' : 'false', bg: tab === t[0] ? '#5D3FD3' : '#FFFFFF', ink: tab === t[0] ? '#FFFFFF' : '#4B30C0', pick: () => this.setState({ tab: t[0], log: t[0] === 'roi' ? 'GET /v1/metrics/spend?month=2026-11 → 200' : t[0] === 'voice' ? 'GET /v1/evaluations/EV-88067 → 200 { rubric: "QA-Voice v2.7", criteria: 6 }' : 'GET /v1/reviews?status=pending → 3 cases' }) }));
+const heads = [
+{ k: 'QA Coverage', v: '5% → 100%', note: 'Manual sampling to AI monitoring of every interaction in scope', ink: '#2E2D36' },
+{ k: 'Evaluations per Month', v: '≈ 80,000', note: 'Scale Airis runs at in Daythree operations', ink: '#2E2D36' },
+{ k: 'Dedicated QA Team', v: '30 → 5', note: '25 roles redirected; the 5 calibrate AI and coach agents', ink: '#C8102E' },
+{ k: 'Voice and Digital', v: 'Post-Call + Live', note: 'Calls evaluated after completion; chats monitored in real time', ink: '#2E2D36' }
+];
+const spend = [
+{ k: 'Input tokens', vol: '398.6 M', cost: '5,320' },
+{ k: 'Output tokens', vol: '29.4 M', cost: '860' },
+{ k: 'Voice transcription', vol: '240,136 min', cost: '5,760' },
+{ k: 'Infrastructure', vol: '', cost: '3,050' }
+];
+const routes = [
+{ k: 'Distilled model only', v: '73,594 · 91.5%', w: '91.5%', tip: 'Confidence at or above 0.80 on first pass' },
+{ k: 'Escalated to reference model', v: '5,178 · 6.4%', w: '6.4%', tip: 'Below 0.80 on the distilled model' },
+{ k: 'Escalated to human reviewer', v: '1,640 · 2.0%', w: '2.0%', tip: 'Still below 0.80 on the reference model' }
+];
+const manual = 30 * fte, withAi = 5 * fte + 14990;
+const roi = [
+{ k: 'Interactions evaluated per month', a: '≈ 4,000', b: '80,412' },
+{ k: 'Monthly cost (QA staff + AI)', a: 'RM ' + fmt(manual), b: 'RM ' + fmt(withAi) },
+{ k: 'Cost per evaluation', a: 'RM ' + fmt(manual / 4000, 2), b: 'RM ' + fmt(withAi / 80412, 2) },
+{ k: 'QA staff redirected to other roles', a: '—', b: '25' }
+];
+const gains = [
+{ fix: 'Escalated billing tickets assigned within one working day (from EV-88140)', m: 'Repeat contacts on escalated billing cases', b: '18.4%', a: '9.7%', st: 'Verified', bg: '#D9F2E3', ink: '#1B6B3A' },
+{ fix: 'Follow-up task created when a commitment is detected in a call (from EV-88067)', m: 'Promised callbacks missed per month', b: '112', a: '21', st: 'Verified', bg: '#D9F2E3', ink: '#1B6B3A' },
+{ fix: 'Connection faults not closed as Resolved until the customer confirms (from EV-88213)', m: 'Reopen rate on connection faults', b: '14.2%', a: 'Day 12 of 30', st: 'Measuring', bg: '#FCF1DA', ink: '#8A5A09' }
+];
+const sc = s.crit ?? 4;
+const hot = CRIT[sc][3];
+const notMet = CRIT[sc][1] !== 'Met';
+const lines = LINES.map((l, i) => ({ t: l[0], who: l[1], text: l[2], bg: hot.includes(i) ? (notMet ? '#FBECEE' : '#F2F0FB') : 'transparent', bar: hot.includes(i) ? (notMet ? '#C8102E' : '#5D3FD3') : 'transparent' }));
+const crit = CRIT.map((c, i) => ({ k: c[0], res: c[1], why: c[2], sel: i === sc ? 'true' : 'false', ink: c[1] === 'Met' ? '#1B6B3A' : '#A30D25', bd: i === sc ? '#5D3FD3' : '#DCDCE4', bg: i === sc ? '#F2F0FB' : '#FFFFFF', pick: () => this.setState({ crit: i, log: 'GET /v1/evaluations/EV-88067/criteria/' + (i + 1) + ' → evidence lines [' + c[3].map((x) => LINES[x][0]).join(', ') + ']' }) }));
+const rev = s.rev || {};
+const queue = QUEUE.map((q) => { const o = rev[q.id];
+return { id: q.id, ch: q.ch, agent: q.agent, conf: q.conf, finding: q.finding, ev: q.ev, reason: q.reason, open: !o, done: !!o,
+outcome: o === 'up' ? 'Upheld.' : o === 'over' ? 'Overridden: ' + q.over : '', next: o === 'up' ? q.upNext : o === 'over' ? q.overNext : '', bg: o === 'up' ? '#ECF8F1' : '#FCF1DA',
+uphold: () => this.setState({ rev: Object.assign({}, (this.state || {}).rev, { [q.id]: 'up' }), log: 'POST /v1/reviews/' + q.id + ' { outcome: "upheld", reviewer: "qa.lead" } → 200 · coaching item created' }),
+override: () => this.setState({ rev: Object.assign({}, (this.state || {}).rev, { [q.id]: 'over' }), log: 'POST /v1/reviews/' + q.id + ' { outcome: "overridden", reason: "' + q.reason + '" } → 200 · calibration case added' }) }; });
+const ups = Object.values(rev).filter((x) => x === 'up').length, overs = Object.values(rev).filter((x) => x === 'over').length;
+const calTiles = [
+{ k: 'Human-Reviewed Cases', v: fmt(1640 + ups + overs), note: 'This month, from the escalation route' },
+{ k: 'Reviewer Agreement', v: '91.2%', note: 'Distilled model against human outcome' },
+{ k: 'Overrides', v: fmt(144 + overs), note: 'Each one becomes a calibration case' },
+{ k: 'Coaching Items Created', v: fmt(38 + ups), note: 'Sent to team leaders with the evidence' }
+];
+const changes = [
+{ k: 'Rubric', bar: '#5D3FD3', v: (3 + (rev['EV-88302'] === 'over' ? 1 : 0)) + ' changes proposed, 2 approved into QA-Digital v3.2.' },
+{ k: 'Approved knowledge', bar: '#5D3FD3', v: (6 + (rev['EV-88329'] === 'over' ? 1 : 0)) + ' articles updated from overridden findings.' },
+{ k: 'Coaching', bar: '#1E7A3E', v: (38 + ups) + ' coaching items; the most common is confirming the fix before closing.' },
+{ k: 'Service processes', bar: '#E0A526', v: '3 fixes raised from recurring findings, tracked on the Coverage and ROI tab.' }
+];
+return {
+heads, tabs, isRoi: tab === 'roi', isVoice: tab === 'voice', isCal: tab === 'cal',
+spend, routes, roi, gains, fte: fmt(fte),
+up: () => this.setState({ fte: Math.min(20000, fte + 500) }), down: () => this.setState({ fte: Math.max(1000, fte - 500) }),
+lines, crit, queue, calTiles, changes,
+log: s.log || 'GET /v1/metrics/coverage → { in_scope: 80412, evaluated: 80412, coverage: 1.0 }'
+};
+}
+}
+</script>
+</body>
+</html>

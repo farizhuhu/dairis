@@ -1,0 +1,140 @@
+# Scenario C-1001: Nadia Aziz. Fictional customer, simulated data only.
+# Extracted from the canvas mock-up (docs/reference/Workspace.dc.html). Edit here, not in code.
+id: nadia-roaming
+chatId: C-1001
+customer:
+  fullName: Nadia Aziz
+  maskedName: N•••• A.
+  initials: NA
+  phoneMasked: +60 12-••• 0123
+  phoneFull: +60 12-000 0123
+  nricMasked: 900314-18-••••
+  nricFull: 900314-18-5126
+  account:
+    Account: Kirana Postpaid 89
+    Billing Postcode: 50450 Kuala Lumpur
+    Roaming: "Off · Add-on: Asia Roam 7D"
+needsVerify: true
+arrivesAt: 9:42
+closeLabel: Chat Closed · Resolved
+handoverSummary: |-
+  Path: Language › Main menu › Bill › Roaming help › Agent
+  Summary: Asked about roaming for Tokyo trip; bill RM 89.00 checked
+  Intent: roaming_activation
+  Language: English
+journey:
+  headline: 2 contacts · 2 channels · 8 days
+  contacts:
+    - date: 2 Dec
+      channel: Email
+      summary: Asked why the bill was RM 89.00 · Resolved (DEMO-103871)
+    - date: 28 Nov
+      channel: WhatsApp self-service
+      summary: Checked balance · No agent needed
+    - date: Today
+      channel: WhatsApp
+      summary: Roaming for Tokyo trip
+caseCheck:
+  verdict: New Case
+  tone: ok
+  explanation: |-
+    Verdict: new case, linked to DEMO-103871 for context only.
+    Why: the earlier ticket was a bill amount query and it was resolved. Today’s intent is roaming activation, with no shared fault or complaint.
+    Action: open a new ticket. Do not reopen DEMO-103871.
+    Confidence: 94%
+surveyOnClose:
+  status: Sent by Email
+  tone: ok
+  explanation: Case resolved, so Caira emailed the survey to the customer. Caira reads the reply from the survey mailbox and links the score and comments to this case.
+steps:
+  - step: 0
+    trigger: chat_assigned
+    customerReplies:
+      - from: customer
+        text: I’m going to Tokyo next week, will my data work?
+    airis:
+      emotion: Calm
+    api: 'event chat.assigned { chat: "C-1001", channel: "whatsapp" } · GET /v1/customers/K-7741/journey → airis.case_check: "new"'
+  - step: 1
+    trigger: airis_auto
+    nextAgentAction: Verify Identity
+    messages:
+      - from: airis
+        text: Hi, I’m Chiew from Kirana Mobile. I can see you asked about roaming for Tokyo. Are you still there?
+        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+    customerReplies:
+      - from: customer
+        text: Yes, I’m here.
+    airis:
+      task: "Verify Identity|Needed for: roaming activation"
+    api: 'POST /v1/chats/C-1001/actions { type: "pulse_check", auto: true } → 200 sent_for: "chiew"'
+  - step: 2
+    trigger: agent_action
+    nextAgentAction: Use Suggested Reply
+    agentDraft: Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.
+    messages:
+      - from: airis
+        text: "To protect your account I need three quick checks: date of birth, last 4 digits of your NRIC and billing postcode."
+        tag: Airis To Customer · Verify Identity, Sent For Chiew
+    customerReplies:
+      - from: customer_token
+        text: "[answer: date of birth]"
+      - from: customer_token
+        text: "[answer: NRIC last 4]"
+      - from: customer_token
+        text: "[answer: postcode]"
+    airis:
+      verify: true
+      task: Verify Identity|Verified · 3 of 3 checks
+      sug: Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.
+    api: 'POST /v1/chats/C-1001/actions { type: "verify_identity" } → airis.verify: { passed: 3, of: 3, values: "tokens only" }'
+  - step: 3
+    trigger: agent_action
+    nextAgentAction: Send
+    agentDraft: I guarantee you won’t pay anything extra.
+    messages:
+      - from: agent
+        text: Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.
+        tag: Passed By Airis
+    customerReplies:
+      - from: customer
+        text: How much is it? I don’t want a huge bill.
+    airis:
+      emotion: Concerned
+    api: 'POST /v1/chats/C-1001/messages → airis.check: "passed"'
+  - step: 4
+    trigger: agent_action
+    nextAgentAction: Use Rewrite
+    agentDraft: Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.
+    airis:
+      block:
+        - I guarantee you won’t pay anything extra.
+        - Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.
+    api: 'POST /v1/chats/C-1001/messages → airis.check: "blocked", reason: "unconfirmed_promise", rewrite: ready'
+  - step: 5
+    trigger: agent_action
+    nextAgentAction: Close Chat
+    messages:
+      - from: agent
+        text: Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.
+        tag: Articulator AI · Passed By Airis
+    customerReplies:
+      - from: customer
+        text: Great, that’s clear. Please go ahead!
+    airis:
+      emotion: Positive
+      scen: Roaming activation|91
+      task: Schedule Asia Roam 7D|Scheduled 20 Nov
+    api: 'POST /v1/chats/C-1001/messages → airis.check: "passed" · airis.scenario: { name: "roaming_activation", confidence: 0.91 }'
+  - step: 6
+    trigger: agent_action
+    airis:
+      ticket: |-
+        Channel: WhatsApp
+        Case: New ticket DEMO-104233, linked to DEMO-103871
+        Customer: Nadia A. (verified, Airis 3 of 3)
+        Category: Roaming › Activation
+        Summary: Travelling to Tokyo. Verified 3 of 3. Asia Roam 7D scheduled from 20 Nov. Price explained; one draft blocked and rewritten.
+        Interaction: 11 messages attached · IMR path attached
+        Close reason: Resolved
+    api: 'POST /v1/chats/C-1001/close { reason: "resolved" } → case: { action: "new", ticket: "DEMO-104233", linked: "DEMO-103871" }, airis.ticket_draft: ready · POST /v1/surveys { channel: "email" } → 202'

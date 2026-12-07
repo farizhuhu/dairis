@@ -1,0 +1,19 @@
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { resolve } from "node:path";
+import * as schema from "./schema";
+
+export * as schema from "./schema";
+export { DDL } from "./ddl";
+
+/** Repo-root data/airis.db unless DATABASE_PATH says otherwise. */
+export function databasePath() {
+  return resolve(process.env.DATABASE_PATH ?? new URL("../../../data/airis.db", import.meta.url).pathname);
+}
+
+export function openDb(path = databasePath()) {
+  const sqlite = new Database(path);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  return { sqlite, db: drizzle(sqlite, { schema }) };
+}

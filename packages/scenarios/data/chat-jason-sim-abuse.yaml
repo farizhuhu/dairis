@@ -1,0 +1,143 @@
+# Scenario C-1003: Jason Lim. Fictional customer, simulated data only.
+# Extracted from the canvas mock-up (docs/reference/Workspace.dc.html). Edit here, not in code.
+id: jason-sim-abuse
+chatId: C-1003
+customer:
+  fullName: Jason Lim
+  maskedName: Jason L.
+  initials: JL
+  phoneMasked: +60 16-••• 7350
+  phoneFull: +60 16-000 7350
+  nricMasked: 880730-20-••••
+  nricFull: 880730-20-5317
+  account:
+    Account: Kirana Prepaid
+    Delivery Address: 10400 George Town, Pulau Pinang
+needsVerify: false
+arrivesAt: 9:46
+closeLabel: Chat Closed By Airis · Abuse Policy
+handoverSummary: |-
+  Path: Language › Main menu › SIM › Replacement status › Agent
+  Summary: Waiting five days for a replacement SIM
+  Intent: sim_delivery_status
+  Language: English
+journey:
+  headline: 3 contacts · 2 channels · 6 days
+  contacts:
+    - date: 30 Nov
+      channel: Voice call
+      summary: Reported lost SIM, replacement ordered (DEMO-103402, still open)
+    - date: 4 Dec
+      channel: WhatsApp self-service
+      summary: Checked delivery status · No agent needed
+    - date: Today
+      channel: WhatsApp
+      summary: Asks where the SIM is
+caseCheck:
+  verdict: Follow-Up on Open Case
+  tone: ok
+  explanation: |-
+    Verdict: follow-up on DEMO-103402, which is still open. Not new, not a reopen.
+    Why: same order, nothing was closed, and the customer is chasing delivery.
+    Action: attach this chat to DEMO-103402 and update it. Do not create a second ticket.
+    Confidence: 97%
+surveyOnClose:
+  status: Not Sent
+  tone: amber
+  explanation: "No survey for this contact: the chat was closed under the abuse policy and the case is still open. Caira sends the survey when the SIM is delivered and the case is resolved."
+steps:
+  - step: 0
+    trigger: chat_assigned
+    customerReplies:
+      - from: customer
+        text: Still waiting for the new SIM. It’s been 5 days. This is ridiculous.
+    airis:
+      emotion: Concerned
+    api: 'event chat.assigned { chat: "C-1003", channel: "whatsapp" } · GET /v1/customers/K-3388/journey → airis.case_check: "follow_up DEMO-103402"'
+  - step: 1
+    trigger: airis_auto
+    messages:
+      - from: airis
+        text: Hi, I’m Chiew from Kirana Mobile. I can see you’re waiting for a replacement SIM. Are you still there?
+        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+    customerReplies:
+      - from: customer
+        text: Yes. You people are useless. [abusive language removed]
+    airis:
+      emotion: Angry
+      abuse:
+        - Abusive Language Detected
+        - Warning 1 of 2 going out
+        - Airis detected abusive language aimed at the agent. A respectful first warning is going out under the abuse policy. You do not have to answer the abuse.
+    api: 'POST /v1/chats/C-1003/actions { type: "pulse_check", auto: true } → 200 · event airis.abuse_detected { count: 1 }'
+  - step: 2
+    trigger: airis_auto
+    nextAgentAction: Send
+    agentDraft: Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.
+    messages:
+      - from: airis
+        text: I want to help you get your SIM, Jason. Please keep our conversation respectful so we can sort this out together. This is a first reminder.
+        tag: Airis To Customer · Respectful Warning 1 of 2
+    customerReplies:
+      - from: customer
+        text: Fine. So where is my SIM?
+    airis:
+      emotion: Concerned
+      abuse:
+        - Warning 1 of 2 Sent
+        - Customer continued without abuse
+        - First warning sent and logged. The customer carried on without abusive language, so the chat continues as normal.
+      task: Check Courier Status|Dispatched 3 Dec
+    api: 'POST /v1/chats/C-1003/interventions { type: "abuse_warning", number: 1 } → 200 logged'
+  - step: 3
+    trigger: agent_action
+    messages:
+      - from: agent
+        text: Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.
+        tag: Passed By Airis
+    customerReplies:
+      - from: customer
+        text: Not good enough. [abusive language removed] You are all idiots.
+    airis:
+      emotion: Angry
+      abuse:
+        - Abuse Continued
+        - Final warning going out
+        - Abusive language again after the first warning. Airis is sending the second and final warning.
+      support: Your supervisor has been alerted and can join this chat. Airis is handling the warnings, so you do not need to reply to abusive messages. Take a short break after this chat if you need one.
+    api: 'POST /v1/chats/C-1003/messages → airis.check: "passed" · event airis.abuse_detected { count: 2 } · supervisor_alert: sent'
+  - step: 4
+    trigger: airis_auto
+    messages:
+      - from: airis
+        text: "I understand the delay is frustrating. I do need our conversation to stay respectful. This is a final reminder: if the abusive language continues, this chat will be closed."
+        tag: Airis To Customer · Respectful Warning 2 of 2
+    customerReplies:
+      - from: customer
+        text: "[abusive language removed]"
+    airis:
+      abuse:
+        - Abuse After Two Warnings
+        - Closing under policy
+        - Two warnings given and the abuse continued. Airis is closing the chat politely under the defined policy.
+    api: 'POST /v1/chats/C-1003/interventions { type: "abuse_warning", number: 2 } → 200 logged'
+  - step: 5
+    trigger: airis_auto
+    messages:
+      - from: airis
+        text: We are closing this chat now under our respectful communication policy. Your SIM order is still active and the tracking link has been sent. You are welcome to contact us again at any time.
+        tag: Airis To Customer · Polite Closure Under Policy
+    airis:
+      abuse:
+        - Chat Closed Under Abuse Policy
+        - Incident INC-2026-0412 logged
+        - Airis closed the chat politely after two warnings, logged the incident with the transcript as evidence, and alerted the supervisor. The SIM order itself is not affected.
+      ticket: |-
+        Channel: WhatsApp
+        Case: Attached to open ticket DEMO-103402, no new ticket.
+        Customer: Jason L.
+        Category: SIM › Replacement Delivery
+        Summary: Replacement SIM dispatched 3 Dec, tracking link sent. Abusive language; two warnings given; chat closed under policy.
+        Incident: INC-2026-0412 logged, supervisor alerted
+        Close reason: Closed Under Abuse Policy · case stays open until the SIM is delivered
+    api: 'POST /v1/chats/C-1003/close { reason: "abuse_policy", warnings: 2 } → incident: "INC-2026-0412", supervisor_alert: sent, case: { action: "attached", status: "open", ticket: "DEMO-103402" }'

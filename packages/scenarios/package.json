@@ -1,0 +1,8 @@
+{
+  "name": "@dairis/scenarios",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "yaml": "^2.6.1", "zod": "^3.24.1" }
+}

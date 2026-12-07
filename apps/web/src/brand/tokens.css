@@ -1,0 +1,12 @@
+/* Daythree brand pack v1.2 tokens. Light mode only. */
+:root {
+  --purple: #5D3FD3; --red: #C8102E; --grey: #58595B;
+  --purple-100: #F2F0FB; --purple-200: #DFD9F6; --red-100: #FBECEE; --grey-100: #F7F7F7;
+  --ink: #58595B; --ink-muted: #6B6C6E; --line: #DADADB; --line-strong: #878789; --white: #FFFFFF;
+  --font-sans: 'Source Sans Pro', 'Source Sans 3', Arial, sans-serif;
+}
+body { margin: 0; font-family: var(--font-sans); color: var(--ink); background: var(--white); font-size: 16px; line-height: 24px; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 700; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 700; color: var(--purple); }
+a { color: var(--purple); }
+/* Source Sans Pro TTFs go in src/brand/fonts/ (Regular, Semibold, Bold) and are declared here with @font-face in Phase 3. */

@@ -1,0 +1,164 @@
+# Caira survey emails and replies. Fictional customers, simulated data only.
+askTemplate: |-
+  Subject: How did we do? (Case {case})
+
+  Hi {first}, your case is now closed. Reply to this email with a score from 1 (poor) to 5 (excellent) and tell us why in your own words.
+surveys:
+  - id: S-2041
+    customer: Nadia A.
+    firstName: Nadia
+    date: Today
+    topic: Roaming activation · WhatsApp
+    caseRef: DEMO-104233
+    status: sent
+    sent: Sent today 9:52 am, when the case was resolved
+    arrivesLate: true
+    reply: 5. Quick and clear. I liked that the price was explained before I agreed.
+    replied: Reply received today 10:07 am
+    score: 5
+    sentiment: Positive
+    themes: Clear pricing · Fast resolution
+    effort: "Low: one contact, one channel"
+    link: Airis blocked an unconfirmed promise in this chat and the rewrite stated the price. The customer names that explanation as the reason for the score.
+    action: No recovery needed. Saved as a good-practice example for coaching.
+  - id: S-2037
+    customer: Mei Ling T.
+    firstName: Mei Ling
+    date: 2 Dec
+    topic: WiFi drops · Live Chat
+    caseRef: DEMO-103655
+    status: sent
+    sent: Sent 1 Dec 8:40 pm, after the live chat was closed as Resolved
+    arrivesLate: false
+    reply: 1. It is NOT fixed. Still dropping every night and nobody answered my email.
+    replied: Reply received 2 Dec 9:15 pm
+    score: 1
+    sentiment: Negative
+    themes: Closed but not fixed · Unanswered email
+    effort: "High: three contacts on three channels at the time"
+    link: The ticket said Resolved; the customer says it is not. Caira marked DEMO-103655 as disputed. Airis used that mark today to treat her WhatsApp chat as a reopened case, not a new one.
+    action: Recovery case raised. Ticket reopened today with a technician booked. Survey will be sent again only after the fix is confirmed.
+    evaluation:
+      id: EV-88213
+      finding: Incomplete Resolution
+      why: "Communication met the standard: clear steps and a polite tone. The fault was not fixed. The live chat was closed after restart advice, with no check that the drops had stopped. No service defect found on the line at the time."
+      evidence: |-
+        1 Dec live chat, 8:31 pm: “Please restart the router and it should be fine.”
+        1 Dec, 8:38 pm: chat closed as Resolved, no follow-up task created.
+        3 Dec email: unanswered for 3 days.
+      conf: |-
+        Distilled model: 0.64, below the 0.80 threshold
+        Escalated to the reference model: 0.93
+        Human reviewer: not required
+      route: Escalated to Reference Model
+      audit: |-
+        Rubric: QA-Digital v3.2
+        Models: airis-distilled v1.4, then airis-reference v2.1
+        Tokens: 5,910 in · 480 out · Cost RM 0.05
+      rec: Goodwill credit of RM 30 on the next bill, with the technician visit.
+      risk: high
+  - id: S-2033
+    customer: Farid H.
+    firstName: Farid
+    date: 30 Nov
+    topic: Billing dispute · Email
+    caseRef: DEMO-103388
+    status: sent
+    sent: Sent 30 Nov 4:10 pm, when the case was resolved
+    arrivesLate: false
+    reply: 2. I had to explain my problem three times, on email and then again on chat.
+    replied: Reply received 30 Nov 6:02 pm
+    score: 2
+    sentiment: Negative
+    themes: Repeat effort across channels
+    effort: "High: three contacts on two channels"
+    link: "The reply names repeat effort. The linked journey shows why: his escalated ticket sat unassigned for two days, so he came back on chat and started again."
+    action: "Process owner notified: escalated tickets must be assigned within one working day."
+    evaluation:
+      id: EV-88140
+      finding: Service Defect (Process)
+      why: The first agent explained the escalation clearly and set the right expectation. The escalated ticket then sat unassigned for two days, so the customer contacted again on chat and had to explain from the start. Communication and resolution steps were correct; the handoff broke.
+      evidence: |-
+        27 Nov email reply: “I have escalated this to billing and you will hear back within 2 working days.”
+        Ticket DEMO-103388: unassigned from 27 Nov to 29 Nov.
+        29 Nov chat: customer repeats the full dispute.
+      conf: |-
+        Distilled model: 0.58, below the 0.80 threshold
+        Escalated to the reference model: 0.71, still below threshold
+        Sent to a human reviewer: finding confirmed by QA, used for calibration
+      route: Escalated to Human Reviewer
+      audit: |-
+        Rubric: QA-Digital v3.2
+        Models: airis-distilled v1.4, then airis-reference v2.1
+        Reviewer outcome: upheld, 30 Nov
+        Tokens: 9,240 in · 610 out · Cost RM 0.09
+      rec: Check how often escalated billing tickets stay unassigned past one day across other journeys.
+      risk: low
+  - id: S-2029
+    customer: Siti N.
+    firstName: Siti
+    date: 29 Nov
+    topic: Plan upgrade · WhatsApp
+    caseRef: DEMO-103290
+    status: sent
+    sent: Sent 29 Nov 11:20 am, when the case was resolved
+    arrivesLate: false
+    reply: 5. The agent already knew my issue. Very fast.
+    replied: Reply received 29 Nov 11:48 am
+    score: 5
+    sentiment: Positive
+    themes: Agent knew the context · Fast resolution
+    effort: "Low: one contact, one channel"
+    link: Handover summary was read before the first reply; the customer was not asked to repeat anything.
+    action: No recovery needed.
+  - id: S-2025
+    customer: Kumar R.
+    firstName: Kumar
+    date: 28 Nov
+    topic: Service outage · Voice
+    caseRef: DEMO-103154
+    status: sent
+    sent: Sent 28 Nov 2:05 pm, when the case was resolved
+    arrivesLate: false
+    reply: 3. Problem solved, but I was told I would get a call back and never did.
+    replied: Reply received 28 Nov 7:30 pm
+    score: 3
+    sentiment: Mixed
+    themes: Broken promise · Callback not made
+    effort: "Medium: two contacts, one channel"
+    link: A promise was made on a voice call, where there is no message check before it is said. No follow-up task was created.
+    action: Callback made the next morning. Follow-up task is now created whenever a commitment is detected.
+    evaluation:
+      id: EV-88067
+      finding: Communication
+      why: Post-call voice evaluation of the completed call. The outage was resolved correctly. The agent promised a callback that was never made, and no follow-up task was created.
+      evidence: |-
+        28 Nov call transcript, 04:12: “I will call you back by 5 pm today to confirm it is stable.”
+        No callback task on the ticket.
+        No outbound call logged on 28 Nov.
+      conf: |-
+        Distilled model: 0.88, above the 0.80 threshold
+        No escalation needed
+      route: No Escalation
+      audit: |-
+        Rubric: QA-Voice v2.7
+        Model: airis-distilled v1.4
+        Tokens: 7,380 in · 420 out · Transcription 6 min · Cost RM 0.11
+      rec: Coach the agent on commitments made during calls.
+      risk: low
+  - id: S-2044
+    customer: Mei Ling T.
+    firstName: Mei Ling
+    date: Today
+    topic: WiFi drops · WhatsApp (reopened)
+    caseRef: DEMO-103655
+    status: held
+    heldReason: Held. The case is open until the technician confirms the fix, so no survey is sent yet. Asking “how did we do?” before the fault is fixed would repeat the mistake of 1 Dec.
+  - id: S-2045
+    customer: Jason L.
+    firstName: Jason
+    date: Today
+    topic: SIM replacement · WhatsApp
+    caseRef: DEMO-103402
+    status: held
+    heldReason: Held. The case is open until the SIM is delivered. The survey sends when the case is resolved.

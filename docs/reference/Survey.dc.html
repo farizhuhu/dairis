@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caira Survey Insights</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Source Sans Pro','Source Sans 3',Arial,sans-serif;color:#2E2D36;background:#F7F7F7}
+a{color:#4B30C0}a:hover{color:#3A2496}
+button{font-family:inherit;cursor:pointer;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #BDB1F0;outline-offset:2px}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; min-height: 100vh; font-size: 15px; line-height: 1.4">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #DCDCE4; padding: 8px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #5D3FD3">Caira Survey Insights</h1>
+<span style="font-size: 13px; font-weight: 700; color: #4B30C0; background: #EFECFB; border: 1px solid #CFC8F2; border-radius: 999px; padding: 5px 12px">Simulated Data · Fictional Malaysian Customers</span>
+<span style="flex: 1"></span>
+<a href="Workspace.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Back to Agent Workbench</a>
+<a href="Quality.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Quality and ROI</a>
+<img src="/_blob/ad0eaaab4d667816997803ec50f28f82" alt="Daythree" style="height: 53px; width: auto">
+</header>
+
+<div style="display: flex; gap: 10px; padding: 12px 16px 0; flex-wrap: wrap">
+<sc-for list="{{ tiles }}" as="t" hint-placeholder-count="4">
+<div style="flex: 1 1 200px; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; font-weight: 600; color: #66666F">{{ t.k }}</span>
+<strong style="font-size: 20px">{{ t.v }}</strong>
+<span style="font-size: 13px; color: #66666F">{{ t.note }}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 16px; align-items: stretch">
+
+<nav aria-label="Survey mailbox" style="flex: 1 1 300px; max-width: 360px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #DCDCE4">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Survey Mailbox</h2>
+<button type="button" onClick="{{ readMailbox }}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #5D3FD3; color: #FFFFFF; font-size: 14px; font-weight: 700">{{ readLabel }}</button>
+</div>
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="6">
+<button type="button" aria-pressed="{{ it.sel }}" onClick="{{ it.pick }}" style="text-align: left; border: 0; border-bottom: 1px solid #DCDCE4; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; background: {{ it.bg }}">
+<span style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 15px">{{ it.name }}</strong><span style="font-size: 13px; color: #66666F">{{ it.date }}</span></span>
+<span style="color: #66666F">{{ it.topic }}</span>
+<span style="align-self: flex-start; border-radius: 999px; padding: 1px 11px; font-size: 13px; font-weight: 600; background: {{ it.stBg }}; color: {{ it.stInk }}">{{ it.status }}</span>
+</button>
+</sc-for>
+</nav>
+
+<main style="flex: 999 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDCE4; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0; font-size: 19px; font-weight: 700">{{ name }} · {{ caseRef }}</h2>
+<span style="font-size: 14px; color: #66666F">{{ meta }}</span>
+</div>
+<div style="border: 1px solid #DCDCE4; border-radius: 12px; padding: 12px 14px; background: #F7F7F7; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 700; color: #66666F">{{ outHead }}</span>
+<span style="white-space: pre-line">{{ outBody }}</span>
+</div>
+<sc-if value="{{ hasReply }}" hint-placeholder-val="{{ true }}">
+<div style="border: 1.5px solid #5D3FD3; border-radius: 12px; padding: 12px 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 700; color: #4B30C0">{{ replyHead }}</span>
+<span style="white-space: pre-line; font-size: 16px">{{ replyBody }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ noReply }}" hint-placeholder-val="{{ false }}">
+<div style="border: 1.5px dashed #DCDCE4; border-radius: 12px; padding: 14px; color: #66666F">{{ waitText }}</div>
+</sc-if>
+</main>
+
+<aside aria-label="Caira insight" style="flex: 1 1 360px; max-width: 460px; min-width: 0; background: #E9E9EE; border: 1px solid #DCDCE4; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 17px; font-weight: 700">Caira Feedback and Airis Evaluation</h2><span style="font-size: 13px; color: #66666F">{{ insightNote }}</span></div>
+<sc-for list="{{ cards }}" as="card" hint-placeholder-count="4">
+<section style="background: {{ card.bg }}; border: 1.5px solid {{ card.bd }}; border-radius: 12px; padding: 10px 14px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px"><span>{{ card.title }}</span><span style="font-size: 13px; font-weight: 600; color: #66666F">{{ card.rt }}</span></h3>
+<p style="margin: 5px 0 0; font-size: 14.5px; white-space: pre-line">{{ card.body }}</p>
+</section>
+</sc-for>
+<sc-if value="{{ canApprove }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ approve }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #5D3FD3; color: #FFFFFF; font-size: 14px; font-weight: 700; align-self: flex-start">Approve Recommendation</button>
+</sc-if>
+</aside>
+</div>
+
+<footer style="background: #FFFFFF; border-top: 1px solid #DCDCE4; padding: 8px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px">
+<strong style="color: #4B30C0">Caira API</strong>
+<span style="flex: 1; min-width: 200px; font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 12.5px; background: #F7F7F7; border: 1px solid #DCDCE4; border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere">{{ log }}</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+/* API-shaped: POST /v1/surveys (send by email on case resolution) · GET /v1/surveys/mailbox?unread=true (read replies)
+   · POST /v1/surveys/{id}/insights (score, sentiment, themes, effort, action)
+   · POST /v1/evaluations (survey-triggered; evidence, rationale, model and rubric versions, confidence, escalation) · POST /v1/evaluations/{id}/recommendation/approve. Today a local script answers these calls. */
+const ASK = 'Subject: How did we do? (Case {case})\n\nHi {first}, your case is now closed. Reply to this email with a score from 1 (poor) to 5 (excellent) and tell us why in your own words.';
+const SURVEYS = [
+{ id: 'S-2041', name: 'Nadia A.', first: 'Nadia', date: 'Today', topic: 'Roaming activation · WhatsApp', caseRef: 'DEMO-104233', sent: 'Sent today 9:52 am, when the case was resolved', late: true,
+reply: '5. Quick and clear. I liked that the price was explained before I agreed.', replied: 'Reply received today 10:07 am',
+score: 5, sentiment: 'Positive', themes: 'Clear pricing · Fast resolution', effort: 'Low: one contact, one channel',
+link: 'Airis blocked an unconfirmed promise in this chat and the rewrite stated the price. The customer names that explanation as the reason for the score.',
+action: 'No recovery needed. Saved as a good-practice example for coaching.' },
+{ id: 'S-2037', name: 'Mei Ling T.', first: 'Mei Ling', date: '2 Dec', topic: 'WiFi drops · Live Chat', caseRef: 'DEMO-103655', sent: 'Sent 1 Dec 8:40 pm, after the live chat was closed as Resolved',
+reply: '1. It is NOT fixed. Still dropping every night and nobody answered my email.', replied: 'Reply received 2 Dec 9:15 pm',
+score: 1, sentiment: 'Negative', themes: 'Closed but not fixed · Unanswered email', effort: 'High: three contacts on three channels at the time',
+link: 'The ticket said Resolved; the customer says it is not. Caira marked DEMO-103655 as disputed. Airis used that mark today to treat her WhatsApp chat as a reopened case, not a new one.',
+action: 'Recovery case raised. Ticket reopened today with a technician booked. Survey will be sent again only after the fix is confirmed.',
+ev: { id: 'EV-88213', finding: 'Incomplete Resolution', why: 'Communication met the standard: clear steps and a polite tone. The fault was not fixed. The live chat was closed after restart advice, with no check that the drops had stopped. No service defect found on the line at the time.', evidence: '1 Dec live chat, 8:31 pm: “Please restart the router and it should be fine.”\n1 Dec, 8:38 pm: chat closed as Resolved, no follow-up task created.\n3 Dec email: unanswered for 3 days.', conf: 'Distilled model: 0.64, below the 0.80 threshold\nEscalated to the reference model: 0.93\nHuman reviewer: not required', route: 'Escalated to Reference Model', audit: 'Rubric: QA-Digital v3.2\nModels: airis-distilled v1.4, then airis-reference v2.1\nTokens: 5,910 in · 480 out · Cost RM 0.05', rec: 'Goodwill credit of RM 30 on the next bill, with the technician visit.', risk: 'high' } },
+{ id: 'S-2033', name: 'Farid H.', first: 'Farid', date: '30 Nov', topic: 'Billing dispute · Email', caseRef: 'DEMO-103388', sent: 'Sent 30 Nov 4:10 pm, when the case was resolved',
+reply: '2. I had to explain my problem three times, on email and then again on chat.', replied: 'Reply received 30 Nov 6:02 pm',
+score: 2, sentiment: 'Negative', themes: 'Repeat effort across channels', effort: 'High: three contacts on two channels',
+link: 'The reply names repeat effort. The linked journey shows why: his escalated ticket sat unassigned for two days, so he came back on chat and started again.',
+action: 'Process owner notified: escalated tickets must be assigned within one working day.',
+ev: { id: 'EV-88140', finding: 'Service Defect (Process)', why: 'The first agent explained the escalation clearly and set the right expectation. The escalated ticket then sat unassigned for two days, so the customer contacted again on chat and had to explain from the start. Communication and resolution steps were correct; the handoff broke.', evidence: '27 Nov email reply: “I have escalated this to billing and you will hear back within 2 working days.”\nTicket DEMO-103388: unassigned from 27 Nov to 29 Nov.\n29 Nov chat: customer repeats the full dispute.', conf: 'Distilled model: 0.58, below the 0.80 threshold\nEscalated to the reference model: 0.71, still below threshold\nSent to a human reviewer: finding confirmed by QA, used for calibration', route: 'Escalated to Human Reviewer', audit: 'Rubric: QA-Digital v3.2\nModels: airis-distilled v1.4, then airis-reference v2.1\nReviewer outcome: upheld, 30 Nov\nTokens: 9,240 in · 610 out · Cost RM 0.09', rec: 'Check how often escalated billing tickets stay unassigned past one day across other journeys.', risk: 'low' } },
+{ id: 'S-2029', name: 'Siti N.', first: 'Siti', date: '29 Nov', topic: 'Plan upgrade · WhatsApp', caseRef: 'DEMO-103290', sent: 'Sent 29 Nov 11:20 am, when the case was resolved',
+reply: '5. The agent already knew my issue. Very fast.', replied: 'Reply received 29 Nov 11:48 am',
+score: 5, sentiment: 'Positive', themes: 'Agent knew the context · Fast resolution', effort: 'Low: one contact, one channel',
+link: 'Handover summary was read before the first reply; the customer was not asked to repeat anything.',
+action: 'No recovery needed.' },
+{ id: 'S-2025', name: 'Kumar R.', first: 'Kumar', date: '28 Nov', topic: 'Service outage · Voice', caseRef: 'DEMO-103154', sent: 'Sent 28 Nov 2:05 pm, when the case was resolved',
+reply: '3. Problem solved, but I was told I would get a call back and never did.', replied: 'Reply received 28 Nov 7:30 pm',
+score: 3, sentiment: 'Mixed', themes: 'Broken promise · Callback not made', effort: 'Medium: two contacts, one channel',
+link: 'A promise was made on a voice call, where there is no message check before it is said. No follow-up task was created.',
+action: 'Callback made the next morning. Follow-up task is now created whenever a commitment is detected.',
+ev: { id: 'EV-88067', finding: 'Communication', why: 'Post-call voice evaluation of the completed call. The outage was resolved correctly. The agent promised a callback that was never made, and no follow-up task was created.', evidence: '28 Nov call transcript, 04:12: “I will call you back by 5 pm today to confirm it is stable.”\nNo callback task on the ticket.\nNo outbound call logged on 28 Nov.', conf: 'Distilled model: 0.88, above the 0.80 threshold\nNo escalation needed', route: 'No Escalation', audit: 'Rubric: QA-Voice v2.7\nModel: airis-distilled v1.4\nTokens: 7,380 in · 420 out · Transcription 6 min · Cost RM 0.11', rec: 'Coach the agent on commitments made during calls.', risk: 'low' } },
+{ id: 'S-2044', name: 'Mei Ling T.', first: 'Mei Ling', date: 'Today', topic: 'WiFi drops · WhatsApp (reopened)', caseRef: 'DEMO-103655', held: 'Held. The case is open until the technician confirms the fix, so no survey is sent yet. Asking “how did we do?” before the fault is fixed would repeat the mistake of 1 Dec.' },
+{ id: 'S-2045', name: 'Jason L.', first: 'Jason', date: 'Today', topic: 'SIM replacement · WhatsApp', caseRef: 'DEMO-103402', held: 'Held. The case is open until the SIM is delivered. The survey sends when the case is resolved.' }
+];
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {}; const read = !!s.read; const selId = s.sel || 'S-2037';
+const isReplied = (x) => !x.held && (!x.late || read);
+const cur = SURVEYS.find((x) => x.id === selId) || SURVEYS[0];
+const items = SURVEYS.map((x) => { const on = x.id === cur.id; const st = x.held ? ['Held · Case Open', '#ECECEF', '#2E2D36'] : isReplied(x) ? ['Replied · Score ' + x.score, x.score >= 4 ? '#D9F2E3' : x.score <= 2 ? '#FBECEE' : '#FCF1DA', x.score >= 4 ? '#1B6B3A' : x.score <= 2 ? '#A30D25' : '#8A5A09'] : ['Sent · Awaiting Reply', '#E3F1FB', '#0A5A9C'];
+return { name: x.name, date: x.date, topic: x.topic, status: st[0], stBg: st[1], stInk: st[2], sel: on ? 'true' : 'false', bg: on ? '#F2F0FB' : '#FFFFFF', pick: () => this.setState({ sel: x.id, log: 'GET /v1/surveys/' + x.id + ' → 200' }) }; });
+const replied = SURVEYS.filter(isReplied); const sent = SURVEYS.filter((x) => !x.held); const held = SURVEYS.filter((x) => x.held);
+const low = replied.filter((x) => x.score <= 2).length;
+const tiles = [
+{ k: 'Surveys Sent by Email', v: sent.length + ' sent · ' + held.length + ' held', note: 'Held while the case is still open' },
+{ k: 'Replies Read From Mailbox', v: replied.length + ' of ' + sent.length, note: read ? 'Mailbox read just now' : 'One reply waiting in the mailbox' },
+{ k: 'Airis Evaluations Triggered', v: replied.filter((x) => x.ev).length + ' of ' + replied.length + ' replies', note: 'Score of 3 or below, or issue reported as unresolved' },
+{ k: 'Escalations on Low Confidence', v: '1 to model · 1 to human', note: 'Below the 0.80 confidence threshold' }
+];
+const cards = []; const card = (title, body, rt, tone) => cards.push({ title, body, rt: rt || '', bg: tone === 'amber' ? '#FCF1DA' : tone === 'ok' ? '#ECF8F1' : tone === 'bad' ? '#FBECEE' : '#FFFFFF', bd: tone === 'amber' ? '#E0A526' : tone === 'ok' ? '#1E7A3E' : tone === 'bad' ? '#C8102E' : '#DCDCE4' });
+const got = isReplied(cur);
+if (cur.held) card('Survey Held', cur.held, 'Not sent', 'amber');
+else if (!got) card('Waiting for the Reply', 'The survey email is with the customer. Press Read Mailbox to have Caira check the survey mailbox for new replies.', 'Sent');
+else {
+card('Score and Sentiment', 'Score: ' + cur.score + ' of 5\nSentiment: ' + cur.sentiment, 'From the reply text', cur.score >= 4 ? 'ok' : cur.score <= 2 ? 'bad' : 'amber');
+card('Themes', cur.themes, 'In the customer’s words');
+card('Customer Effort', cur.effort, 'From the journey');
+card('Why, Linked to the Case', cur.link, cur.caseRef);
+card('Action', cur.action, '', cur.score <= 2 ? 'amber' : '');
+if (cur.ev) {
+const ok = (s.approved || {})[cur.id];
+card('Airis Evaluation Triggered · ' + cur.ev.finding, cur.ev.why, cur.ev.id, 'amber');
+card('Evidence', cur.ev.evidence, 'Linked call, chat and ticket');
+card('Confidence and Escalation', cur.ev.conf, cur.ev.route);
+card('Audit Record', cur.ev.audit, 'Kept with the finding');
+card('Recommendation', cur.ev.rec, cur.ev.risk === 'high' ? (ok ? 'Approved by Chiew · Logged' : 'High Risk · Needs Human Approval') : 'Low Risk · No Approval Needed', cur.ev.risk === 'high' ? (ok ? 'ok' : 'bad') : '');
+} else card('Airis Evaluation', 'Not triggered. Airis starts an evaluation when the score is 3 or below, or the reply says the issue is unresolved.', 'Score 4 or above');
+}
+const rank = (t) => t.startsWith('Score') ? 0 : t.startsWith('Airis Evaluation Triggered') ? 1 : t === 'Evidence' ? 2 : t.startsWith('Confidence') ? 3 : t === 'Recommendation' ? 4 : t === 'Audit Record' ? 5 : 6;
+cards.forEach((c, i) => { c.o = rank(c.title) * 100 + i; });
+cards.sort((x, y) => x.o - y.o);
+return {
+tiles, items, cards, name: cur.name, caseRef: cur.caseRef, meta: cur.topic + ' · Survey ' + cur.id,
+outHead: cur.held ? 'Survey email · not sent' : 'Survey email · ' + cur.sent,
+outBody: cur.held ? 'No email has gone out for this case.' : ASK.replace('{case}', cur.caseRef).replace('{first}', cur.first),
+hasReply: got, noReply: !got, replyHead: got ? 'Customer reply · ' + cur.replied : '', replyBody: got ? cur.reply : '',
+waitText: cur.held ? 'Nothing to read: the survey has not been sent.' : 'No reply read yet for this survey.',
+insightNote: got ? 'Read from the reply and the case' : '',
+canApprove: got && !!cur.ev && cur.ev.risk === 'high' && !(s.approved || {})[cur.id],
+approve: () => this.setState({ approved: Object.assign({}, s.approved || {}, { [cur.id]: true }), log: 'POST /v1/evaluations/' + cur.ev.id + '/recommendation/approve { approver: "chiew" } → 200 recorded with rationale and versions' }),
+readLabel: read ? 'Mailbox Read' : 'Read Mailbox',
+readMailbox: () => this.setState({ read: true, sel: 'S-2041', log: 'GET /v1/surveys/mailbox?unread=true → 1 reply · POST /v1/surveys/S-2041/insights → { score: 5, sentiment: "positive", themes: ["clear_pricing", "fast_resolution"] }' }),
+log: s.log || 'POST /v1/surveys { case: "DEMO-104233", channel: "email", trigger: "case_resolved" } → 202 sent · mailbox not read yet'
+};
+}
+}
+</script>
+</body>
+</html>

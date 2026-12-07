@@ -1,0 +1,11 @@
+# Support services for local development. Only Mailpit for now.
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: dairis-mailpit
+    ports:
+      - "1025:1025" # SMTP: Caira sends surveys here
+      - "8025:8025" # Web UI and REST API: Caira reads replies here
+    environment:
+      MP_MAX_MESSAGES: 5000
+    restart: unless-stopped

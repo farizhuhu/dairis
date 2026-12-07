@@ -1,0 +1,154 @@
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+/**
+ * Airis demo schema. Personal fields are stored masked; the *_full columns are read only
+ * through POST /v1/chats/{id}/reveal, which writes audit_events.
+ * Keep in step with DDL in ./ddl.ts (a test checks both).
+ */
+export const agents = sqliteTable("agents", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  team: text("team").notNull(),
+  status: text("status", { enum: ["available", "offline"] }).notNull(),
+  statusSince: text("status_since").notNull(),
+  maxSlots: integer("max_slots").notNull(),
+});
+
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  nameMasked: text("name_masked").notNull(),
+  nameFull: text("name_full").notNull(),
+  nricMasked: text("nric_masked").notNull(),
+  nricFull: text("nric_full").notNull(),
+  phoneMasked: text("phone_masked").notNull(),
+  phoneFull: text("phone_full").notNull(),
+  account: text("account").notNull(),
+  address: text("address"),
+});
+
+export const tickets = sqliteTable("tickets", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  status: text("status", { enum: ["open", "resolved", "disputed"] }).notNull(),
+  category: text("category").notNull(),
+  assignedTo: text("assigned_to"),
+  openedAt: text("opened_at").notNull(),
+  closedAt: text("closed_at"),
+});
+
+export const contacts = sqliteTable("contacts", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  channel: text("channel").notNull(),
+  startedAt: text("started_at").notNull(),
+  summary: text("summary").notNull(),
+  ticketId: text("ticket_id"),
+});
+
+export const chats = sqliteTable("chats", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  agentId: text("agent_id").references(() => agents.id),
+  scenarioId: text("scenario_id").notNull(),
+  section: text("section", { enum: ["pulse", "active", "warm", "ended"] }).notNull(),
+  step: integer("step").notNull(),
+  verified: integer("verified", { mode: "boolean" }).notNull(),
+  emotion: text("emotion"),
+  closeReason: text("close_reason"),
+  caseAction: text("case_action"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const messages = sqliteTable("messages", {
+  id: text("id").primaryKey(),
+  chatId: text("chat_id").notNull().references(() => chats.id),
+  sender: text("sender", { enum: ["customer", "agent", "airis"] }).notNull(),
+  text: text("text").notNull(),
+  tag: text("tag"),
+  checkResult: text("check_result"),
+  sentAt: text("sent_at").notNull(),
+});
+
+export const interventions = sqliteTable("interventions", {
+  id: text("id").primaryKey(),
+  chatId: text("chat_id").notNull().references(() => chats.id),
+  kind: text("kind", { enum: ["message_block", "abuse_warning", "policy_close"] }).notNull(),
+  number: integer("number"),
+  original: text("original"),
+  rewrite: text("rewrite"),
+  at: text("at").notNull(),
+});
+
+export const incidents = sqliteTable("incidents", {
+  id: text("id").primaryKey(),
+  chatId: text("chat_id").notNull().references(() => chats.id),
+  kind: text("kind").notNull(),
+  supervisorAlerted: integer("supervisor_alerted", { mode: "boolean" }).notNull(),
+  evidenceRef: text("evidence_ref"),
+  at: text("at").notNull(),
+});
+
+export const surveys = sqliteTable("surveys", {
+  id: text("id").primaryKey(),
+  ticketId: text("ticket_id").notNull(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  status: text("status", { enum: ["held", "sent", "replied"] }).notNull(),
+  sentAt: text("sent_at"),
+  score: integer("score"),
+  replyText: text("reply_text"),
+  sentiment: text("sentiment"),
+  themes: text("themes"),
+  effort: text("effort"),
+});
+
+export const evaluations = sqliteTable("evaluations", {
+  id: text("id").primaryKey(),
+  source: text("source", { enum: ["survey", "post_call", "live"] }).notNull(),
+  surveyId: text("survey_id"),
+  agentName: text("agent_name"),
+  channel: text("channel").notNull(),
+  finding: text("finding").notNull(),
+  rationale: text("rationale").notNull(),
+  evidence: text("evidence").notNull(),
+  rubricVersion: text("rubric_version").notNull(),
+  modelVersion: text("model_version").notNull(),
+  confidence: real("confidence").notNull(),
+  route: text("route", { enum: ["distilled_only", "reference_model", "human_reviewer"] }).notNull(),
+  recommendation: text("recommendation"),
+  risk: text("risk", { enum: ["low", "high"] }).notNull(),
+  approvedBy: text("approved_by"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const reviews = sqliteTable("reviews", {
+  id: text("id").primaryKey(),
+  evaluationId: text("evaluation_id").notNull().references(() => evaluations.id),
+  reviewer: text("reviewer").notNull(),
+  outcome: text("outcome", { enum: ["upheld", "overridden"] }).notNull(),
+  reason: text("reason"),
+  rubricChange: text("rubric_change"),
+  knowledgeChange: text("knowledge_change"),
+  at: text("at").notNull(),
+});
+
+export const aiUsage = sqliteTable("ai_usage", {
+  id: text("id").primaryKey(),
+  evaluationId: text("evaluation_id"),
+  task: text("task").notNull(),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  tokensIn: integer("tokens_in").notNull(),
+  tokensOut: integer("tokens_out").notNull(),
+  transcriptionMin: real("transcription_min").notNull(),
+  costRm: real("cost_rm").notNull(),
+  at: text("at").notNull(),
+});
+
+export const auditEvents = sqliteTable("audit_events", {
+  id: text("id").primaryKey(),
+  actor: text("actor").notNull(),
+  action: text("action").notNull(),
+  target: text("target"),
+  payload: text("payload"),
+  at: text("at").notNull(),
+});

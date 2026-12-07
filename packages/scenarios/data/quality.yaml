@@ -1,0 +1,103 @@
+# Post-call voice evaluation and human review queue. Simulated data only.
+voiceEvaluation:
+  id: EV-88067
+  customer: Kumar R.
+  agent: Hafiz
+  ticket: DEMO-103154
+  rubric: QA-Voice v2.7
+  model: airis-distilled v1.4
+  confidence: 0.88
+  score: 83
+  transcript:
+    - t: 00:02
+      who: Agent
+      text: Good afternoon, Kirana Mobile, this is Hafiz. How can I help?
+    - t: 00:08
+      who: Customer
+      text: My internet’s been down since this morning, and I work from home.
+    - t: 00:41
+      who: Agent
+      text: I’ll verify your account first. Can you confirm your date of birth and postcode?
+    - t: 00:55
+      who: Customer
+      text: "[answer: date of birth], [answer: postcode]."
+    - t: 01:30
+      who: Agent
+      text: Thank you. I can see an outage in your area, Taman Desa. Engineers are on site.
+    - t: 02:47
+      who: Agent
+      text: I’ve also reset your line from our side, so it reconnects once the outage clears.
+    - t: 03:58
+      who: Customer
+      text: It’s back now, thank you.
+    - t: 04:12
+      who: Agent
+      text: Great. I will call you back by 5 pm today to confirm it is stable.
+    - t: 05:40
+      who: Agent
+      text: I’m sorry for the trouble this morning. Have a good afternoon.
+  criteria:
+    - name: Greeting and Identification
+      result: Met
+      why: Greeted, named himself and the company.
+      evidenceLines:
+        - 0
+    - name: Identity Verification
+      result: Met
+      why: Two approved checks asked before account details were discussed.
+      evidenceLines:
+        - 2
+        - 3
+    - name: Diagnosis
+      result: Met
+      why: Found the area outage and reset the line remotely.
+      evidenceLines:
+        - 4
+        - 5
+    - name: Resolution
+      result: Met
+      why: Customer confirmed the service was back during the call.
+      evidenceLines:
+        - 6
+    - name: Commitments Kept
+      result: Not Met
+      why: Promised a 5 pm callback. No callback task on the ticket and no outbound call logged on 28 Nov.
+      evidenceLines:
+        - 7
+    - name: Courtesy and Empathy
+      result: Met
+      why: Acknowledged the impact on working from home and apologised.
+      evidenceLines:
+        - 1
+        - 8
+reviewQueue:
+  - id: EV-88302
+    ch: Voice
+    agent: Farah
+    conf: "0.74"
+    finding: Identity verification not completed before account changes.
+    ev: Transcript shows no spoken verification before the plan change at 02:10.
+    reason: Verified by OTP
+    over: Verification was done by one-time PIN on the customer’s phone, so it does not appear in the transcript.
+    overNext: "Rubric change proposed: accept a logged OTP event as verification in QA-Voice v2.8."
+    upNext: "Coaching item created for Farah: verify before any account change."
+  - id: EV-88317
+    ch: WhatsApp
+    agent: Daniel
+    conf: "0.69"
+    finding: "Tone: dismissive reply to a frustrated customer."
+    ev: “As I already said, there is nothing more I can do.” at 3:42 pm.
+    reason: Tone acceptable
+    over: Reviewer judged the wording firm but polite.
+    overNext: Logged as a disagreement to recalibrate tone scoring.
+    upNext: "Coaching item created for Daniel: acknowledge frustration before restating limits."
+  - id: EV-88329
+    ch: Email
+    agent: Priya
+    conf: "0.77"
+    finding: "Incomplete resolution: no confirmation the fix worked."
+    ev: Email thread ends after the fix with no reply from the customer.
+    reason: Confirmed by phone
+    over: Customer confirmed the fix on a phone call logged on the ticket.
+    overNext: "Approved knowledge updated: link phone confirmations to the email case."
+    upNext: "Coaching item created for Priya: confirm the fix before closing."

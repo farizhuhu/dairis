@@ -1,0 +1,28 @@
+# Quality and ROI figures for one simulated month (November 2026).
+# headline: results stated in the APICTA submission. Everything else: simulated, replace with real figures before judging.
+month: 2026-11
+headline:
+  source: APICTA submission
+  qaCoverage: { before: "5%", after: "100%" }
+  evaluationsPerMonth: 80000
+  qaTeam: { before: 30, after: 5, redirected: 25 }
+simulated:
+  evaluations: 80412
+  manualBaseline: { qaStaff: 30, interactionsPerMonth: 4000 }
+  exampleQaCostPerPersonRm: 4500
+  spend:
+    - { item: Input tokens, volume: "398.6 M", costRm: 5320 }
+    - { item: Output tokens, volume: "29.4 M", costRm: 860 }
+    - { item: Voice transcription, volume: "240,136 min", costRm: 5760 }
+    - { item: Infrastructure, volume: "", costRm: 3050 }
+  routing:
+    - { route: distilled_only, count: 73594 }
+    - { route: reference_model, count: 5178 }
+    - { route: human_reviewer, count: 1640 }
+  confidenceThreshold: 0.80
+  distillation: { casesCompared: 500, distilledAgreement: 0.912, referenceAgreement: 0.946, distilledCostRm: 0.04, referenceCostRm: 0.10 }
+  calibration: { reviewedCases: 1640, overrides: 144, coachingItems: 38, rubricChangesProposed: 3, knowledgeArticlesUpdated: 6 }
+  improvements:
+    - { fix: Escalated billing tickets assigned within one working day, from: EV-88140, measure: Repeat contacts on escalated billing cases, before: "18.4%", after: "9.7%", status: verified }
+    - { fix: Follow-up task created when a commitment is detected in a call, from: EV-88067, measure: Promised callbacks missed per month, before: "112", after: "21", status: verified }
+    - { fix: Connection faults not closed as Resolved until the customer confirms, from: EV-88213, measure: Reopen rate on connection faults, before: "14.2%", after: "Day 12 of 30", status: measuring }

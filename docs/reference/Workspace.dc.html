@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daisy Agent Workbench</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Source Sans Pro','Source Sans 3',Arial,sans-serif;color:#2E2D36;background:#F7F7F7}
+a{color:#4B30C0}a:hover{color:#3A2496}
+button{font-family:inherit;cursor:pointer;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #BDB1F0;outline-offset:2px}
+@media (min-width:1180px){.wb-root{height:100vh}.wb-body{min-height:0!important;flex-wrap:nowrap!important}.wb-col{min-height:0;overflow-y:auto}}
+</style>
+</helmet>
+<div class="wb-root" style="display: flex; flex-direction: column; min-height: 100vh; font-size: 15px; line-height: 1.35">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #DCDCE4; padding: 8px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<img src="/_blob/8236dbaa8c44afe3d32698d3d0e71bc1" alt="Daisy" style="height: 33px; width: auto">
+<span style="display: inline-flex; align-items: center; gap: 8px; background: #EFECFB; color: #4B30C0; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 13px">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg>
+<span aria-label="Chats in my list">{{ bell }}</span>
+</span>
+<span style="font-size: 13px; font-weight: 700; color: #4B30C0; background: #EFECFB; border: 1px solid #CFC8F2; border-radius: 999px; padding: 5px 12px">Simulated Data · Fictional Malaysian Customers</span>
+<span style="flex: 1"></span>
+<a href="Survey.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Caira Survey Insights</a>
+<a href="Quality.dc.html" style="font-weight: 700; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center">Quality and ROI</a>
+<button type="button" aria-pressed="{{ availStr }}" onClick="{{ toggle }}" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; border: 1px solid #CFC8F2; border-radius: 999px; padding: 4px 16px; font-weight: 700; font-size: 14px; background: {{ stBg }}; color: {{ stInk }}">
+<span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: {{ stDot }}"></span>{{ stLabel }} <span ref="{{ timerRef }}" style="font-weight: 600; font-variant-numeric: tabular-nums">{{ timer }}</span>
+</button>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 14px"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: #ECECEF; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">CH</span>Chiew · Kirana Care EN</span>
+<img src="/_blob/ad0eaaab4d667816997803ec50f28f82" alt="Daythree" style="height: 53px; width: auto">
+</header>
+
+<div class="wb-body" style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 780px">
+
+<nav aria-label="My chats" class="wb-col" style="flex: 1 1 300px; max-width: 340px; min-width: 0; background: #FFFFFF; border-right: 1px solid #DCDCE4; display: flex; flex-direction: column">
+<div style="padding: 12px 14px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 19px; font-weight: 700">My Chats</h1>
+<span style="color: #66666F; font-size: 12.5px; font-weight: 600">{{ slots }}</span>
+</div>
+<div style="margin: 0 14px 10px; border: 1.5px solid #2E2D36; border-radius: 9px; padding: 8px 12px; color: #66666F; font-size: 14px">Search Name Or Number</div>
+<sc-for list="{{ list }}" as="it" hint-placeholder-count="6">
+<sc-if value="{{ it.isSec }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 14px; font-weight: 700; font-size: 14px; background: {{ it.bg }}; color: {{ it.ink }}"><span>{{ it.label }}</span><span>{{ it.count }}</span></div>
+</sc-if>
+<sc-if value="{{ it.isEmpty }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 14px; color: #66666F; font-size: 14px">{{ it.label }}</div>
+</sc-if>
+<sc-if value="{{ it.isRow }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-pressed="{{ it.sel }}" onClick="{{ it.pick }}" style="text-align: left; border: 0; border-bottom: 1px solid #DCDCE4; padding: 11px 14px; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; background: {{ it.bg }}">
+<span aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 50%; background: #ECECEF; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">{{ it.av }}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px">
+<span style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 16px">{{ it.name }}</strong><span style="font-size: 13px; color: #66666F">{{ it.time }}</span></span>
+<span style="color: #66666F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.snip }}</span>
+<span style="display: flex; gap: 6px; flex-wrap: wrap"><span style="border-radius: 999px; padding: 1px 11px; font-size: 13px; font-weight: 600; background: #ECECEF">WhatsApp</span><span style="border-radius: 999px; padding: 1px 11px; font-size: 13px; font-weight: 600; background: {{ it.emoBg }}; color: {{ it.emoInk }}">{{ it.emo }}</span></span>
+<span style="background: {{ it.metaBg }}; color: {{ it.metaInk }}; border-radius: 9px; padding: 6px 10px; font-size: 13px">{{ it.meta }}</span>
+</span>
+</button>
+</sc-if>
+</sc-for>
+</nav>
+
+<main style="flex: 999 1 440px; min-width: 0; min-height: 0; background: #F7F7F7; display: flex; flex-direction: column">
+<sc-if value="{{ noChat }}" hint-placeholder-val="{{ false }}">
+<div style="margin: auto; padding: 32px; text-align: center; color: #66666F; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px">
+<svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#4B30C0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>
+<strong style="font-size: 21px; color: #2E2D36">{{ emptyTitle }}</strong>
+<span>{{ emptyText }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ hasChat }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; display: flex; flex-direction: column; min-height: 0">
+<div style="padding: 10px 16px; background: #F0F1F6; border-bottom: 1px solid #DCDCE4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<span aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 50%; background: #ECECEF; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">{{ av }}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px">
+<button type="button" aria-label="Show customer name for three seconds" onClick="{{ revName }}" style="border: 0; border-bottom: 1.5px dotted #66666F; border-radius: 4px; padding: 0 4px; margin-left: -4px; font-size: 19px; font-weight: 700; background: {{ nameBg }}">{{ name }}</button>
+<span style="font-size: 14px; color: #66666F">WhatsApp · <button type="button" aria-label="Show phone number for three seconds" onClick="{{ revPhone }}" style="border: 0; border-bottom: 1.5px dotted #66666F; border-radius: 4px; padding: 0 4px; font-size: 14px; color: #2E2D36; background: {{ phoneBg }}">{{ phone }}</button></span>
+</span>
+<span style="text-align: right; font-size: 13px; color: #66666F">Emotion<strong style="display: block; font-size: 14px; color: {{ emoInk }}">{{ emotion }}</strong></span>
+<span style="border: 1.5px solid #2E2D36; border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: 14px">{{ tickets }}</span>
+</div>
+<div style="display: flex; gap: 8px; padding: 8px 16px 0; flex-wrap: wrap">
+<span style="background: #FCF1DA; color: #8A5A09; border-radius: 999px; padding: 2px 12px; font-size: 13px; font-weight: 700">Assigned to Chiew · Daisy Queue: General</span>
+<span style="background: {{ stripBg }}; color: {{ stripInk }}; border-radius: 999px; padding: 2px 12px; font-size: 13px; font-weight: 700">{{ strip }}</span>
+</div>
+<div style="margin: 8px 16px 0; border: 1px solid #DCDCE4; background: #FFFFFF; border-radius: 12px; padding: 8px 12px; font-size: 13.5px; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 13.5px">{{ gate }}</strong>
+<sc-if value="{{ gateLocked }}" hint-placeholder-val="{{ false }}">
+<span>Name, phone and account details stay masked, and cannot be revealed, until the customer passes three approved questions.</span>
+</sc-if>
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="5">
+<div style="display: flex; gap: 14px; align-items: baseline">
+<span style="flex: 0 0 110px; color: #66666F">{{ row.k }}</span>
+<sc-if value="{{ row.isMask }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="{{ row.aria }}" onClick="{{ row.reveal }}" style="border: 0; border-bottom: 1.5px dotted #66666F; border-radius: 4px; padding: 1px 6px; font-size: 13.5px; font-weight: 600; font-family: ui-monospace, Consolas, Menlo, monospace; background: {{ row.bg }}">{{ row.v }}</button>
+</sc-if>
+<sc-if value="{{ row.isPlain }}" hint-placeholder-val="{{ true }}">
+<span style="font-weight: 600">{{ row.v }}</span>
+</sc-if>
+</div>
+</sc-for>
+<span style="text-align: right; font-size: 11.5px; color: #66666F">Masked items show for 3 seconds when clicked, one at a time. Every reveal is audited.</span>
+</div>
+<div aria-live="polite" class="wb-col" ref="{{ transRef }}" style="flex: 1 1 0; min-height: 120px; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ msgs }}" as="m" hint-placeholder-count="4">
+<sc-if value="{{ m.isC }}" hint-placeholder-val="{{ true }}">
+<div style="align-self: flex-start; max-width: 80%; background: #FFFFFF; border: 1.5px solid #DCDCE4; border-radius: 14px; padding: 9px 14px; font-family: {{ m.font }}">{{ m.text }}<span style="display: block; font-size: 12px; color: #66666F; margin-top: 2px">{{ m.time }}</span></div>
+</sc-if>
+<sc-if value="{{ m.isA }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; gap: 3px; align-items: flex-end">
+<div style="background: #5D3FD3; color: #FFFFFF; border-radius: 14px; padding: 9px 14px">{{ m.text }}</div>
+<span style="font-size: 13px; color: #0A5A9C; font-weight: 600">{{ m.tag }} {{ m.time }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ m.isAI }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: stretch; margin: 0 3%; background: #FCF1DA; border: 1.5px dashed #E0A526; border-radius: 14px; padding: 9px 14px">
+<span style="font-weight: 700; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; color: #8A5A09"><span>{{ m.tag }}</span><span>{{ m.time }}</span></span>{{ m.text }}
+</div>
+</sc-if>
+</sc-for>
+<sc-if value="{{ typing }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-start; font-size: 13px; color: #66666F; padding: 2px 6px">Customer is typing…</div>
+</sc-if>
+</div>
+<sc-if value="{{ hasBlock }}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="margin: 0 16px 8px; border: 1.5px solid #C8102E; background: #FBECEE; border-radius: 14px; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px">
+<strong style="color: #C8102E; font-size: 15px; display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>Message Blocked: this makes a promise we cannot confirm.</strong>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<div style="flex: 1 1 200px; border: 1px solid #C8102E; border-radius: 10px; padding: 6px 10px; background: #FFFFFF; font-size: 13.5px"><strong style="display: block; font-size: 12px; color: #66666F">Original</strong>{{ blockOrig }}</div>
+<div style="flex: 1 1 200px; border: 1px solid #5D3FD3; border-radius: 10px; padding: 6px 10px; background: #FFFFFF; font-size: 13.5px"><strong style="display: block; font-size: 12px; color: #4B30C0">Articulator AI Rewrite</strong>{{ blockNew }}</div>
+</div>
+</div>
+</sc-if>
+<div style="border-top: 1px solid #DCDCE4; background: #FFFFFF; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px">
+<div aria-label="Reply" style="min-height: 62px; box-sizing: border-box; border: 1.5px solid #2E2D36; border-radius: 9px; padding: 9px 12px; color: {{ draftInk }}">{{ draft }}</div>
+<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+<span style="flex: 1; min-width: 0; font-size: 13px; color: #66666F">The simulator plays the customer side.</span>
+<sc-if value="{{ hasNext }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ next }}" style="min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: #5D3FD3; color: #FFFFFF; font-size: 14.5px; font-weight: 700">{{ cta }}</button>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+</main>
+
+<aside aria-label="Airis" class="wb-col" style="flex: 1 1 400px; max-width: 480px; min-width: 0; background: #E9E9EE; border-left: 1px solid #DCDCE4; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px">
+<div style="background: #FFFFFF; padding: 12px 18px; display: flex; gap: 14px; align-items: center; border-bottom: 1px solid #DCDCE4">
+<img src="/_blob/54f2b46e5bcd04ab40a6981ff37bb3ee" alt="Airis" style="height: 34px; width: auto">
+<span style="font-size: 14px; color: #66666F">{{ airisLine }}</span>
+</div>
+<sc-for list="{{ cards }}" as="card" hint-placeholder-count="4">
+<section style="margin: 0 18px; background: {{ card.bg }}; border: 1.5px solid {{ card.bd }}; border-radius: 14px; padding: 10px 16px; font-size: 14.5px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 700; display: flex; gap: 8px; align-items: center; justify-content: space-between"><span>{{ card.title }}</span><span style="font-size: 13px; font-weight: 600; color: #66666F">{{ card.rt }}</span></h2>
+<sc-if value="{{ card.hasBody }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 6px 0 0; white-space: pre-line">{{ card.body }}</p>
+</sc-if>
+</section>
+</sc-for>
+</aside>
+</div>
+
+<footer style="background: #FFFFFF; border-top: 1px solid #DCDCE4; padding: 8px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px">
+<strong style="color: #4B30C0">Chat Simulator</strong>
+<span>{{ simLine }}</span>
+<span style="flex: 1; min-width: 200px; font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 12.5px; color: #2E2D36; background: #F7F7F7; border: 1px solid #DCDCE4; border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere">{{ log }}</span>
+<sc-if value="{{ canSend }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ sendNow }}" style="min-height: 44px; padding: 0 16px; border: 1.5px solid #5D3FD3; border-radius: 999px; background: #FFFFFF; color: #4B30C0; font-size: 13.5px; font-weight: 700">Send Next Chat Now</button>
+</sc-if>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"arrivalSeconds":{"editor":"int","default":6,"min":2,"max":30,"unit":"s"},"$preview":{"width":1440,"height":960}}'>
+/* API-shaped by design: every state change goes through SimAPI below. Today SimAPI is a local scripted adapter.
+   To go live, replace its three methods with calls to a backend that holds the model key:
+   POST /v1/agents/{id}/status  ·  GET /v1/chats/next (or event chat.assigned)  ·  POST /v1/chats/{id}/actions  ·  POST /v1/chats/{id}/reveal
+   Responses carry { messages[], airis{ summary, emotion, verify, suggestion, check, scenario, tasks, ticket } }. */
+const P = 'Passed By Airis';
+const SCRIPT = [
+{ id: 'C-1001', survey: ['Sent by Email', 'ok', 'Case resolved, so Caira emailed the survey to the customer. Caira reads the reply from the survey mailbox and links the score and comments to this case.'], closeLabel: 'Chat Closed · Resolved', av: 'NA', name: 'N•••• A.', full: 'Nadia Aziz', phone: '+60 12-••• 0123', phoneFull: '+60 12-000 0123', nric: '900314-18-••••', nricFull: '900314-18-5126', needsVerify: true, time: '9:42',
+summary: 'Path: Language › Main menu › Bill › Roaming help › Agent\nSummary: Asked about roaming for Tokyo trip; bill RM 89.00 checked\nIntent: roaming_activation\nLanguage: English',
+journey: ['2 contacts · 2 channels · 8 days', '2 Dec · Email · Asked why the bill was RM 89.00 · Resolved (DEMO-103871)\n28 Nov · WhatsApp self-service · Checked balance · No agent needed\nToday · WhatsApp · Roaming for Tokyo trip'],
+caseCheck: ['New Case', 'ok', 'Verdict: new case, linked to DEMO-103871 for context only.\nWhy: the earlier ticket was a bill amount query and it was resolved. Today\u2019s intent is roaming activation, with no shared fault or complaint.\nAction: open a new ticket. Do not reopen DEMO-103871.\nConfidence: 94%'],
+acct: [['Account', 'Kirana Postpaid 89'], ['Billing Postcode', '50450 Kuala Lumpur'], ['Roaming', 'Off · Add-on: Asia Roam 7D']],
+steps: [
+{ reply: [['c', 'I’m going to Tokyo next week, will my data work?']], set: { emotion: 'Calm' }, api: 'event chat.assigned { chat: "C-1001", channel: "whatsapp" } · GET /v1/customers/K-7741/journey → airis.case_check: "new"' },
+{ auto: true, add: [['ai', 'Hi, I’m Chiew from Kirana Mobile. I can see you asked about roaming for Tokyo. Are you still there?', 'Airis To Customer · Pulse Check Greeting, Sent For Chiew']], reply: [['c', 'Yes, I’m here.']], set: { task: 'Verify Identity|Needed for: roaming activation' }, cta: 'Verify Identity', api: 'POST /v1/chats/C-1001/actions { type: "pulse_check", auto: true } → 200 sent_for: "chiew"' },
+{ add: [['ai', 'To protect your account I need three quick checks: date of birth, last 4 digits of your NRIC and billing postcode.', 'Airis To Customer · Verify Identity, Sent For Chiew']], reply: [['tok', '[answer: date of birth]'], ['tok', '[answer: NRIC last 4]'], ['tok', '[answer: postcode]']], set: { verify: true, task: 'Verify Identity|Verified · 3 of 3 checks', sug: 'Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.' }, cta: 'Use Suggested Reply', draft: 'Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.', api: 'POST /v1/chats/C-1001/actions { type: "verify_identity" } → airis.verify: { passed: 3, of: 3, values: "tokens only" }' },
+{ add: [['a', 'Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.', P]], reply: [['c', 'How much is it? I don’t want a huge bill.']], set: { emotion: 'Concerned' }, cta: 'Send', draft: 'I guarantee you won’t pay anything extra.', api: 'POST /v1/chats/C-1001/messages → airis.check: "passed"' },
+{ set: { block: ['I guarantee you won’t pay anything extra.', 'Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.'] }, cta: 'Use Rewrite', draft: 'Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.', api: 'POST /v1/chats/C-1001/messages → airis.check: "blocked", reason: "unconfirmed_promise", rewrite: ready' },
+{ add: [['a', 'Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.', 'Articulator AI · ' + P]], reply: [['c', 'Great, that’s clear. Please go ahead!']], set: { emotion: 'Positive', scen: 'Roaming activation|91', task: 'Schedule Asia Roam 7D|Scheduled 20 Nov' }, cta: 'Close Chat', api: 'POST /v1/chats/C-1001/messages → airis.check: "passed" · airis.scenario: { name: "roaming_activation", confidence: 0.91 }' },
+{ set: { ticket: 'Channel: WhatsApp\nCase: New ticket DEMO-104233, linked to DEMO-103871\nCustomer: Nadia A. (verified, Airis 3 of 3)\nCategory: Roaming › Activation\nSummary: Travelling to Tokyo. Verified 3 of 3. Asia Roam 7D scheduled from 20 Nov. Price explained; one draft blocked and rewritten.\nInteraction: 11 messages attached · IMR path attached\nClose reason: Resolved' }, api: 'POST /v1/chats/C-1001/close { reason: "resolved" } → case: { action: "new", ticket: "DEMO-104233", linked: "DEMO-103871" }, airis.ticket_draft: ready · POST /v1/surveys { channel: "email" } → 202' }
+] },
+{ id: 'C-1002', survey: ['Held · Case Open', 'amber', 'No survey yet. Her survey reply of 2 Dec scored 1 of 5 and said the fault was not fixed. Caira sends a new survey only after the technician confirms the fix.'], closeLabel: 'Chat Closed · Case Open, Technician Booked', av: 'ML', name: 'Mei Ling T.', full: 'Tan Mei Ling', phone: '+60 17-••• 2096', phoneFull: '+60 17-000 2096', nric: '950611-19-••••', nricFull: '950611-19-5084', needsVerify: false, time: '9:44',
+summary: 'Path: Language › Main menu › Broadband › Connection help › Agent\nSummary: Home WiFi drops every evening; restart already tried\nIntent: connection_fault\nLanguage: English',
+journey: ['5 contacts · 4 channels · 6 days', '1 Dec · Live Chat · WiFi drops in the evening · Closed as Resolved after restart advice (DEMO-103655)\n2 Dec · Survey reply by email · Scored 1 of 5: “it is NOT fixed” · Caira marked the ticket as disputed\n3 Dec · Email · Says WiFi is still dropping · Not answered, 3 days old\n5 Dec · Facebook comment · Public complaint, redirected to WhatsApp\nToday · WhatsApp · Same fault, already restarted'],
+caseCheck: ['Reopened Case', 'amber', 'Verdict: reopen DEMO-103655. This is not a new case.\nWhy: same fault, same service address, back within 5 days of a ticket closed as Resolved, the symptom is unchanged, and her survey reply already disputed the closure. The customer has moved across four channels without a fix.\nAction: reopen and raise priority, merge the unanswered email of 3 Dec, and do not ask for another restart.\nConfidence: 96%'],
+acct: [['Account', 'Kirana Fibre 300'], ['Service Address', '56000 Cheras, Kuala Lumpur']],
+steps: [
+{ reply: [['c', 'My home WiFi keeps dropping every evening. I already restarted the router.']], set: { emotion: 'Concerned' }, api: 'event chat.assigned { chat: "C-1002", channel: "whatsapp" } · GET /v1/customers/K-5120/journey → airis.case_check: "reopen DEMO-103655"' },
+{ auto: true, add: [['ai', 'Hi, I’m Chiew from Kirana Mobile. I can see you’ve contacted us about your WiFi three times this week and it is still not fixed. I’m sorry. Are you still there?', 'Airis To Customer · Pulse Check Greeting, Sent For Chiew']], reply: [['c', 'Yes, still here.']], set: { sug: 'You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now.', task: 'Run Line Check|Do not ask for another restart' }, cta: 'Use Suggested Reply', draft: 'You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now.', api: 'POST /v1/chats/C-1002/actions { type: "pulse_check", auto: true } → airis.suggestion: ready' },
+{ add: [['a', 'You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now.', P]], reply: [['c', 'OK. It happens around 8 pm every night.']], set: { emotion: 'Calm', scen: 'Intermittent evening connection|87', task: 'Book Technician Visit|Remote fix already failed once' }, cta: 'Send', draft: 'The line check shows the signal dipping every evening, so a restart won’t fix it. I’ve booked a technician for tomorrow, 10 am to 12 pm.', api: 'POST /v1/chats/C-1002/messages → airis.check: "passed" · airis.scenario: { confidence: 0.87 }' },
+{ add: [['a', 'The line check shows the signal dipping every evening, so a restart won’t fix it. I’ve booked a technician for tomorrow, 10 am to 12 pm.', P]], reply: [['c', 'Finally. Thank you for not making me explain it all again.']], set: { emotion: 'Positive' }, cta: 'Close Chat', api: 'POST /v1/chats/C-1002/messages → airis.check: "passed"' },
+{ set: { ticket: 'Channel: WhatsApp\nCase: DEMO-103655 reopened and kept open, no new ticket. Email of 3 Dec merged.\nCustomer: Mei Ling T.\nCategory: Broadband › Intermittent Connection\nSummary: Evening drops around 8 pm, fourth contact in six days. Line check confirms signal dips. Technician booked for tomorrow, 10 am to 12 pm.\nClose reason: Pending Technician Visit · case stays open until the fix is confirmed' }, api: 'POST /v1/chats/C-1002/close { reason: "pending_technician" } → case: { action: "reopened", status: "open", ticket: "DEMO-103655", merged: ["email 3 Dec"] }, airis.ticket_draft: ready' }
+] },
+{ id: 'C-1003', survey: ['Not Sent', 'amber', 'No survey for this contact: the chat was closed under the abuse policy and the case is still open. Caira sends the survey when the SIM is delivered and the case is resolved.'], closeLabel: 'Chat Closed By Airis · Abuse Policy', av: 'JL', name: 'Jason L.', full: 'Jason Lim', sub: 'WhatsApp · +60 16-••• 7350', phone: '+60 16-••• 7350', phoneFull: '+60 16-000 7350', nric: '880730-20-••••', nricFull: '880730-20-5317', needsVerify: false, time: '9:46',
+summary: 'Path: Language › Main menu › SIM › Replacement status › Agent\nSummary: Waiting five days for a replacement SIM\nIntent: sim_delivery_status\nLanguage: English',
+journey: ['3 contacts · 2 channels · 6 days', '30 Nov · Voice call · Reported lost SIM, replacement ordered (DEMO-103402, still open)\n4 Dec · WhatsApp self-service · Checked delivery status · No agent needed\nToday · WhatsApp · Asks where the SIM is'],
+caseCheck: ['Follow-Up on Open Case', 'ok', 'Verdict: follow-up on DEMO-103402, which is still open. Not new, not a reopen.\nWhy: same order, nothing was closed, and the customer is chasing delivery.\nAction: attach this chat to DEMO-103402 and update it. Do not create a second ticket.\nConfidence: 97%'],
+acct: [['Account', 'Kirana Prepaid'], ['Delivery Address', '10400 George Town, Pulau Pinang']],
+steps: [
+{ reply: [['c', 'Still waiting for the new SIM. It’s been 5 days. This is ridiculous.']], set: { emotion: 'Concerned' }, api: 'event chat.assigned { chat: "C-1003", channel: "whatsapp" } · GET /v1/customers/K-3388/journey → airis.case_check: "follow_up DEMO-103402"' },
+{ auto: true, add: [['ai', 'Hi, I’m Chiew from Kirana Mobile. I can see you’re waiting for a replacement SIM. Are you still there?', 'Airis To Customer · Pulse Check Greeting, Sent For Chiew']], reply: [['c', 'Yes. You people are useless. [abusive language removed]']], set: { emotion: 'Angry', abuse: ['Abusive Language Detected', 'Warning 1 of 2 going out', 'Airis detected abusive language aimed at the agent. A respectful first warning is going out under the abuse policy. You do not have to answer the abuse.'] }, api: 'POST /v1/chats/C-1003/actions { type: "pulse_check", auto: true } → 200 · event airis.abuse_detected { count: 1 }' },
+{ auto: true, add: [['ai', 'I want to help you get your SIM, Jason. Please keep our conversation respectful so we can sort this out together. This is a first reminder.', 'Airis To Customer · Respectful Warning 1 of 2']], reply: [['c', 'Fine. So where is my SIM?']], set: { emotion: 'Concerned', abuse: ['Warning 1 of 2 Sent', 'Customer continued without abuse', 'First warning sent and logged. The customer carried on without abusive language, so the chat continues as normal.'], task: 'Check Courier Status|Dispatched 3 Dec' }, cta: 'Send', draft: 'Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.', api: 'POST /v1/chats/C-1003/interventions { type: "abuse_warning", number: 1 } → 200 logged' },
+{ add: [['a', 'Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.', P]], reply: [['c', 'Not good enough. [abusive language removed] You are all idiots.']], set: { emotion: 'Angry', abuse: ['Abuse Continued', 'Final warning going out', 'Abusive language again after the first warning. Airis is sending the second and final warning.'], support: 'Your supervisor has been alerted and can join this chat. Airis is handling the warnings, so you do not need to reply to abusive messages. Take a short break after this chat if you need one.' }, api: 'POST /v1/chats/C-1003/messages → airis.check: "passed" · event airis.abuse_detected { count: 2 } · supervisor_alert: sent' },
+{ auto: true, add: [['ai', 'I understand the delay is frustrating. I do need our conversation to stay respectful. This is a final reminder: if the abusive language continues, this chat will be closed.', 'Airis To Customer · Respectful Warning 2 of 2']], reply: [['c', '[abusive language removed]']], set: { abuse: ['Abuse After Two Warnings', 'Closing under policy', 'Two warnings given and the abuse continued. Airis is closing the chat politely under the defined policy.'] }, api: 'POST /v1/chats/C-1003/interventions { type: "abuse_warning", number: 2 } → 200 logged' },
+{ auto: true, add: [['ai', 'We are closing this chat now under our respectful communication policy. Your SIM order is still active and the tracking link has been sent. You are welcome to contact us again at any time.', 'Airis To Customer · Polite Closure Under Policy']], set: { abuse: ['Chat Closed Under Abuse Policy', 'Incident INC-2026-0412 logged', 'Airis closed the chat politely after two warnings, logged the incident with the transcript as evidence, and alerted the supervisor. The SIM order itself is not affected.'], ticket: 'Channel: WhatsApp\nCase: Attached to open ticket DEMO-103402, no new ticket.\nCustomer: Jason L.\nCategory: SIM › Replacement Delivery\nSummary: Replacement SIM dispatched 3 Dec, tracking link sent. Abusive language; two warnings given; chat closed under policy.\nIncident: INC-2026-0412 logged, supervisor alerted\nClose reason: Closed Under Abuse Policy · case stays open until the SIM is delivered' }, api: 'POST /v1/chats/C-1003/close { reason: "abuse_policy", warnings: 2 } → incident: "INC-2026-0412", supervisor_alert: sent, case: { action: "attached", status: "open", ticket: "DEMO-103402" }' }
+] }
+];
+class Component extends DCLogic {
+/* One synchronous store, so a click and a simulator event in the same instant cannot overwrite each other. */
+st() { return this.zzStore || (this.zzStore = {}); }
+zzCommit(patch) { Object.assign(this.st(), patch); this.zzVer = (this.zzVer || 0) + 1; this.setState({ n: this.zzVer }); }
+/* ---- SimAPI: the only place that changes data. Swap these three for real endpoints. ---- */
+apiSetStatus(avail) {
+const now = Date.now();
+this.zzCommit({ avail, since: now, nextAt: now + 2500, log: 'POST /v1/agents/chiew/status { status: "' + (avail ? 'available' : 'offline') + '" } → 200' });
+}
+apiNextChat() {
+const s = this.st(); const n = s.arrived || 0;
+if (n >= SCRIPT.length) return;
+const c = SCRIPT[n]; const chats = Object.assign({}, s.chats || {}); chats[c.id] = { i: 0, r: true };
+this.zzCommit({ arrived: n + 1, chats, sel: s.sel || c.id, nextAt: Date.now() + (this.props.arrivalSeconds ?? 6) * 1000, log: c.steps[0].api });
+this.settle(c.id);
+}
+/* Steps marked auto are Airis acting by itself (Pulse Check, abuse warnings, policy closure). */
+settle(id) { const c = SCRIPT.find((x) => x.id === id); const cur = (this.st().chats || {})[id]; const nxt = c && cur && c.steps[cur.i + 1]; if (nxt && nxt.auto) setTimeout(() => this.apiAction(id, true), 1600); }
+apiAction(id, auto) {
+const s = this.st(); const c = SCRIPT.find((x) => x.id === id); const cur = (s.chats || {})[id];
+if (!c || !cur || cur.i >= c.steps.length - 1 || !cur.r) return;
+const nxt = c.steps[cur.i + 1];
+if (!!auto !== !!nxt.auto) return;
+const step = c.steps[cur.i + 1]; const wait = !!(step.reply && step.reply.length);
+const chats = Object.assign({}, s.chats); chats[id] = { i: cur.i + 1, r: !wait };
+this.zzCommit({ chats, log: step.api });
+if (wait) setTimeout(() => { const t = this.st(); const cs = Object.assign({}, t.chats); cs[id] = { i: cur.i + 1, r: true }; this.zzCommit({ chats: cs, log: 'event message.received { chat: "' + id + '", from: "customer" } · airis.updated' }); this.settle(id); }, cur.i === 0 ? 3500 : 1900);
+else this.settle(id);
+}
+apiReveal(id, field) {
+const tok = ((this.st().rev || {}).tok || 0) + 1;
+this.zzCommit({ rev: { id, field, tok }, log: 'POST /v1/chats/' + id + '/reveal { field: "' + field + '", ttl_seconds: 3 } → 200 audited' });
+clearTimeout(this.zzRv);
+this.zzRv = setTimeout(() => { if ((this.st().rev || {}).tok === tok) this.zzCommit({ rev: null }); }, 3000);
+}
+componentDidMount() {
+this.zzIv = setInterval(() => {
+const s = this.st();
+if (s.avail && (s.arrived || 0) < SCRIPT.length && Date.now() >= (s.nextAt || 0)) this.apiNextChat();
+else if (s.avail && this.zzTimerEl) this.zzTimerEl.textContent = this.clock();
+}, 1000);
+}
+clock() { const s = this.st(); const el = s.avail ? Math.floor((Date.now() - (s.since || Date.now())) / 1000) : 0; const pad = (n) => (n < 10 ? '0' : '') + n; return s.avail ? pad(Math.floor(el / 60)) + ':' + pad(el % 60) : ''; }
+componentDidUpdate() {
+const n = this.zzTr ? this.zzTr.childElementCount : 0;
+if (this.zzTr && (n !== this.zzLastN || this.zzTr !== this.zzLastEl)) { this.zzTr.scrollTop = this.zzTr.scrollHeight; this.zzLastN = n; this.zzLastEl = this.zzTr; }
+}
+componentWillUnmount() { clearInterval(this.zzIv); clearTimeout(this.zzRv); }
+renderVals() {
+const s = this.st(); const avail = !!s.avail; const chats = s.chats || {}; const arrived = s.arrived || 0;
+const EMO = { Calm: ['#E3F1FB', '#0A5A9C'], Concerned: ['#FCF1DA', '#8A5A09'], Positive: ['#D9F2E3', '#1B6B3A'], Angry: ['#FBECEE', '#A30D25'] };
+const view = (c) => {
+const cur = chats[c.id]; const msgs = []; const trend = []; let verify = false, scen = '', task = '', ticket = '', sug = '', block = null, checked = 0, blocked = 0, min = 0, abuse = null, support = '';
+for (let j = 0; j <= cur.i; j++) {
+const st = c.steps[j]; const live = j === cur.i;
+const put = (m) => { min += 1; msgs.push({ isC: m[0] === 'c' || m[0] === 'tok', isA: m[0] === 'a', isAI: m[0] === 'ai', text: m[1], tag: m[2] || '', time: '9:' + (41 + Math.floor(min / 2)), font: m[0] === 'tok' ? 'ui-monospace, Consolas, monospace' : 'inherit' }); if (m[0] === 'a') checked += 1; };
+(st.add || []).forEach(put);
+if (!live || cur.r) (st.reply || []).forEach(put);
+const set = st.set || {};
+if (set.emotion && (!live || cur.r)) trend.push(set.emotion);
+if (set.verify && (!live || cur.r)) verify = true;
+if (set.scen && (!live || cur.r)) scen = set.scen;
+if (set.task) task = set.task;
+if (set.ticket) ticket = set.ticket;
+if (set.abuse && (!live || cur.r || !st.reply)) abuse = set.abuse;
+if (set.support && (!live || cur.r)) support = set.support;
+if (set.block) blocked += 1;
+if (live) { sug = cur.r ? (set.sug || '') : ''; block = set.block || null; }
+}
+const closed = cur.i === c.steps.length - 1;
+const step = c.steps[cur.i];
+const section = closed ? 'ended' : (cur.i === 0 || (cur.i === 1 && !cur.r)) ? 'pulse' : 'active';
+return { abuse, support, c, cur, msgs, trend, emotion: trend[trend.length - 1] || 'Calm', verify, scen, task, ticket, sug, block, checked, blocked, closed, step, section };
+};
+const views = SCRIPT.slice(0, arrived).map(view);
+const sel = views.find((v) => v.c.id === s.sel) || null;
+const list = [];
+const sec = (label, key, bg, ink, empty) => {
+const rows = views.filter((v) => v.section === key);
+list.push({ isSec: true, label, count: rows.length, bg, ink });
+if (!rows.length) list.push({ isEmpty: true, label: empty });
+rows.forEach((v) => { const on = sel && sel.c.id === v.c.id; const last = v.msgs[v.msgs.length - 1];
+list.push({ isRow: true, av: v.c.av, name: v.c.name, time: last ? last.time : v.c.time, snip: last ? last.text : '', emo: v.emotion, emoBg: EMO[v.emotion][0], emoInk: EMO[v.emotion][1], sel: on ? 'true' : 'false', bg: on ? '#F2F0FB' : '#FFFFFF',
+meta: v.closed ? v.c.closeLabel : key === 'pulse' ? 'Waiting For Customer · No Chat Slot Used Yet' : !v.cur.r ? 'Waiting For Customer' : (v.c.steps[v.cur.i + 1] || {}).auto ? 'Airis Is Responding' : 'Your Turn', metaBg: key === 'pulse' ? '#FCF1DA' : '#F7F7F7', metaInk: key === 'pulse' ? '#8A5A09' : '#66666F',
+pick: () => this.zzCommit({ sel: v.c.id }) }); });
+};
+sec('Active Chats', 'active', '#D9F2E3', '#1B6B3A', 'No active chats.');
+list.push({ isSec: true, label: 'Kept Warm By AI', count: 0, bg: '#ECF8F1', ink: '#1B6B3A' }, { isEmpty: true, label: 'No chats kept warm.' });
+sec('Pulse Check', 'pulse', '#FBE9C4', '#7D5200', 'No chats waiting on a customer.');
+sec('Ended Chats', 'ended', '#4A4B4F', '#FFFFFF', 'No ended chats yet.');
+const cards = [];
+const card = (title, body, rt, tone) => cards.push({ title, body: body || '', hasBody: !!body, rt: rt || '', bg: tone === 'amber' ? '#FCF1DA' : tone === 'ok' ? '#ECF8F1' : tone === 'bad' ? '#FBECEE' : '#FFFFFF', bd: tone === 'amber' ? '#E0A526' : tone === 'ok' ? '#1E7A3E' : tone === 'bad' ? '#C8102E' : '#DCDCE4' });
+if (sel) {
+if (sel.ticket) card('Ticket · Airis Draft', sel.ticket, 'Saved', 'ok');
+if (sel.abuse) card('Abuse Intervention · ' + sel.abuse[0], sel.abuse[2], sel.abuse[1], 'bad');
+if (sel.support) card('Agent Support Check', sel.support, 'Supervisor alerted', 'amber');
+if (sel.closed) card('Caira Survey', sel.c.survey[2], sel.c.survey[0], sel.c.survey[1]);
+card('Case Check · ' + sel.c.caseCheck[0], sel.c.caseCheck[2], 'Airis read ' + sel.c.journey[0].split(' · ')[0], sel.c.caseCheck[1]);
+card('Customer Journey', sel.c.journey[1], sel.c.journey[0].split(' · ').slice(1).join(' · '));
+card('Handover Summary', sel.c.summary);
+if (sel.task) { const t = sel.task.split('|'); card('Tasks', t[0], t[1], sel.verify || sel.closed ? 'ok' : 'amber'); }
+if (sel.sug) card('Advice For You', 'Suggested Reply\n' + sel.sug, 'Use', 'amber');
+if (sel.scen) { const sc = sel.scen.split('|'); card('Scenario Identified', sc[0] + '\nAiris names a scenario once confidence reaches 85%.', sc[1] + '% · High Confidence', 'ok'); }
+card('Emotion Trend', sel.trend.join(' → '), sel.emotion);
+card('Your Messages', '', sel.checked + ' Checked · ' + sel.blocked + ' Blocked');
+}
+const el = avail ? Math.floor((Date.now() - (s.since || Date.now())) / 1000) : 0;
+const pad = (n) => (n < 10 ? '0' : '') + n;
+const queued = SCRIPT.length - arrived;
+const hasNext = !!sel && !sel.closed && sel.cur.r && !!sel.step.cta;
+const emo = sel ? sel.emotion : 'Calm';
+const rev = s.rev || {};
+const shown = (f) => !!sel && rev.id === sel.c.id && rev.field === f;
+const locked = !!sel && sel.c.needsVerify && !sel.verify;
+const rows = [];
+if (sel && !locked) {
+const mask = (k, f, masked, full) => rows.push({ k, isMask: true, isPlain: false, v: shown(f) ? full : masked, bg: shown(f) ? '#DFD9F6' : '#F7F7F7', aria: 'Show ' + k + ' for three seconds', reveal: () => this.apiReveal(sel.c.id, f) });
+mask('Name', 'name', sel.c.name, sel.c.full);
+if (sel.verify) mask('NRIC', 'nric', sel.c.nric, sel.c.nricFull);
+else rows.push({ k: 'NRIC', v: 'Not shown: no identity check needed for this request', isMask: false, isPlain: true });
+mask('Phone', 'phone', sel.c.phone, sel.c.phoneFull);
+sel.c.acct.forEach((a) => rows.push({ k: a[0], v: a[1], isMask: false, isPlain: true }));
+}
+return {
+transRef: (el) => { if (el) this.zzTr = el; }, timerRef: (el) => { if (el) this.zzTimerEl = el; },
+bell: arrived, availStr: avail ? 'true' : 'false', toggle: () => this.apiSetStatus(!avail),
+stLabel: avail ? 'Available' : 'Offline · Go Available', timer: this.clock(), stBg: avail ? '#D9F2E3' : '#ECECEF', stInk: avail ? '#1B6B3A' : '#2E2D36', stDot: avail ? '#1E9A52' : '#66666F',
+slots: 'Using ' + views.filter((v) => v.section === 'active').length + ' Of 3 Chat Slots', list,
+noChat: !sel, hasChat: !!sel,
+emptyTitle: avail ? 'Waiting For A Chat' : 'You Are Offline',
+emptyText: avail ? 'Airis starts reading and checking as soon as a chat is assigned.' : 'Set your status to Available and the chat simulator starts sending WhatsApp chats to your list.',
+av: sel ? sel.c.av : '', name: sel ? (shown('name') ? sel.c.full : sel.c.name) : '', nameBg: shown('name') ? '#DFD9F6' : 'transparent', phone: sel ? (shown('phone') ? sel.c.phoneFull : sel.c.phone) : '', phoneBg: shown('phone') ? '#DFD9F6' : 'transparent',
+revName: () => sel && (locked ? this.zzCommit({ log: 'POST /v1/chats/' + sel.c.id + '/reveal { field: "name" } → 403 verify_identity_required' }) : this.apiReveal(sel.c.id, 'name')), revPhone: () => sel && (locked ? this.zzCommit({ log: 'POST /v1/chats/' + sel.c.id + '/reveal { field: "phone" } → 403 verify_identity_required' }) : this.apiReveal(sel.c.id, 'phone')), rows, gateLocked: locked,
+emotion: emo, emoInk: emo === 'Concerned' ? '#8A5A09' : emo === 'Positive' ? '#1E7A3E' : emo === 'Angry' ? '#A30D25' : '#0A5A9C',
+tickets: 'Tickets ' + (sel ? (sel.c.id === 'C-1001' && sel.closed ? 2 : 1) : 0),
+strip: sel ? (sel.closed ? sel.c.closeLabel : sel.cur.i === 0 ? 'Reminder In 03:00' : sel.cur.r ? 'Customer Replied · Timer Stopped' : 'Waiting For Customer') : '',
+stripBg: sel && sel.cur.i > 0 && sel.cur.r ? '#D9F2E3' : '#FCF1DA', stripInk: sel && sel.cur.i > 0 && sel.cur.r ? '#1B6B3A' : '#8A5A09',
+gate: sel ? (!sel.c.needsVerify ? 'Account gate: no account change requested' : sel.verify ? 'Account gate: Verified (3 of 3 checks, method Airis)' : 'Account gate: masked until verified') : '',
+msgs: sel ? sel.msgs : [], typing: !!sel && !sel.cur.r,
+hasBlock: !!(sel && sel.block), blockOrig: sel && sel.block ? sel.block[0] : '', blockNew: sel && sel.block ? sel.block[1] : '',
+draft: sel ? (sel.closed ? 'Chat closed.' : (sel.c.steps[sel.cur.i + 1] || {}).auto ? 'Airis is acting on this chat automatically…' : sel.cur.r ? (sel.step.draft || 'Type a reply') : 'Type a reply') : '', draftInk: sel && sel.cur.r && sel.step.draft ? '#2E2D36' : '#66666F',
+hasNext, cta: hasNext ? sel.step.cta : '', next: () => sel && this.apiAction(sel.c.id),
+airisLine: sel ? 'Reading this chat and checking every message' : 'Waiting for a chat', cards,
+simLine: (avail ? 'Connected · sending to Chiew' : 'Connected · paused while Offline') + ' · ' + queued + ' queued',
+log: s.log || 'No API calls yet. Go Available to start.',
+canSend: avail && queued > 0, sendNow: () => this.apiNextChat()
+};
+}
+}
+</script>
+</body>
+</html>

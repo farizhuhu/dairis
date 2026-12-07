@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daisy Login</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Source Sans Pro','Source Sans 3',Arial,sans-serif;color:#58595B;background:#FFFFFF}
+a{color:#5D3FD3}a:hover{color:#4A31B0}
+button{font-family:inherit;cursor:pointer}
+input{font-family:inherit}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #DFD9F6;outline-offset:2px}
+h1,h2{text-wrap:balance}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap-reverse; min-height: 100vh; font-size: 16px; line-height: 24px">
+
+<section aria-label="Airis inside Daisy" style="flex: 1 1 560px; min-width: 0; box-sizing: border-box; background: #5D3FD3; color: #FFFFFF; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+<img src="/_blob/96be5bb0b260f67741525722d67b542f" alt="Airis" style="height: 40px; width: auto">
+<span style="font-size: 15px; line-height: 20px; font-weight: 600; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.55); border-radius: 999px; padding: 4px 12px">Built Into Daisy</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 600px">
+<h2 style="margin: 0; font-size: 34px; line-height: 42px; font-weight: 700; color: #FFFFFF">AI Beside Every Agent, in Every Conversation</h2>
+<p style="margin: 0; font-size: 17px; line-height: 26px; color: #F2F0FB">Airis reads each WhatsApp chat, email and live chat as it happens, prepares the agent before the first reply and checks every message before it leaves.</p>
+</div>
+
+<div role="group" aria-label="Channel" style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{ tabs }}" as="tab" hint-placeholder-count="3">
+<sc-if value="{{ tab.on }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-pressed="true" onClick="{{ tab.pick }}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #FFFFFF; background: #FFFFFF; color: #5D3FD3; font-size: 15px; font-weight: 600">{{ tab.label }}</button>
+</sc-if>
+<sc-if value="{{ tab.off }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-pressed="false" onClick="{{ tab.pick }}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.55); background: transparent; color: #FFFFFF; font-size: 15px; font-weight: 600">{{ tab.label }}</button>
+</sc-if>
+</sc-for>
+</div>
+
+<div style="background: #FFFFFF; color: #58595B; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; max-width: 640px; box-shadow: 0 12px 32px rgba(32,20,90,0.28)">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<span style="font-size: 15px; line-height: 20px; font-weight: 600; color: #58595B">{{ who }}</span>
+<span style="font-size: 12px; line-height: 16px; color: #6B6C6E">{{ stage }}</span>
+</div>
+<div style="background: #F7F7F7; border-radius: 10px 10px 10px 2px; padding: 10px 14px; font-size: 15px; line-height: 22px; color: #58595B; max-width: 520px">{{ msg }}</div>
+<div style="display: flex; flex-direction: column; gap: 0; border: 1px solid #DFD9F6; border-radius: 10px; background: #F2F0FB; overflow: hidden">
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="3">
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; border-top: 1px solid #DFD9F6">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/></svg>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #5D3FD3">{{ row.k }}</span>
+<span style="font-size: 14px; line-height: 20px; color: #58595B">{{ row.v }}</span>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 640px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #F2F0FB">What Airis Does Across the Conversation</span>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ caps }}" as="cap" hint-placeholder-count="10">
+<li style="font-size: 13px; line-height: 18px; color: #FFFFFF; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.35); border-radius: 999px; padding: 5px 12px">{{ cap }}</li>
+</sc-for>
+</ul>
+</div>
+
+<div style="margin-top: auto; padding-top: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+<img src="/_blob/59776b7f95de2ebb3d37ead3cca27b34" alt="Daythree" style="height: 63px; width: auto">
+<span style="font-size: 12px; line-height: 16px; color: #F2F0FB">Preview uses illustrative data.</span>
+</div>
+</section>
+
+<main style="flex: 1 1 460px; min-width: 0; box-sizing: border-box; background: #FFFFFF; padding: 48px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 28px; margin: auto 0">
+<img src="/_blob/8236dbaa8c44afe3d32698d3d0e71bc1" alt="Daisy" style="height: 39px; width: auto; align-self: flex-start">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 700; color: #58595B">Sign In to Daisy</h1>
+<p style="margin: 0; font-size: 16px; line-height: 24px; color: #58595B">Choose the live system for real work, or the simulator to explore Daisy with fictional data.</p>
+</div>
+
+<div role="group" aria-label="Environment" style="display: flex; gap: 6px; padding: 4px; background: #F7F7F7; border: 1px solid #DADADB; border-radius: 10px">
+<sc-for list="{{ modes }}" as="mode" hint-placeholder-count="2">
+<sc-if value="{{ mode.on }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-pressed="true" onClick="{{ mode.pick }}" style="flex: 1 1 0; min-height: 44px; border: 0; border-radius: 7px; background: #5D3FD3; color: #FFFFFF; font-size: 15px; font-weight: 600">{{ mode.label }}</button>
+</sc-if>
+<sc-if value="{{ mode.off }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-pressed="false" onClick="{{ mode.pick }}" style="flex: 1 1 0; min-height: 44px; border: 0; border-radius: 7px; background: transparent; color: #58595B; font-size: 15px; font-weight: 600">{{ mode.label }}</button>
+</sc-if>
+</sc-for>
+</div>
+
+<sc-if value="{{ isSim }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #F2F0FB; border: 1px solid #DFD9F6; border-radius: 10px; font-size: 15px; line-height: 22px; color: #58595B">
+<strong style="font-weight: 600; color: #5D3FD3">Simulated Data Only</strong>
+<span>The Daisy agent workbench, fed by the chat simulator: set yourself Available and WhatsApp chats from fictional Malaysian customers arrive. Nothing here connects to the live system or to any customer record.</span>
+</div>
+<a href="Workspace.dc.html" style="height: 48px; border-radius: 8px; background: #5D3FD3; color: #FFFFFF; font-size: 16px; line-height: 20px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg>
+Enter the Simulator
+</a>
+<p style="margin: 0; font-size: 14px; line-height: 20px; color: #58595B; text-align: center">No sign-in is needed for the simulator.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isProd }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="email" style="font-size: 15px; line-height: 20px; font-weight: 600; color: #58595B">Work Email</label>
+<input id="email" type="email" autocomplete="username" placeholder="name@company.com" value="{{ email }}" onChange="{{ onEmail }}" onKeyDown="{{ onKey }}" style="height: 48px; box-sizing: border-box; padding: 0 14px; font-size: 16px; color: #58595B; background: #FFFFFF; border: 1px solid #878789; border-radius: 8px">
+</div>
+
+<sc-if value="{{ isErr }}" hint-placeholder-val="{{ false }}">
+<div role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #878789; border-radius: 8px; background: #F7F7F7; font-size: 14px; line-height: 20px; color: #58595B">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#58595B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
+<span><strong style="font-weight: 600">Check the email address.</strong> Enter the work email your organisation uses for Daisy.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ isGo }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #DFD9F6; border-radius: 8px; background: #F2F0FB; font-size: 14px; line-height: 20px; color: #58595B">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 1px"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+<span><strong style="font-weight: 600">Signed in for this demonstration.</strong> The workspace opens with simulated Malaysian customer data, not live records. <a href="Workspace.dc.html" style="font-weight: 600">Open the Daisy Workspace</a></span>
+</div>
+</sc-if>
+
+<button type="button" onClick="{{ submit }}" style="height: 48px; border: 0; border-radius: 8px; background: #5D3FD3; color: #FFFFFF; font-size: 16px; line-height: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+Continue With Single Sign-On
+</button>
+<a href="#help" style="align-self: center; font-size: 15px; line-height: 20px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Trouble Signing In?</a>
+</div>
+</sc-if>
+
+<ul style="list-style: none; margin: 0; padding: 20px 0 0; border-top: 1px solid #DADADB; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px; color: #58595B">
+<li style="display: flex; gap: 10px; align-items: flex-start">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 1px"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+<span>Daisy never stores your password. Your organisation controls sign-in and multi-factor authentication.</span>
+</li>
+<li style="display: flex; gap: 10px; align-items: flex-start">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 1px"><path d="M8 4h8l4 4v12H4V4z"/><path d="M8 12h8M8 16h5"/></svg>
+<span>Every sign-in is recorded in the audit log.</span>
+</li>
+</ul>
+
+<p id="help" style="margin: 0; font-size: 12px; line-height: 16px; color: #6B6C6E">© 2026 Daythree Digital Berhad · <a href="#privacy">Privacy</a> · <a href="#terms">Terms</a> · <a href="#support">Support</a></p>
+</div>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startChannel":{"editor":"enum","options":["whatsapp","email","chat"],"default":"whatsapp"},"startMode":{"editor":"enum","options":["production","simulator"],"default":"simulator"},"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const ch = s.ch || this.props.startChannel || 'whatsapp';
+const data = {
+whatsapp: { label: 'WhatsApp', who: 'Nadia A. · WhatsApp', stage: 'Before the first reply',
+msg: 'Hi, I am flying to Tokyo next week. Can you turn on roaming for me?',
+rows: [
+{ k: 'Handover Summary', v: 'Came through the self-service flow. Intent: roaming activation. Language: English.' },
+{ k: 'Pulse Check', v: 'Greeting sent for the agent, chat kept warm and a reminder timer running until the customer replies.' },
+{ k: 'Verify Identity', v: 'Airis asks three approved questions. The agent sees 3 of 3 checks passed, never the answers.' } ] },
+email: { label: 'Email', who: 'Daniel T. · Email', stage: 'Before the reply is sent',
+msg: 'I was charged twice for my November bill. Please refund the extra payment.',
+rows: [
+{ k: 'Message Blocked', v: 'Draft said “I guarantee the refund arrives tomorrow.” This makes a promise we cannot confirm.' },
+{ k: 'Articulator AI Rewrite', v: '“I have raised a refund for the duplicate charge and will confirm the date once billing approves it.” Passed by Airis.' },
+{ k: 'Ticket Draft', v: 'Category, tags and summary drafted from the whole thread, ready for the agent to save.' } ] },
+chat: { label: 'Live Chat', who: 'Mei L. · Live Chat', stage: 'During the conversation',
+msg: 'My broadband keeps dropping every evening. I have restarted the router twice already.',
+rows: [
+{ k: 'Suggested Reply', v: '“Sorry about the drops, Mei. I am running a line check now and will stay with you while it finishes.”' },
+{ k: 'Emotion Trend', v: 'Concerned, moving to calm as the check starts.' },
+{ k: 'Scenario Identified', v: 'Intermittent connection. Named once confidence reaches 85%, with tasks and advice for the agent.' } ] }
+};
+const cur = data[ch] || data.whatsapp;
+const tabs = ['whatsapp', 'email', 'chat'].map((id) => ({ label: data[id].label, on: id === ch, off: id !== ch, pick: () => this.setState({ ch: id }) }));
+const email = s.email || '';
+const sim = (s.mode || this.props.startMode || 'simulator') === 'simulator';
+const modes = [['production', 'Live Production'], ['simulator', 'Simulator']].map((m) => ({ label: m[1], on: (m[0] === 'simulator') === sim, off: (m[0] === 'simulator') !== sim, pick: () => this.setState({ mode: m[0], status: '' }) }));
+return {
+tabs, who: cur.who, stage: cur.stage, msg: cur.msg, rows: cur.rows,
+caps: ['Handover Summary', 'Pulse Check', 'Identity Verification', 'Suggested Reply', 'Message Check Before Send', 'Articulator AI Rewrite', 'Emotion Trend', 'Scenario Identification', 'Tasks and Advice', 'Ticket Draft'],
+email, modes, isSim: sim, isProd: !sim,
+isErr: s.status === 'err', isGo: s.status === 'go',
+onEmail: (e) => this.setState({ email: e.target.value, status: '' }),
+onKey: (e) => { if (e.key === 'Enter') this.go(); },
+submit: () => this.go()
+};
+}
+go() {
+const v = ((this.state || {}).email || '').trim();
+this.setState({ status: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? 'go' : 'err' });
+}
+}
+</script>
+</body>
+</html>
