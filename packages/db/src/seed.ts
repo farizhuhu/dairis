@@ -45,7 +45,10 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
   const sc = loadScenarios();
   const now = `${DEMO_TODAY}T09:00:00+08:00`;
 
-  db.insert(s.agents).values({ id: "chiew", name: "Chiew", team: "Kirana Care EN", status: "offline", statusSince: now, maxSlots: 3 }).run();
+  // Demo people (gold-cases.yaml staff, in routing order). Reviewers take no chats: maxSlots 0 keeps assignment away from them.
+  for (const p of sc.gold.staff) {
+    db.insert(s.agents).values({ id: p.id, name: p.name, team: p.team, status: "offline", statusSince: now, maxSlots: p.permissions.includes("gold_case.review") ? 0 : 3, role: p.role, permissions: JSON.stringify(p.permissions) }).run();
+  }
 
   for (const chat of sc.chats) {
     const c = chat.customer;
@@ -71,6 +74,8 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
     db.insert(s.customers).values({ id: c.id, nameMasked: c.nameMasked, nameFull: c.nameFull, nricMasked: c.nricMasked, nricFull: c.nricFull, phoneMasked: c.phoneMasked, phoneFull: c.phoneFull, account: c.account, address: c.address }).run();
     db.insert(s.tickets).values({ id: c.ticket, customerId: c.id, status: "resolved", category: c.category, openedAt: c.opened, closedAt: c.closed }).run();
   }
+
+  seedGold(db, sc.gold);
 
   // Historical surveys only. Today's surveys (Nadia sent, Mei Ling and Jason held) are created live when those chats close.
   const customerByTicket = new Map(db.select({ id: s.tickets.id, customerId: s.tickets.customerId }).from(s.tickets).all().map((t) => [t.id, t.customerId]));
@@ -123,4 +128,83 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
   db.insert(s.settings).values({ key: "blinkEnabled", value: "true" }).run();
 
   db.insert(s.auditEvents).values({ id: "aud-seed", actor: "system", action: "db.seeded", target: "all", payload: JSON.stringify({ today: DEMO_TODAY }), at: now }).run();
+}
+
+type Gold = ReturnType<typeof loadScenarios>["gold"];
+
+/** Earlier resolved tickets, Gold Cases, Playbooks and their audit history (gold-cases.yaml). Statuses follow docs/gold-cases.md section 3. */
+function seedGold(db: BetterSQLite3Database<typeof s>, gold: Gold) {
+  for (const t of gold.historicalTickets) db.insert(s.tickets).values({ id: t.id, customerId: t.customerId, status: "resolved", category: t.category, openedAt: t.opened, closedAt: t.closed }).run();
+
+  type Header = "pending_review" | "approved" | "returned" | "withdrawn";
+  const headerStatus = (versions: { version: number; status: string }[]): { status: Header; live: number | null } => {
+    const live = versions.find((v) => v.status === "approved");
+    if (live) return { status: "approved", live: live.version };
+    if (versions.some((v) => v.status === "pending_review")) return { status: "pending_review", live: null };
+    return { status: [...versions].sort((a, b) => b.version - a.version)[0].status === "returned" ? "returned" : "withdrawn", live: null };
+  };
+  let n = 0;
+  const audit = (actor: string, action: string, target: string, at: string, payload: Record<string, unknown>) =>
+    db.insert(s.auditEvents).values({ id: `aud-seed-gold-${String(++n).padStart(3, "0")}`, actor, action, target, payload: JSON.stringify(payload), at }).run();
+  const history = (prefix: "gold_case" | "playbook", id: string, v: { version: number; status: string; submittedBy: string; submittedAt: string; assignedReviewer: string; decidedBy: string | null; decidedAt: string | null }, withdrawal?: { by: string; at: string }) => {
+    audit(v.submittedBy, `${prefix}.submitted`, id, v.submittedAt, { version: v.version, assignedReviewer: v.assignedReviewer });
+    if (v.decidedBy && v.decidedAt && v.status !== "pending_review") {
+      const action = v.status === "returned" ? "returned" : "approved";
+      audit(v.decidedBy, `${prefix}.${action}`, id, v.decidedAt, { version: v.version });
+    }
+    if (withdrawal) audit(withdrawal.by, `${prefix}.withdrawn`, id, withdrawal.at, { version: v.version });
+  };
+
+  for (const c of gold.goldCases) {
+    const h = headerStatus(c.versions);
+    const first = c.versions[0];
+    db.insert(s.goldCases).values({ id: c.id, sourceType: c.sourceType, sourceRef: c.sourceRef, status: h.status, liveVersion: h.live, createdBy: first.submittedBy, createdAt: first.submittedAt }).run();
+    for (const v of c.versions) {
+      // A withdrawn version keeps the withdrawal (who, when, why) in its decision columns, as a live withdrawal does.
+      const w = v.status === "withdrawn" ? c.withdrawal : undefined;
+      db.insert(s.goldCaseVersions)
+        .values({
+          id: `${c.id}-v${v.version}`,
+          goldCaseId: c.id,
+          version: v.version,
+          status: v.status,
+          content: JSON.stringify({ categoryId: v.categoryId, scenarioId: v.scenarioId, title: v.title, recommendedHandling: v.recommendedHandling, appliesWhen: v.appliesWhen, exampleContent: v.exampleContent, exampleFileName: v.exampleFileName, highlights: v.highlights, reviewerNotes: v.reviewerNotes, teamScope: v.teamScope }),
+          highlightedTurns: "[]",
+          evidence: JSON.stringify({ qaScore: null, maxScore: null, reviewerNotes: null }),
+          submittedBy: v.submittedBy,
+          submittedAt: v.submittedAt,
+          assignedReviewer: v.assignedReviewer,
+          decidedBy: w?.by ?? v.decidedBy,
+          decidedAt: w?.at ?? v.decidedAt,
+          decisionNote: w?.reason ?? v.decisionNote,
+        })
+        .run();
+      history("gold_case", c.id, v, w);
+    }
+  }
+
+  for (const p of gold.playbooks) {
+    const h = headerStatus(p.versions);
+    const first = p.versions[0];
+    db.insert(s.playbooks).values({ id: p.id, status: h.status, liveVersion: h.live, createdBy: first.submittedBy, createdAt: first.submittedAt }).run();
+    for (const v of p.versions) {
+      db.insert(s.playbookVersions)
+        .values({
+          id: `${p.id}-v${v.version}`,
+          playbookId: p.id,
+          version: v.version,
+          status: v.status,
+          content: JSON.stringify({ categoryId: v.categoryId, scenarioId: v.scenarioId, title: v.title, goldCaseIds: v.goldCaseIds, appliesWhen: v.appliesWhen, verify: v.verify, steps: v.steps, escalateWhen: v.escalateWhen, closeWhen: v.closeWhen, teamScope: v.teamScope }),
+          resolvedDifferences: JSON.stringify(v.resolvedDifferences),
+          submittedBy: v.submittedBy,
+          submittedAt: v.submittedAt,
+          assignedReviewer: v.assignedReviewer,
+          decidedBy: v.decidedBy,
+          decidedAt: v.decidedAt,
+          decisionNote: v.decisionNote,
+        })
+        .run();
+      history("playbook", p.id, v);
+    }
+  }
 }

@@ -31,3 +31,35 @@ describe("scenarios", () => {
     for (const g of greetings) expect(g.text).toContain("I’m Chiew");
   });
 });
+
+describe("gold-cases.yaml", () => {
+  const g = loadScenarios().gold;
+
+  it("loads the three people in routing order, with reviewers who take no chats", () => {
+    expect(g.staff.map((p) => [p.id, p.permissions.includes("gold_case.review")])).toEqual([["chiew", false], ["aisyah", true], ["daniel", true]]);
+  });
+
+  it("seeds eight Gold Cases and one playbook that cite only known Gold Cases", () => {
+    expect(g.goldCases.map((c) => c.id)).toEqual(["GC-1001", "GC-1002", "GC-1003", "GC-1004", "GC-1005", "GC-1006", "GC-1007", "GC-1008"]);
+    const ids = new Set(g.goldCases.map((c) => c.id));
+    for (const pb of g.playbooks) for (const v of pb.versions) for (const id of v.goldCaseIds) expect(ids.has(id)).toBe(true);
+  });
+
+  it("uses only taxonomy categories, scenarios and teams", () => {
+    const scenarios = new Map(g.taxonomy.flatMap((c) => c.scenarios.map((s) => [s.id, c.id] as const)));
+    for (const c of g.goldCases)
+      for (const v of c.versions) {
+        expect(scenarios.get(v.scenarioId)).toBe(v.categoryId);
+        for (const t of v.teamScope) expect(g.teams).toContain(t);
+      }
+  });
+
+  it("every chat's handover intent maps to one taxonomy scenario", () => {
+    const intents = g.taxonomy.flatMap((c) => c.scenarios.flatMap((s) => s.intents));
+    for (const chat of loadScenarios().chats) expect(intents).toContain(/Intent: (\S+)/.exec(chat.handoverSummary)![1]);
+  });
+
+  it("keeps the historical tickets numbered below the generated ones", () => {
+    for (const t of g.historicalTickets) expect(Number(t.id.slice(5))).toBeLessThan(104300);
+  });
+});

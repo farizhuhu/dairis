@@ -124,6 +124,90 @@ export function stageConfidences(conf: string): [number, number | null] {
   return [first(lines[0]) ?? 0, /^Escalated to the reference model/i.test(lines[1] ?? "") ? first(lines[1]) : null];
 }
 
+// ---------- Gold Cases and Playbooks (gold-cases.yaml). Shapes match packages/contracts (Gold Case Management block). ----------
+
+/** YAML timestamps may arrive as Date objects with some parsers; keep them as ISO strings. */
+const Stamp = z.preprocess((v) => (v instanceof Date ? v.toISOString() : v), z.string());
+const GoldSignal = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("identity_verified") }),
+  z.object({ kind: z.literal("case_opened") }),
+  z.object({ kind: z.literal("customer_said"), any: z.array(z.string()).min(1) }),
+  z.object({ kind: z.literal("agent_said"), any: z.array(z.string()).min(1) }),
+  z.object({ kind: z.literal("agent_confirms") }),
+]);
+const GoldBranch = z.object({ when: z.string(), then: z.string(), goldCaseIds: z.array(z.string()) });
+const GoldStep = z.object({ id: z.string(), text: z.string(), kind: z.enum(["step", "decision"]), branches: z.array(GoldBranch), signal: GoldSignal, stpCandidate: z.boolean(), stpNote: z.string().nullable() });
+const GoldCheck = z.object({ id: z.string(), text: z.string(), signal: GoldSignal });
+const GoldDifference = z.object({ id: z.string(), topic: z.string(), stepId: z.string(), options: z.array(z.object({ goldCaseId: z.string(), sourceType: z.enum(["qa_interaction", "resolved_case", "authored_example"]), action: z.string() })) });
+const VersionStatus = z.enum(["pending_review", "approved", "returned", "superseded", "withdrawn"]);
+const Permission = z.enum(["gold_case.submit", "gold_case.review"]);
+const Review = { submittedBy: z.string(), submittedAt: Stamp, assignedReviewer: z.string(), decidedBy: z.string().nullable(), decidedAt: Stamp.nullable(), decisionNote: z.string().nullable() };
+
+export const GoldFile = z.object({
+  staff: z.array(z.object({ id: z.string(), name: z.string(), role: z.string(), team: z.string(), permissions: z.array(Permission) })).min(1),
+  teams: z.array(z.string()).min(1),
+  taxonomy: z.array(z.object({ id: z.string(), label: z.string(), scenarios: z.array(z.object({ id: z.string(), label: z.string(), intents: z.array(z.string()), ticketCategories: z.array(z.string()) })) })),
+  historicalTickets: z.array(z.object({ id: z.string(), customerId: z.string(), category: z.string(), opened: Stamp, closed: Stamp })),
+  goldCases: z.array(
+    z.object({
+      id: z.string(),
+      sourceType: z.enum(["qa_interaction", "resolved_case", "authored_example"]),
+      sourceRef: z.string().nullable(),
+      versions: z.array(
+        z.object({
+          version: z.number().int().positive(),
+          status: VersionStatus,
+          categoryId: z.string(),
+          scenarioId: z.string(),
+          title: z.string(),
+          recommendedHandling: z.string(),
+          appliesWhen: z.string(),
+          exampleContent: z.string().nullable(),
+          exampleFileName: z.string().nullable(),
+          highlights: z.array(z.string()),
+          reviewerNotes: z.string().nullable(),
+          teamScope: z.array(z.string()),
+          ...Review,
+        }),
+      ),
+      withdrawal: z.object({ by: z.string(), at: Stamp, reason: z.string() }).optional(),
+    }),
+  ),
+  playbooks: z.array(
+    z.object({
+      id: z.string(),
+      versions: z.array(
+        z.object({
+          version: z.number().int().positive(),
+          status: VersionStatus,
+          categoryId: z.string(),
+          scenarioId: z.string(),
+          title: z.string(),
+          goldCaseIds: z.array(z.string()),
+          appliesWhen: z.string(),
+          verify: z.array(GoldCheck),
+          steps: z.array(GoldStep),
+          escalateWhen: z.string(),
+          closeWhen: z.string(),
+          teamScope: z.array(z.string()),
+          resolvedDifferences: z.array(GoldDifference),
+          ...Review,
+        }),
+      ),
+    }),
+  ),
+  playbookDrafts: z.array(
+    z.object({
+      goldCaseIds: z.array(z.string()),
+      confidence: z.number().min(0).max(1),
+      draft: z.object({ categoryId: z.string(), scenarioId: z.string(), title: z.string(), goldCaseIds: z.array(z.string()), appliesWhen: z.string(), verify: z.array(GoldCheck), steps: z.array(GoldStep), escalateWhen: z.string(), closeWhen: z.string() }),
+      differences: z.array(GoldDifference),
+    }),
+  ),
+  playbookDraftDefaults: z.object({ verifyIdentity: z.string(), escalateWhen: z.string(), closeWhen: z.string() }),
+});
+export type GoldFile = z.infer<typeof GoldFile>;
+
 const read = (f: string) => parse(readFileSync(join(DATA_DIR, f), "utf8"));
 
 export function loadScenarios() {
@@ -138,5 +222,6 @@ export function loadScenarios() {
     quality: QualityFile.parse(read("quality.yaml")),
     metrics: MetricsFile.parse(read("metrics.yaml")),
     metricsData: MetricsData.parse(read("metrics.yaml")),
+    gold: GoldFile.parse(read("gold-cases.yaml")),
   };
 }

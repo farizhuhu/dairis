@@ -1,7 +1,7 @@
 /** SQLite DDL for ./schema.ts. Applied by pnpm db:reset. */
 export const DDL = `
 PRAGMA foreign_keys = ON;
-CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, team TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('available','offline')), status_since TEXT NOT NULL, max_slots INTEGER NOT NULL);
+CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, team TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('available','offline')), status_since TEXT NOT NULL, max_slots INTEGER NOT NULL, role TEXT NOT NULL DEFAULT 'Agent', permissions TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE customers (id TEXT PRIMARY KEY, name_masked TEXT NOT NULL, name_full TEXT NOT NULL, nric_masked TEXT NOT NULL, nric_full TEXT NOT NULL, phone_masked TEXT NOT NULL, phone_full TEXT NOT NULL, account TEXT NOT NULL, address TEXT);
 CREATE TABLE tickets (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), status TEXT NOT NULL CHECK (status IN ('open','resolved','disputed')), category TEXT NOT NULL, assigned_to TEXT, opened_at TEXT NOT NULL, closed_at TEXT);
 CREATE TABLE contacts (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), channel TEXT NOT NULL, started_at TEXT NOT NULL, summary TEXT NOT NULL, ticket_id TEXT);
@@ -16,4 +16,8 @@ CREATE TABLE review_followups (id TEXT PRIMARY KEY, evaluation_id TEXT NOT NULL 
 CREATE TABLE ai_usage (id TEXT PRIMARY KEY, evaluation_id TEXT, task TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, transcription_min REAL NOT NULL, cost_rm REAL NOT NULL, at TEXT NOT NULL);
 CREATE TABLE audit_events (id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, payload TEXT, at TEXT NOT NULL);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE gold_cases (id TEXT PRIMARY KEY, source_type TEXT NOT NULL CHECK (source_type IN ('qa_interaction','resolved_case','authored_example')), source_ref TEXT, status TEXT NOT NULL CHECK (status IN ('pending_review','approved','returned','withdrawn')), live_version INTEGER, created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE gold_case_versions (id TEXT PRIMARY KEY, gold_case_id TEXT NOT NULL REFERENCES gold_cases(id), version INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending_review','approved','returned','superseded','withdrawn')), content TEXT NOT NULL, highlighted_turns TEXT NOT NULL DEFAULT '[]', evidence TEXT NOT NULL, submitted_by TEXT NOT NULL, submitted_at TEXT NOT NULL, assigned_reviewer TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, UNIQUE (gold_case_id, version));
+CREATE TABLE playbooks (id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('pending_review','approved','returned','withdrawn')), live_version INTEGER, created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE playbook_versions (id TEXT PRIMARY KEY, playbook_id TEXT NOT NULL REFERENCES playbooks(id), version INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending_review','approved','returned','superseded','withdrawn')), content TEXT NOT NULL, resolved_differences TEXT NOT NULL DEFAULT '[]', submitted_by TEXT NOT NULL, submitted_at TEXT NOT NULL, assigned_reviewer TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, UNIQUE (playbook_id, version));
 `;

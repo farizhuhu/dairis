@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
  * Airis demo schema. Personal fields are stored masked; the *_full columns are read only
@@ -12,6 +12,9 @@ export const agents = sqliteTable("agents", {
   status: text("status", { enum: ["available", "offline"] }).notNull(),
   statusSince: text("status_since").notNull(),
   maxSlots: integer("max_slots").notNull(),
+  /** Gold Cases: the person's role label and permissions (JSON array of gold_case.submit / gold_case.review). */
+  role: text("role").notNull().default("Agent"),
+  permissions: text("permissions").notNull().default("[]"),
 });
 
 export const customers = sqliteTable("customers", {
@@ -182,3 +185,69 @@ export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+// ---------- Gold Case Management and Playbooks (docs/gold-cases.md section 3) ----------
+const GOLD_STATUS = ["pending_review", "approved", "returned", "withdrawn"] as const;
+const VERSION_STATUS = ["pending_review", "approved", "returned", "superseded", "withdrawn"] as const;
+
+export const goldCases = sqliteTable("gold_cases", {
+  id: text("id").primaryKey(),
+  sourceType: text("source_type", { enum: ["qa_interaction", "resolved_case", "authored_example"] }).notNull(),
+  sourceRef: text("source_ref"),
+  status: text("status", { enum: GOLD_STATUS }).notNull(),
+  liveVersion: integer("live_version"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const goldCaseVersions = sqliteTable(
+  "gold_case_versions",
+  {
+    id: text("id").primaryKey(),
+    goldCaseId: text("gold_case_id").notNull().references(() => goldCases.id),
+    version: integer("version").notNull(),
+    status: text("status", { enum: VERSION_STATUS }).notNull(),
+    /** JSON: GoldCaseContent without identifiersRemoved. */
+    content: text("content").notNull(),
+    /** JSON: snapshot of the highlighted turns, copied at submission. */
+    highlightedTurns: text("highlighted_turns").notNull().default("[]"),
+    /** JSON: GoldEvidence (QA score and the QA reviewer's notes). */
+    evidence: text("evidence").notNull(),
+    submittedBy: text("submitted_by").notNull(),
+    submittedAt: text("submitted_at").notNull(),
+    assignedReviewer: text("assigned_reviewer").notNull(),
+    decidedBy: text("decided_by"),
+    decidedAt: text("decided_at"),
+    decisionNote: text("decision_note"),
+  },
+  (t) => [uniqueIndex("gold_case_versions_unique").on(t.goldCaseId, t.version)],
+);
+
+export const playbooks = sqliteTable("playbooks", {
+  id: text("id").primaryKey(),
+  status: text("status", { enum: GOLD_STATUS }).notNull(),
+  liveVersion: integer("live_version"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const playbookVersions = sqliteTable(
+  "playbook_versions",
+  {
+    id: text("id").primaryKey(),
+    playbookId: text("playbook_id").notNull().references(() => playbooks.id),
+    version: integer("version").notNull(),
+    status: text("status", { enum: VERSION_STATUS }).notNull(),
+    /** JSON: PlaybookContent. */
+    content: text("content").notNull(),
+    /** JSON: the PlaybookDifference list the reviewer resolved. */
+    resolvedDifferences: text("resolved_differences").notNull().default("[]"),
+    submittedBy: text("submitted_by").notNull(),
+    submittedAt: text("submitted_at").notNull(),
+    assignedReviewer: text("assigned_reviewer").notNull(),
+    decidedBy: text("decided_by"),
+    decidedAt: text("decided_at"),
+    decisionNote: text("decision_note"),
+  },
+  (t) => [uniqueIndex("playbook_versions_unique").on(t.playbookId, t.version)],
+);

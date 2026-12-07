@@ -41,7 +41,7 @@ describe("demo database", () => {
   });
 
   it("seeds the expected start state", () => {
-    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 1, customers: 7, contacts: 8, tickets: 6, surveys: 4, evaluations: 6, chats: 0 });
+    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 3, customers: 7, contacts: 8, tickets: 10, surveys: 4, evaluations: 6, chats: 0 });
   });
 
   it("starts with three cases waiting for a human reviewer", () => {
@@ -61,5 +61,32 @@ describe("demo database", () => {
     const status = (id: string) => (sqlite.prepare("SELECT status FROM tickets WHERE id=?").get(id) as { status: string }).status;
     expect(status("DEMO-103655")).toBe("disputed");
     expect(status("DEMO-103402")).toBe("open");
+  });
+
+  it("seeds the demo people with roles and permissions; reviewers take no chats", () => {
+    const rows = sqlite.prepare("SELECT id, name, role, permissions, max_slots AS maxSlots, status FROM agents ORDER BY rowid").all() as { id: string; name: string; role: string; permissions: string; maxSlots: number; status: string }[];
+    expect(rows.map((r) => [r.id, r.name, r.role, JSON.parse(r.permissions), r.maxSlots, r.status])).toEqual([
+      ["chiew", "Chiew", "Agent", ["gold_case.submit"], 3, "offline"],
+      ["aisyah", "Aisyah R.", "QA Reviewer", ["gold_case.submit", "gold_case.review"], 0, "offline"],
+      ["daniel", "Daniel T.", "Team Lead", ["gold_case.submit", "gold_case.review"], 0, "offline"],
+    ]);
+  });
+
+  it("seeds four earlier resolved tickets, eight Gold Cases and one playbook", () => {
+    expect(count("gold_cases")).toBe(8);
+    expect(count("gold_case_versions")).toBe(8);
+    expect(count("playbooks")).toBe(1);
+    expect((sqlite.prepare("SELECT COUNT(*) AS n FROM tickets WHERE id IN ('DEMO-102977','DEMO-102841','DEMO-102760','DEMO-102655') AND status='resolved'").get() as { n: number }).n).toBe(4);
+  });
+
+  it("sets each Gold Case header status by the rule in docs/gold-cases.md", () => {
+    const rows = sqlite.prepare("SELECT id, status, live_version AS live FROM gold_cases ORDER BY id").all() as { id: string; status: string; live: number | null }[];
+    expect(rows.map((r) => `${r.id}:${r.status}:${r.live}`)).toEqual(["GC-1001:approved:1", "GC-1002:approved:1", "GC-1003:approved:1", "GC-1004:approved:1", "GC-1005:pending_review:null", "GC-1006:returned:null", "GC-1007:withdrawn:null", "GC-1008:approved:1"]);
+    expect((sqlite.prepare("SELECT status, live_version AS live FROM playbooks WHERE id='PB-2001'").get() as { status: string; live: number }).status).toBe("approved");
+  });
+
+  it("writes an audit history for the seeded Gold Cases", () => {
+    const actions = (sqlite.prepare("SELECT action FROM audit_events WHERE target='GC-1007' ORDER BY at").all() as { action: string }[]).map((r) => r.action);
+    expect(actions).toEqual(["gold_case.submitted", "gold_case.approved", "gold_case.withdrawn"]);
   });
 });
