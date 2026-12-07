@@ -358,7 +358,7 @@ export class Engine {
         else patchState(this.ctx.db, chatId, { lastBlock: null });
         this.ctx.bus.publish({ type: "airis.check", chatId, check });
         const m = postMessage(this.ctx, chatId, "agent", text, tag, "passed");
-        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt };
+        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
         if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
       }
       this.audit(actor, check.result === "blocked" ? "chat.message_blocked" : "chat.message_sent", chatId, { messageId: message?.id ?? null, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });

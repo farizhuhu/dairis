@@ -21,7 +21,7 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Params: { id: string } }>("/v1/chats/:id", async (req) => {
-    const chat = getChatDetail(ctx.db, req.params.id);
+    const chat = getChatDetail(ctx.db, req.params.id, ctx.scenarios);
     if (!chat) throw new HttpError(404, `Chat ${req.params.id} not found`);
     return ChatDetail.parse(chat);
   });
