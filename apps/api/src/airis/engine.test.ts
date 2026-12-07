@@ -142,11 +142,16 @@ describe("identity verification and reveal", () => {
     expect((await post("/v1/chats/C-1001/reveal", { field: "email" })).statusCode).toBe(400);
   });
 
-  it("customers whose request needs no identity check can show name and phone but never NRIC unverified", async () => {
+  it("customers whose request needs no identity check still get 403 for name, nric and phone until verified", async () => {
     await online();
     await say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
-    expect((await post("/v1/chats/C-1002/reveal", { field: "phone" })).statusCode).toBe(200);
-    expect((await post("/v1/chats/C-1002/reveal", { field: "nric" })).statusCode).toBe(403);
+    await say(PHONES.jason, "Still waiting for the new SIM. It’s been 5 days. This is ridiculous.");
+    for (const id of ["C-1002", "C-1003"]) {
+      for (const field of ["name", "nric", "phone"]) expect((await post(`/v1/chats/${id}/reveal`, { field })).statusCode).toBe(403);
+    }
+    expect(audits("chat.reveal_denied")).toHaveLength(6);
+    expect(audits("chat.field_revealed")).toHaveLength(0);
+    for (const a of audits("chat.reveal_denied")) expect(a.payload).toMatch(/verify_identity_required/);
   });
 });
 

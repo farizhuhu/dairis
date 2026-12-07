@@ -371,10 +371,8 @@ export class Engine {
   reveal(chatId: string, field: Field, actor: string) {
     return this.lock(chatId, () => {
       const chat = this.live(chatId);
-      const sc = scenarioOf(this.ctx, chat);
-      // The canvas lets name and phone show without an identity check when the request changes no account (needsVerify false); NRIC always needs it.
-      const gated = field === "nric" || sc?.needsVerify !== false;
-      if (gated && !chat.verified) {
+      // Every field needs a passed identity check, whatever the scenario's needsVerify says.
+      if (!chat.verified) {
         this.audit(actor, "chat.reveal_denied", chatId, { field, reason: "verify_identity_required" });
         throw new HttpError(403, "verify_identity_required: verify the customer's identity before revealing this field");
       }
