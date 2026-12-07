@@ -12,6 +12,8 @@ export const Channel = z.enum(["whatsapp", "email", "live_chat", "voice", "faceb
 export const ChatSection = z.enum(["pulse", "active", "warm", "ended"]);
 export const Emotion = z.enum(["Calm", "Concerned", "Angry", "Positive"]);
 export const CaseAction = z.enum(["new", "reopen", "follow_up"]);
+/** Status of a ticket in the tickets table. */
+export const TicketStatus = z.enum(["open", "resolved", "disputed"]);
 export const CheckResult = z.enum(["passed", "blocked"]);
 export const EvaluationRoute = z.enum(["distilled_only", "reference_model", "human_reviewer"]);
 export const Risk = z.enum(["low", "high"]);
@@ -142,6 +144,8 @@ export const ChatMessage = z.object({
   text: z.string(),
   tag: z.string().nullable(),
   sentAt: z.string(),
+  /** Workbench Option 1: set on a customer message that answers an identity check, e.g. "Date of birth". The text stays a placeholder; answers never reach the browser. */
+  verificationCheck: z.string().nullable().optional(),
 });
 
 /** One inbox row. Customer fields are masked; full values only leave through POST /v1/chats/{id}/reveal. */
@@ -173,16 +177,25 @@ export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), c
 export const Journey = z.object({
   customerId: z.string(),
   headline: z.string().nullable(),
-  contacts: z.array(z.object({ id: z.string(), date: z.string(), channel: z.string(), summary: z.string(), ticketId: z.string().nullable() })),
+  /** Oldest first. ticketStatus comes from the tickets table (Workbench Option 1). */
+  contacts: z.array(z.object({ id: z.string(), date: z.string(), channel: z.string(), summary: z.string(), ticketId: z.string().nullable(), ticketStatus: TicketStatus.nullable().optional() })),
   today: z.object({ chatId: z.string(), channel: Channel, startedAt: z.string(), summary: z.string().nullable() }).nullable(),
-  caseCheck: CaseCheck.extend({ verdict: z.string(), tone: z.string() }).nullable(),
+  caseCheck: CaseCheck.extend({ verdict: z.string(), tone: z.string(), linkedTicketStatus: TicketStatus.nullable().optional() }).nullable(),
+  /** Workbench Option 1: counted from the contact records, not the scenario headline. contacts and channels exclude today's chat; days runs from the first prior contact to today. */
+  summary: z.object({ contacts: z.number().int().nonnegative(), channels: z.number().int().nonnegative(), days: z.number().int().nonnegative() }).optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 
 // ---------- Phase 3 and 4 shared shapes (fixed before both phases start) ----------
 
 /** GET /v1/settings and PUT /v1/settings (administrator; audited). Blinking is only for very critical items. */
-export const DisplaySettings = z.object({ blinkEnabled: z.boolean() });
+export const DisplaySettings = z.object({
+  blinkEnabled: z.boolean(),
+  /** Workbench Option 1: raw API activity (the API bar) is hidden from the agent view unless an administrator turns this on. */
+  apiActivityVisible: z.boolean().default(false),
+});
+/** PUT /v1/settings body: change one or both settings. */
+export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional() });
 export type DisplaySettings = z.infer<typeof DisplaySettings>;
 
 /** POST /v1/chats/{id}/interventions */
@@ -216,6 +229,8 @@ export const AirisPanel = z.object({
   surveyOnClose: z.object({ status: z.string(), tone: z.string(), explanation: z.string() }).nullable(),
   /** Added in Phase 4 (optional): the close reason the scenario's ticket draft names, so Close Chat can pre-select it. */
   suggestedCloseReason: CloseChat.shape.reason.nullable().optional(),
+  /** Workbench Option 1: the case opened for this chat through POST /v1/chats/{id}/case, if any. Closing reuses it. */
+  openedCase: z.object({ ticketId: z.string(), action: CaseAction, status: TicketStatus }).nullable().optional(),
 });
 export type AirisPanel = z.infer<typeof AirisPanel>;
 
@@ -856,3 +871,32 @@ export const ImprovementsMetrics = z.object({
   footnote: z.string(),
 });
 export type ImprovementsMetrics = z.infer<typeof ImprovementsMetrics>;
+
+// =====================================================================================
+// Workbench Option 1 ("Enterprise Split"). Additive only.
+// =====================================================================================
+
+/**
+ * POST /v1/chats/{id}/messages/check: runs the same Airis message check that sending runs, on a draft,
+ * without sending it, posting a message, advancing the step or changing the chat's block state.
+ * The web app uses it after Use Rewrite; sending still re-checks on the server.
+ */
+export const CheckDraft = z.object({ text: z.string().min(1).max(4000) });
+export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck });
+
+/**
+ * POST /v1/chats/{id}/case: opens (new), reopens (reopen) or attaches to (follow_up) the case Airis recommends,
+ * with the same ticket logic closing uses. action must match the recommendation (409 otherwise).
+ * Idempotent per chat: a second call returns the same ticket with alreadyOpen true. Audited as case.opened.
+ * A linked prior ticket is never changed by a new case.
+ */
+export const OpenCase = z.object({ action: CaseAction });
+export const OpenCaseResponse = z.object({
+  chatId: z.string(),
+  caseAction: CaseAction,
+  ticketId: z.string(),
+  ticketStatus: TicketStatus,
+  linkedTicket: z.string().nullable(),
+  linkedTicketStatus: TicketStatus.nullable(),
+  alreadyOpen: z.boolean(),
+});
