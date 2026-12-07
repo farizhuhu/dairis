@@ -53,18 +53,20 @@ function ChatTiming() {
       {state === "loading" && <p style={{ margin: 0 }}>Loading the timing settings.</p>}
       {state === "unavailable" && <p style={{ margin: 0 }}>The timing settings are not available yet.</p>}
       {state === "ready" && (
-        <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <form noValidate onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: 14 }}>Controls the reminders Airis sends when a customer goes quiet, and when a waiting chat turns amber · Administrator setting</p>
           <Toggle label="Reminders" checked={flags.remindersEnabled} onChange={(on) => setFlags({ ...flags, remindersEnabled: on })} />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "12px 24px" }}>
           {FIELDS.map((f) => (
-            <label key={f.key} style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <label key={f.key} style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <input type="number" aria-label={f.label} step={f.step} min={f.min} max={f.max} value={nums[f.key]} onChange={(e) => setNums({ ...nums, [f.key]: e.target.value })} style={input} />
-              <span style={{ display: "flex", flexDirection: "column", flex: "1 1 260px" }}>
+              <span style={{ display: "flex", flexDirection: "column", flex: "1 1 0", minWidth: 0 }}>
                 <span style={{ fontWeight: 600, fontSize: 15 }}>{f.label}</span>
                 <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>{f.hint}</span>
               </span>
             </label>
           ))}
+          </div>
           <Toggle label="Demo Speed" checked={flags.demoSpeed} onChange={(on) => setFlags({ ...flags, demoSpeed: on })} />
           <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: 13 }}>With demo speed on, one setting minute passes in 10 seconds for chats where the customer goes quiet.</p>
           {error && <div role="alert" style={{ border: "1.5px solid #E0A526", background: "var(--status-watch-bg)", color: "var(--status-watch-ink)", borderRadius: 10, padding: "8px 12px", fontSize: 14, fontWeight: 600 }}>{error}</div>}
@@ -83,8 +85,8 @@ export function Settings() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--grey-100)" }}>
       <ScreenHeader />
-      <main style={{ flex: 1, padding: 24, display: "flex", justifyContent: "center" }}>
-        <div style={{ width: "min(720px, 100%)", display: "flex", flexDirection: "column", gap: 16 }}>
+      <main style={{ flex: 1, padding: "16px 24px", display: "flex", justifyContent: "center" }}>
+        <div style={{ width: "min(900px, 100%)", display: "flex", flexDirection: "column", gap: 16 }}>
           <h1 style={{ margin: 0 }}>Settings</h1>
           <ChatTiming />
         </div>

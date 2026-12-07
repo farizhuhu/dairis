@@ -28,3 +28,11 @@ export const TONE_STYLE: Record<Tone, { bg: string; ink: string; line: string }>
   info: { bg: "var(--purple-100)", ink: "var(--status-info-ink)", line: "var(--purple-200)" },
   neutral: { bg: "#fff", ink: "var(--ink)", line: "var(--line)" },
 };
+
+export type MoodIcon = "angry" | "concerned" | "neutral" | "smile";
+const MOOD_ICON: Record<string, MoodIcon> = {
+  Angry: "angry", Frustrated: "angry", Disappointed: "concerned", Concerned: "concerned", Neutral: "neutral",
+  Reassured: "smile", Satisfied: "smile", Pleased: "smile", Happy: "smile",
+};
+/** Which small icon sits beside a mood pill. An unknown mood gets none. */
+export const moodIcon = (emotion: string | null | undefined): MoodIcon | null => MOOD_ICON[emotion ?? ""] ?? null;

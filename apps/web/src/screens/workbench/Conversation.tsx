@@ -171,7 +171,7 @@ export function Conversation(props: {
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "var(--surface-convo)" }}>
       <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <MoodAvatar key={detail.id} chatId={detail.id} emotion={p?.emotion ?? detail.emotion} />
-        <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
+        <span style={{ flex: "1 1 150px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
           <span style={{ fontSize: 19, lineHeight: "24px" }}>
             <RevealButton chatId={detail.id} field="name" masked={detail.customer.nameMasked} label="customer name" revealed={revealed} onReveal={onReveal} size={19} />
           </span>
@@ -179,6 +179,7 @@ export function Conversation(props: {
             <ChannelIcon channel={detail.channel} /> <span className="sr-only">{channelName(detail.channel)}</span>
             <RevealButton chatId={detail.id} field="phone" masked={detail.customer.phoneMasked} label="phone number" revealed={revealed} onReveal={onReveal} size={14} />
           </span>
+          {!waiting && <span style={{ fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
         </span>
         <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
@@ -187,7 +188,6 @@ export function Conversation(props: {
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
           {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} />}
         </span>
-        {!waiting && <span style={{ flexBasis: "100%", fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
       </div>
       <div style={{ flex: "none" }}>
         <CustomerDetails key={detail.id} detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />

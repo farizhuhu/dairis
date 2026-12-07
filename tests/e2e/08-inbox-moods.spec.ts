@@ -32,6 +32,7 @@ async function api<R = unknown>(method: "GET" | "PUT" | "POST", path: string, bo
   }, { method, path, body }) as Promise<{ status: number; json: R }>;
 }
 const chats = async () => (await api<{ chats: Summary[] }>("GET", "/v1/chats")).json.chats;
+const inbox = () => page.getByRole("navigation", { name: "My chats" });
 const header = () => page.locator("main").first();
 const avatar = () => page.locator("img[data-mood]");
 const filterButton = (name: RegExp) => page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name });
@@ -52,8 +53,8 @@ test.afterAll(async () => { await page?.context().close(); stack?.stop(); });
 
 test("Settings: Chat Timing shows the seven settings, saves a change and shows the API's message for a bad value", async () => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Chat Timing Settings" }).click();
-  const card = page.getByRole("region", { name: "Chat Timing" });
+  await page.getByRole("menuitem", { name: "Chat Timing Settings" }).click();
+  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Chat Timing", exact: true }) });
   await expect(card).toBeVisible({ timeout: T });
   for (const sw of ["Reminders", "Demo Speed"]) await expect(card.getByRole("switch", { name: sw, exact: true })).toBeVisible();
   for (const n of ["First Reminder After (Min)", "Number of Reminders", "Time Between Reminders (Min)", "Close After Final Reminder (Min)", "Agent Wait Alert (Min)"]) await expect(card.getByRole("spinbutton", { name: n, exact: true })).toBeVisible();
@@ -92,6 +93,8 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await shot("mood-neutral");
 
   await clickAction(page, "Verify Identity");
+  await expect(airis(page).getByText(/Verified by Airis/)).toBeVisible({ timeout: T });
+  await clickAction(page, "Use Suggested Reply");
   await expect(avatar()).toHaveAttribute("alt", "Customer mood: Concerned", { timeout: T });
   await expect(header().getByText("Concerned", { exact: true }).first()).toBeVisible();
   await expect(row(page, NADIA)).toContainText("Concerned");
@@ -161,6 +164,7 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
   // Chiew closes Mei Ling to free a slot, so Priya is assigned.
   await select(page, MEI);
   await clickAction(page, "Use Suggested Reply");
+  await clickAction(page, "Send");
   await expect(thread(page).getByText(/booked a technician for tomorrow/)).toBeVisible({ timeout: T });
   await clickAction(page, "Close Chat");
   await expect(page.getByRole("menuitemradio")).toHaveText(["Resolved", "Pending Technician", "Pending Delivery", "Abuse Policy", "No Response"]);
@@ -191,6 +195,7 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
   await expect(priya).toContainText(/Reminder 1 of 2/, { timeout: 60_000 });
   await expect(priya).toContainText(/Reminder 2 of 2 · Closes in \d+:\d{2}/, { timeout: 60_000 });
   await expect(thread(page).getByText(/Reminder 2 of 2/).first()).toBeVisible({ timeout: T });
+  await inbox().evaluate((el) => { el.scrollTop = 0; });
   await shot("reminders");
   expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'chat.reminder_sent' AND target = ?", priyaId)[0].n).toBe(2);
 
@@ -206,6 +211,7 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
   await filterButton(/^Waiting on Agent/).click();
   await expect(ended.locator(`[data-chat-id="${priyaId}"]`)).toBeVisible();
   await filterButton(/^All/).click();
+  await ended.locator(`[data-chat-id="${priyaId}"]`).scrollIntoViewIfNeeded();
   await shot("closed-no-response");
 });
 

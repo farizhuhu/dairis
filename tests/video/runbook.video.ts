@@ -142,8 +142,8 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await expect(row(page, PRIYA)).not.toContainText("Waiting for a free slot", { timeout: 40_000 });
   await caption(page, "Chat Timing: reminders are an administrator setting. Switch them on, with demo speed");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Chat Timing Settings" }).click();
-  const timing = page.getByRole("region", { name: "Chat Timing" });
+  await page.getByRole("menuitem", { name: "Chat Timing Settings" }).click();
+  const timing = page.locator("section").filter({ has: page.getByRole("heading", { name: "Chat Timing", exact: true }) });
   await expect(timing).toBeVisible({ timeout: T });
   await beat(page, 3000);
   const reminders = timing.getByRole("switch", { name: "Reminders", exact: true });

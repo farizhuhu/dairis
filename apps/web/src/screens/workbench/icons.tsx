@@ -1,3 +1,4 @@
+import { moodIcon } from "./tone";
 import type { ReactNode } from "react";
 
 /** Small inline icons, decorative only (aria-hidden). Colour comes from the surrounding text. */
@@ -17,9 +18,12 @@ export const ChannelIcon = ({ channel, size }: { channel: string; size?: number 
 export const channelName = (c: string) => ({ whatsapp: "WhatsApp", email: "Email", live_chat: "Live Chat", voice: "Voice", facebook: "Facebook", self_service: "Self-Service" } as Record<string, string>)[c] ?? c;
 
 export const SentimentIcon = ({ emotion }: { emotion: string }) => {
-  if (emotion === "Concerned") return <Svg><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.500v.01" /></Svg>;
-  if (emotion === "Angry") return <Svg><circle cx="12" cy="12" r="9" /><path d="M8 9l3 1.500M16 9l-3 1.500M8.500 16c1-1.500 6-1.500 7 0" /></Svg>;
-  return <Svg><circle cx="12" cy="12" r="9" /><path d="M8 14c1 2 7 2 8 0M9 9.500v.01M15 9.500v.01" /></Svg>;
+  const kind = moodIcon(emotion);
+  if (kind === "concerned") return <Svg><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.500v.01" /></Svg>;
+  if (kind === "angry") return <Svg><circle cx="12" cy="12" r="9" /><path d="M8 9l3 1.500M16 9l-3 1.500M8.500 16c1-1.500 6-1.500 7 0" /></Svg>;
+  if (kind === "neutral") return <Svg><circle cx="12" cy="12" r="9" /><path d="M9 15h6M9 9.500v.01M15 9.500v.01" /></Svg>;
+  if (kind === "smile") return <Svg><circle cx="12" cy="12" r="9" /><path d="M8 14c1 2 7 2 8 0M9 9.500v.01M15 9.500v.01" /></Svg>;
+  return null;
 };
 export const Lock = () => <Svg><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Svg>;
 export const Chevron = ({ open }: { open: boolean }) => <Svg size={16}><path d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></Svg>;
