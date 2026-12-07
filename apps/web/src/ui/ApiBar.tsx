@@ -9,7 +9,7 @@ export function ApiBar({ last }: Props) {
       {last ? (
         <>
           <span style={{ whiteSpace: "nowrap", flex: "none" }}>{last.method} {last.path}</span>
-          {last.status !== undefined && <span style={{ flex: "none" }}>→ {last.status}</span>}
+          {last.status !== undefined && <span style={{ flex: "none" }}>Status {last.status}</span>}
           {last.body && <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--ink-muted)", minWidth: 0 }}>{last.body}</span>}
         </>
       ) : (

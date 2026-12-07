@@ -249,9 +249,9 @@ describe("Metrics shapes (November 2026)", () => {
     const cov = c.CoverageMetrics.parse({
       month: sc.metrics.month, monthLabel: "Simulated Month · November 2026", inScope: metrics.evaluations, evaluated: metrics.evaluations, coverage: 1, manualCoverage: 0.05, evaluationsPerMonth: h.evaluationsPerMonth, qaTeam: h.qaTeam,
       heads: [
-        { key: "qa_coverage", label: "QA Coverage", value: "5% → 100%", note: "Manual sampling to AI monitoring of every interaction in scope", accent: false },
-        { key: "evaluations_per_month", label: "Evaluations per Month", value: "≈ 80,000", note: "Scale Airis runs at in Daythree operations", accent: false },
-        { key: "qa_team", label: "Dedicated QA Team", value: "30 → 5", note: "25 roles redirected; the 5 calibrate AI and coach agents", accent: true },
+        { key: "qa_coverage", label: "QA Coverage", value: "5% to 100%", note: "Manual sampling to AI monitoring of every interaction in scope", accent: false },
+        { key: "evaluations_per_month", label: "Evaluations per Month", value: "About 80,000", note: "Scale Airis runs at in Daythree operations", accent: false },
+        { key: "qa_team", label: "Dedicated QA Team", value: "30 to 5", note: "25 roles redirected; the 5 calibrate AI and coach agents", accent: true },
         { key: "voice_and_digital", label: "Voice and Digital", value: "Post-Call + Live", note: "Calls evaluated after completion; chats monitored in real time", accent: false },
       ],
       disclosure: "Top row: results stated in the APICTA submission. Everything below it is simulated data for this demonstration.",
@@ -280,7 +280,7 @@ describe("Metrics shapes (November 2026)", () => {
         qaStaffRedirected: 25,
         saving: { monthlyRm: manualMonthly - airisMonthly, perEvaluationRm: round2(manualMonthly / m.interactionsPerMonth - airisMonthly / evals), percent: 1 - airisMonthly / manualMonthly },
         table: [
-          { key: "interactions_evaluated", measure: "Interactions evaluated per month", manual: "≈ 4,000", withAiris: nf(evals) },
+          { key: "interactions_evaluated", measure: "Interactions evaluated per month", manual: "About 4,000", withAiris: nf(evals) },
           { key: "monthly_cost", measure: "Monthly cost (QA staff + AI)", manual: `RM ${nf(manualMonthly)}`, withAiris: `RM ${nf(airisMonthly)}` },
           { key: "cost_per_evaluation", measure: "Cost per evaluation", manual: `RM ${nf(manualMonthly / 4000, 2)}`, withAiris: `RM ${nf(airisMonthly / evals, 2)}` },
           { key: "qa_staff_redirected", measure: "QA staff redirected to other roles", manual: "—", withAiris: "25" },

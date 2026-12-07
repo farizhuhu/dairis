@@ -772,7 +772,7 @@ export type SpendLine = z.infer<typeof SpendLine>;
 export const BusinessCaseRow = z.object({
   key: z.enum(["interactions_evaluated", "monthly_cost", "cost_per_evaluation", "qa_staff_redirected"]),
   measure: z.string(),
-  /** Display strings, already formatted: "≈ 4,000", "RM 135,000", "RM 33.75", "—". */
+  /** Display strings, already formatted: "About 4,000", "RM 135,000", "RM 33.75", "—". */
   manual: z.string(),
   withAiris: z.string(),
 });

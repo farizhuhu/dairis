@@ -362,7 +362,7 @@ describe("metrics", () => {
   it("coverage: headline cards and the simulated month", async () => {
     const c = CoverageMetrics.parse((await get("/v1/metrics/coverage")).json());
     expect(c).toMatchObject({ month: "2026-11", monthLabel: "Simulated Month · November 2026", inScope: 80412, evaluated: 80412, coverage: 1, manualCoverage: 0.05 });
-    expect(c.heads.map((h) => [h.label, h.value, h.accent])).toEqual([["QA Coverage", "5% → 100%", false], ["Evaluations per Month", "≈ 80,000", false], ["Dedicated QA Team", "30 → 5", true], ["Voice and Digital", "Post-Call + Live", false]]);
+    expect(c.heads.map((h) => [h.label, h.value, h.accent])).toEqual([["QA Coverage", "5% to 100%", false], ["Evaluations per Month", "About 80,000", false], ["Dedicated QA Team", "30 to 5", true], ["Voice and Digital", "Post-Call + Live", false]]);
     expect((await get("/v1/metrics/coverage?month=2026-10")).statusCode).toBe(404);
     expect((await get("/v1/metrics/coverage?month=nope")).statusCode).toBe(400);
   });
@@ -374,7 +374,7 @@ describe("metrics", () => {
     expect(s.manual).toMatchObject({ monthlyCostRm: 135000, costPerEvaluationRm: 33.75 });
     expect(s.withAiris).toMatchObject({ qaCostRm: 22500, monthlyCostRm: 37490, costPerEvaluationRm: 0.47 });
     expect(s.saving).toMatchObject({ monthlyRm: 97510, perEvaluationRm: 33.28 });
-    expect(s.table.map((r) => [r.manual, r.withAiris])).toEqual([["≈ 4,000", "80,412"], ["RM 135,000", "RM 37,490"], ["RM 33.75", "RM 0.47"], ["—", "25"]]);
+    expect(s.table.map((r) => [r.manual, r.withAiris])).toEqual([["About 4,000", "80,412"], ["RM 135,000", "RM 37,490"], ["RM 33.75", "RM 0.47"], ["—", "25"]]);
     expect(s.totalRow).toEqual({ label: "Total AI Cost", volume: "80,412 evaluations", cost: "14,990" });
     expect(s.aiUsage).toMatchObject({ rows: 0, evaluations: 0 });
     // spend is a SUM over ai_usage: the table's monthly rows are the 14,990

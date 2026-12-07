@@ -39,9 +39,9 @@ export function coverageMetrics(ctx: AppContext, month?: string): z.infer<typeof
     evaluationsPerMonth: d.headline.evaluationsPerMonth,
     qaTeam: d.headline.qaTeam,
     heads: [
-      { key: "qa_coverage", label: "QA Coverage", value: `${d.headline.qaCoverage.before} → ${d.headline.qaCoverage.after}`, note: "Manual sampling to AI monitoring of every interaction in scope", accent: false },
-      { key: "evaluations_per_month", label: "Evaluations per Month", value: `≈ ${fmt(d.headline.evaluationsPerMonth)}`, note: "Scale Airis runs at in Daythree operations", accent: false },
-      { key: "qa_team", label: "Dedicated QA Team", value: `${d.headline.qaTeam.before} → ${d.headline.qaTeam.after}`, note: `${d.headline.qaTeam.redirected} roles redirected; the ${d.headline.qaTeam.after} calibrate AI and coach agents`, accent: true },
+      { key: "qa_coverage", label: "QA Coverage", value: `${d.headline.qaCoverage.before} to ${d.headline.qaCoverage.after}`, note: "Manual sampling to AI monitoring of every interaction in scope", accent: false },
+      { key: "evaluations_per_month", label: "Evaluations per Month", value: `About ${fmt(d.headline.evaluationsPerMonth)}`, note: "Scale Airis runs at in Daythree operations", accent: false },
+      { key: "qa_team", label: "Dedicated QA Team", value: `${d.headline.qaTeam.before} to ${d.headline.qaTeam.after}`, note: `${d.headline.qaTeam.redirected} roles redirected; the ${d.headline.qaTeam.after} calibrate AI and coach agents`, accent: true },
       { key: "voice_and_digital", label: "Voice and Digital", value: "Post-Call + Live", note: "Calls evaluated after completion; chats monitored in real time", accent: false },
     ],
     disclosure: `Top row: results stated in the ${d.headline.source}. Everything below it is simulated data for this demonstration.`,
@@ -115,7 +115,7 @@ export function spendMetrics(ctx: AppContext, query: { month?: string; qaCostPer
     qaStaffRedirected: headline.qaTeam.redirected,
     saving: { monthlyRm: round(manualMonthly - withMonthly, 6), perEvaluationRm: round(manualPer - withPer, 2), percent: round((manualMonthly - withMonthly) / manualMonthly, 4) },
     table: [
-      { key: "interactions_evaluated", measure: "Interactions evaluated per month", manual: `≈ ${fmt(sim.manualBaseline.interactionsPerMonth)}`, withAiris: fmt(evaluations) },
+      { key: "interactions_evaluated", measure: "Interactions evaluated per month", manual: `About ${fmt(sim.manualBaseline.interactionsPerMonth)}`, withAiris: fmt(evaluations) },
       { key: "monthly_cost", measure: "Monthly cost (QA staff + AI)", manual: rm(manualMonthly), withAiris: rm(withMonthly) },
       { key: "cost_per_evaluation", measure: "Cost per evaluation", manual: rm(manualPer, 2), withAiris: rm(withPer, 2) },
       { key: "qa_staff_redirected", measure: "QA staff redirected to other roles", manual: "—", withAiris: fmt(headline.qaTeam.redirected) },
