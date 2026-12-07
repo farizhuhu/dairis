@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { schema } from "@dairis/db";
+import { DEMO_TODAY, schema } from "@dairis/db";
 import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, ChatList, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
@@ -85,13 +86,20 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     const contacts = ctx.db.select().from(schema.contacts).where(eq(schema.contacts.customerId, customer.id)).all().sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
     const chats = ctx.db.select().from(schema.chats).where(eq(schema.chats.customerId, customer.id)).all().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const chat = chats.find((c) => c.section !== "ended") ?? chats[0];
+    const cc = sc ? caseCheckFromScenario(sc) : null;
     const todaySummary = sc?.journey.contacts.find((c) => c.date === "Today")?.summary ?? null;
     return Journey.parse({
       customerId: customer.id,
       headline: sc?.journey.headline ?? null,
-      contacts: contacts.map((c) => ({ id: c.id, date: c.startedAt, channel: c.channel, summary: c.summary, ticketId: c.ticketId ?? null })),
+      contacts: contacts.map((c) => ({ id: c.id, date: c.startedAt, channel: c.channel, summary: c.summary, ticketId: c.ticketId ?? null, ticketStatus: ticketStatusOf(ctx, c.ticketId) })),
       today: chat ? { chatId: chat.id, channel: "whatsapp", startedAt: chat.createdAt, summary: todaySummary } : null,
-      caseCheck: sc ? caseCheckFromScenario(sc) : null,
+      caseCheck: cc ? { ...cc, linkedTicketStatus: ticketStatusOf(ctx, cc.linkedTicket) } : null,
+      summary: {
+        contacts: contacts.length,
+        channels: new Set(contacts.map((c) => c.channel)).size,
+        // Whole days from the first prior contact to the demo's "today" (the date the seed gives to "Today"), so the number does not drift with the real clock.
+        days: contacts.length ? Math.max(0, Math.round((Date.parse(`${DEMO_TODAY}T00:00:00Z`) - Date.parse(`${contacts[0].startedAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000)) : 0,
+      },
     });
   });
 }
