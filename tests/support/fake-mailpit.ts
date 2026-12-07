@@ -50,7 +50,7 @@ function decodeMime(raw: string): { headers: Record<string, string>; text: strin
   return { headers, text: text.replace(/\r\n$/, "") };
 }
 
-export async function startFakeMailpit(): Promise<FakeMailpit> {
+export async function startFakeMailpit(ports: { smtp?: number; api?: number } = {}): Promise<FakeMailpit> {
   const messages: FakeMail[] = [];
   let seq = 0;
   const sockets = new Set<Socket>();
@@ -155,8 +155,8 @@ export async function startFakeMailpit(): Promise<FakeMailpit> {
     });
   });
 
-  const listen = (s: TcpServer | HttpServer) => new Promise<number>((resolve) => s.listen(0, "127.0.0.1", () => resolve((s.address() as { port: number }).port)));
-  const [smtpPort, apiPort] = await Promise.all([listen(smtp), listen(http)]);
+  const listen = (s: TcpServer | HttpServer, port = 0) => new Promise<number>((resolve) => s.listen(port, "127.0.0.1", () => resolve((s.address() as { port: number }).port)));
+  const [smtpPort, apiPort] = await Promise.all([listen(smtp, ports.smtp), listen(http, ports.api)]);
 
   return {
     smtpPort,

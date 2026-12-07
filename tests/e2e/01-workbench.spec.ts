@@ -1,146 +1,162 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  JASON, MEI, NADIA, PRIYA, T, action, airis, auditRows, chatIdOf, clickAction, closeWith, composer, dbRows, openApp, row, select, shot, signIn, thread,
+  type App,
+} from "./helpers";
 
 /**
- * Phase 4 exit, browser level: the three scenarios play to their end states with no page refresh.
- * The agent side only clicks what the UI offers; customers are the chat simulator.
+ * Acceptance rows on the live Workbench: Pulse Check, Concurrency, Journey analytics, Identity protection,
+ * Real-time monitoring, Abuse intervention, plus the Blinking Alerts setting.
+ * One signed-in page for the whole file; the tests run in order because the chats play on from one to the next.
+ * Nothing here reloads the page: the agent clicks, the simulator plays the customers.
  */
-const SHOT = "/tmp/claude-0/s/415688884659/scratchpad";
-const T = 20_000;
+let app: App;
+let page: Page;
+let navigations = 0;
+let navBase = 0;
 
-const inbox = (page: Page) => page.getByRole("navigation", { name: "My chats" });
-const row = (page: Page, name: RegExp) => inbox(page).getByRole("button", { name });
-const thread = (page: Page) => page.locator('div.wb-col[aria-live="polite"]');
-const airis = (page: Page) => page.getByRole("complementary", { name: "Airis" });
-const composer = (page: Page) => page.getByRole("textbox", { name: "Reply" });
-const action = (page: Page, label: string) => page.getByRole("button", { name: label, exact: true });
-
-const NADIA = /N•+ A\.|Nadia/;
-const MEI = /Mei Ling/;
-const JASON = /Jason/;
-const PRIYA = /P•+ N\.|Priya/;
-
-async function select(page: Page, name: RegExp) {
-  await row(page, name).click();
-  await expect(row(page, name)).toHaveAttribute("aria-pressed", "true");
-}
-
-/** Click the next-action button the UI offers, once it is there. */
-async function clickAction(page: Page, label: string) {
-  const b = action(page, label);
-  await expect(b, `next action "${label}" should be offered`).toBeVisible({ timeout: T });
-  await expect(b).toBeEnabled({ timeout: T });
-  await b.click();
-}
-
-async function closeWith(page: Page, reasonLabel: string) {
-  await clickAction(page, "Close Chat");
-  const opt = page.getByRole("menuitemradio", { name: reasonLabel, exact: true });
-  await opt.click();
-  await expect(opt).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Confirm Close", exact: true }).click();
-}
-
-const snap = (page: Page, name: string) => page.screenshot({ path: `${SHOT}/e2e-${name}.png` });
-
-test("three scenarios play to their end states without a page refresh", async ({ page }) => {
-  let navigations = 0;
+test.beforeAll(async ({ browser }) => {
+  app = await openApp(browser);
+  page = app.page;
   page.on("framenavigated", (f) => { if (f === page.mainFrame()) navigations += 1; });
-  page.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
+  await signIn(page);
+  navBase = navigations;
+});
+test.afterAll(async () => { await app.ctx.close(); });
 
-  // Sign in via the Simulator on Login
-  await page.goto("/");
-  await page.getByRole("button", { name: "Simulator", exact: true }).click();
-  await page.getByRole("button", { name: "Enter the Simulator" }).click();
-  await expect(page.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
+test("Pulse Check: the greeting names Chiew within 2 s of assignment, with no agent action", async () => {
   await expect(page.getByText("You Are Offline")).toBeVisible();
-  const navBase = navigations;
-
-  // Go Available: three chats arrive, the fourth waits
   await page.getByRole("button", { name: /Go Available/ }).click();
   await expect(row(page, NADIA)).toBeVisible({ timeout: T });
-  const assignedAt = Date.now();
-
-  // Pulse Check: greeting naming Chiew within 2 s of assignment, no agent action
   await select(page, NADIA);
-  const greeting = thread(page).getByText(/I’m Chiew from Kirana Mobile/).first();
-  await expect(greeting).toBeVisible({ timeout: 4000 });
-  const greetMs = Date.now() - assignedAt;
-  console.log(`Pulse Check greeting visible ${greetMs} ms after Nadia's row appeared`);
-  expect.soft(greetMs, "greeting within 2 s of assignment").toBeLessThan(2000);
+  await expect(thread(page).getByText(/I’m Chiew from Kirana Mobile/).first()).toBeVisible({ timeout: 4000 });
 
+  const id = chatIdOf("nadia");
+  const [chat] = dbRows<{ created_at: string }>("SELECT created_at FROM chats WHERE id = ?", id);
+  const msgs = dbRows<{ sender: string; tag: string | null; sent_at: string; text: string }>("SELECT sender, tag, sent_at, text FROM messages WHERE chat_id = ? ORDER BY sent_at", id);
+  const greeting = msgs.find((m) => m.sender === "airis" && /Pulse Check/i.test(m.tag ?? ""));
+  expect(greeting, "an Airis Pulse Check greeting").toBeTruthy();
+  expect(greeting!.text).toContain("Chiew");
+  const ms = Date.parse(greeting!.sent_at) - Date.parse(chat.created_at);
+  console.log(`Pulse Check greeting ${ms} ms after assignment`);
+  expect(ms, "greeting within 2 s of assignment").toBeLessThan(2000);
+  expect(msgs.filter((m) => m.sender === "agent"), "no agent message before the greeting").toHaveLength(0);
+  expect(auditRows("chat.message_sent", id), "no agent action recorded").toHaveLength(0);
+});
+
+test("Concurrency: four customers arrive, 3 of 3 slots are used and the fourth waits", async () => {
   await expect(row(page, MEI)).toBeVisible({ timeout: T });
   await expect(row(page, JASON)).toBeVisible({ timeout: T });
   await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
-  // Priya: kept warm while the three slots are busy
   await expect(row(page, PRIYA)).toBeVisible({ timeout: T });
   await expect(row(page, PRIYA)).toContainText("Waiting for a free slot");
-  await snap(page, "01-three-active-priya-warm");
+  const sections = dbRows<{ scenario_id: string; section: string }>("SELECT scenario_id, section FROM chats ORDER BY rowid");
+  expect(sections.filter((c) => c.section === "active" || c.section === "pulse")).toHaveLength(3);
+  expect(sections.find((c) => c.scenario_id.includes("priya"))?.section).toBe("warm");
+  await shot(page, "01-three-active-priya-warm");
+});
 
-  // ---------- Nadia ----------
+test("Journey analytics: Nadia New Case, Mei Ling Reopened Case, Jason Follow-Up, each with reasons and confidence", async () => {
+  const cases: [RegExp, RegExp][] = [[NADIA, /Case Check · New Case/i], [MEI, /Case Check · Reopened Case/i], [JASON, /Case Check · Follow-Up on Open Case/i]];
+  for (const [who, verdict] of cases) {
+    await select(page, who);
+    const card = airis(page).locator("section", { hasText: verdict }).first();
+    await expect(card, `Case Check for ${who}`).toBeVisible({ timeout: T });
+    await expect(card.getByText(/Confidence \d+%/)).toBeVisible();
+    const reasons = card.locator("li");
+    expect(await reasons.count(), "at least one reason").toBeGreaterThan(0);
+    for (const t of await reasons.allTextContents()) expect(t.trim().length).toBeGreaterThan(10);
+  }
+  await select(page, MEI);
+  await expect(airis(page).getByText(/Confidence 96%/)).toBeVisible();
+  await expect(airis(page).getByText(/DEMO-103655/).first()).toBeVisible();
+});
+
+test("Identity protection: NRIC is refused before verification, shows 3 s after, a second click re-masks the first, 2 audit rows", async () => {
   await select(page, NADIA);
-  await expect(airis(page).getByText(/Case Check · New Case/)).toBeVisible({ timeout: T });
-  await expect(airis(page).getByText(/Confidence \d+%/).first()).toBeVisible();
-
-  // Identity reveal before verification: refused
+  const id = chatIdOf("nadia");
   const nric = page.getByRole("button", { name: "Show NRIC for three seconds" });
+  const phone = page.getByRole("button", { name: "Show phone number for three seconds" });
+  const isReveal = (r: { url(): string; request(): { method(): string } }) => r.url().includes(`/v1/chats/${id}/reveal`) && r.request().method() === "POST";
+
+  // Before verification: 403, nothing shown
   await expect(nric).toContainText("••");
-  await nric.click();
+  const [denied] = await Promise.all([page.waitForResponse(isReveal), nric.click()]);
+  expect(denied.status()).toBe(403);
   await expect(page.getByRole("status").filter({ hasText: "Verify identity first" })).toBeVisible();
   await expect(nric).toContainText("••");
+  expect(auditRows("chat.field_revealed", id)).toHaveLength(0);
 
   await clickAction(page, "Verify Identity");
   await expect(airis(page).getByText(/Verified by Airis/)).toBeVisible({ timeout: T });
 
-  // After verification: value shows, a second click on another field re-masks the first, then it hides after ~3 s
-  await nric.click();
+  // After verification: the value shows with a 3 s countdown
+  const [ok] = await Promise.all([page.waitForResponse(isReveal), nric.click()]);
+  expect(ok.status()).toBe(200);
+  expect(((await ok.json()) as { ttlSeconds: number }).ttlSeconds).toBe(3);
   await expect(nric).toHaveText(/^\d{6}-\d{2}-\d{4}$/);
   await expect(page.getByText(/Hides in \d s/)).toBeVisible();
-  const phone = page.getByRole("button", { name: "Show phone number for three seconds" });
+  // A second click on another field re-masks the first
   await phone.click();
-  await expect(phone).toHaveText(/\d/);
   await expect(phone).not.toContainText("••");
+  await expect(phone).toHaveText(/\d/);
   await expect(nric).toContainText("••");
-  await nric.click();
-  await expect(nric).toHaveText(/^\d{6}-\d{2}-\d{4}$/);
   const shownAt = Date.now();
-  await expect(nric).toContainText("••", { timeout: 6000 });
+  const revealed = auditRows("chat.field_revealed", id);
+  expect(revealed, "one audit row per reveal").toHaveLength(2);
+  expect(revealed.map((r) => JSON.parse(r.payload ?? "{}").field)).toEqual(["nric", "phone"]);
+  expect(JSON.parse(revealed[1].payload ?? "{}").endedPrevious).toBe("nric");
+  expect(auditRows("chat.reveal_denied", id)).toHaveLength(1);
+  const [{ nric_full: full }] = dbRows<{ nric_full: string }>("SELECT nric_full FROM customers WHERE id = 'cus-nadia'");
+  for (const r of [...revealed, ...auditRows("chat.reveal_denied", id)]) expect(r.payload ?? "").not.toContain(full);
+  // ... and the phone hides by itself after about 3 s
+  await expect(phone).toContainText("••", { timeout: 6000 });
   const shownMs = Date.now() - shownAt;
-  console.log(`NRIC re-masked ${shownMs} ms after it showed`);
+  console.log(`Phone re-masked ${shownMs} ms after it showed`);
   expect(shownMs).toBeGreaterThan(1500);
+});
 
+test("Real-time monitoring: Nadia's promise is blocked with a reason and rewrite and never reaches the customer", async () => {
+  await select(page, NADIA);
   await clickAction(page, "Use Suggested Reply");
-  await expect(thread(page).getByText(/you’re verified\. I can add Asia Roam/)).toBeVisible({ timeout: T });
-
-  // The promise is blocked
+  await expect(composer(page)).toHaveValue(/guarantee/i);
   await clickAction(page, "Send");
   const alert = page.getByRole("alert").filter({ hasText: "Message Blocked" });
   await expect(alert).toBeVisible({ timeout: T });
   await expect(alert).toContainText(/won’t pay anything extra/);
   await expect(alert).toContainText("Articulator AI Rewrite");
   await expect(alert).toContainText(/Asia Roam is RM 38/);
-  await snap(page, "02-nadia-blocked");
+  await shot(page, "02-nadia-blocked");
   await expect(thread(page).getByText(/guarantee/i)).toHaveCount(0);
+  const id = chatIdOf("nadia");
+  const blocked = dbRows<{ original: string; rewrite: string }>("SELECT original, rewrite FROM interventions WHERE chat_id = ? AND kind = 'message_block'", id);
+  expect(blocked).toHaveLength(1);
+  expect(blocked[0].original).toMatch(/guarantee/i);
+  expect(blocked[0].rewrite).toMatch(/Asia Roam is RM 38/);
+  expect(dbRows("SELECT 1 FROM messages WHERE chat_id = ? AND sender = 'agent' AND text LIKE '%guarantee%'", id), "blocked text is not a sent message").toHaveLength(0);
 
   await clickAction(page, "Use Rewrite");
   await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/).first()).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/guarantee/i)).toHaveCount(0);
   await expect(alert).toHaveCount(0, { timeout: T });
+  expect(dbRows("SELECT 1 FROM messages WHERE chat_id = ? AND text LIKE '%guarantee%' AND sender != 'customer'", id)).toHaveLength(0);
+});
 
+test("Concurrency: the fourth customer is assigned when a chat closes", async () => {
   await closeWith(page, "Resolved");
   await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
   await expect(page.getByText("Chat Closed · Resolved").first()).toBeVisible();
   await expect(thread(page).getByText(/guarantee/i)).toHaveCount(0);
   await expect(airis(page).getByText(/Caira Survey/)).toBeVisible();
-  await snap(page, "03-nadia-closed");
-
-  // Priya is assigned after the first close
+  await shot(page, "03-nadia-closed");
   await expect(row(page, PRIYA)).not.toContainText("Waiting for a free slot", { timeout: T });
+  await expect.poll(() => dbRows<{ section: string }>("SELECT section FROM chats WHERE scenario_id LIKE '%priya%'")[0]?.section, { timeout: T }).not.toBe("warm");
+  await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible();
+});
 
-  // ---------- Mei Ling ----------
+test("Mei Ling plays to a reopened case with the survey held", async () => {
   await select(page, MEI);
   await expect(airis(page).getByText(/Case Check · Reopened Case/)).toBeVisible({ timeout: T });
-  await expect(airis(page).getByText(/Confidence 96%/)).toBeVisible();
-  await expect(airis(page).getByText(/DEMO-103655/).first()).toBeVisible();
   await clickAction(page, "Use Suggested Reply");
   await expect(thread(page).getByText(/running a line check now/)).toBeVisible({ timeout: T });
   await clickAction(page, "Send");
@@ -148,35 +164,77 @@ test("three scenarios play to their end states without a page refresh", async ({
   await closeWith(page, "Pending Technician");
   await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
   await expect(page.getByText("Chat Closed · Case Open, Technician Booked").first()).toBeVisible();
-  await expect(airis(page).getByText(/Case: reopen/i)).toBeVisible();
+  await expect(airis(page).getByText(/Case: Reopened Case/)).toBeVisible();
   await expect(airis(page).getByText(/Caira Survey/)).toBeVisible();
   await expect(airis(page).getByText(/Held/).first()).toBeVisible();
-  await snap(page, "04-mei-closed");
+  await shot(page, "04-mei-closed");
+});
 
-  // ---------- Jason ----------
+test("Abuse intervention: warning 1, warning 2, polite closure, incident, supervisor alert and support card", async () => {
   await select(page, JASON);
-  await expect(airis(page).getByText(/Case Check · Follow-up on Open Case/i)).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText(/Case Check · Follow-Up on Open Case/i)).toBeVisible({ timeout: T });
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/This is a first reminder/)).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText("Supervisor alerted")).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Agent Support Check")).toBeVisible();
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });
   await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
   await expect(page.getByText("Chat Closed By Airis · Abuse Policy").first()).toBeVisible();
-  await expect(airis(page).getByText(/Case: follow_up/).first()).toBeVisible();
-  await snap(page, "05-jason-closed");
+  await expect(airis(page).getByText(/Case: Follow-Up on Open Case/).first()).toBeVisible();
+  await shot(page, "05-jason-closed");
 
-  // ---------- Priya plays on ----------
+  const id = chatIdOf("jason");
+  const steps = dbRows<{ kind: string; number: number | null }>("SELECT kind, number FROM interventions WHERE chat_id = ? ORDER BY rowid", id);
+  expect(steps.map((s) => `${s.kind}${s.number ?? ""}`)).toEqual(["abuse_warning1", "abuse_warning2", "policy_close"]);
+  const inc = dbRows<{ supervisor_alerted: number; kind: string }>("SELECT kind, supervisor_alerted FROM incidents WHERE chat_id = ?", id);
+  expect(inc).toHaveLength(1);
+  expect(inc[0].supervisor_alerted).toBe(1);
+  expect(auditRows("airis.supervisor_alerted", id).length).toBeGreaterThan(0);
+  const customerLines = dbRows<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND sender = 'customer'", id)[0].n;
+  expect(customerLines, "the customer kept replying through both warnings").toBeGreaterThanOrEqual(3);
+});
+
+test("Blinking Alerts: the Settings toggle turns blinking off and on again", async () => {
+  await select(page, JASON);
+  const pill = airis(page).locator(".blink").first();
+  const running = () => page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "d3-blink" && a.playState === "running").length);
+  const all = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+  const toggle = () => page.getByRole("switch", { name: "Blinking Alerts" });
+
+  await expect(pill, "a very critical item blinks").toBeVisible();
+  await expect.poll(running).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(toggle()).toHaveAttribute("aria-checked", "true");
+  await toggle().click();
+  await expect(toggle()).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("html")).toHaveAttribute("data-blink", "off");
+  await expect.poll(running).toBe(0);
+  await expect.poll(all, "no element has an active animation").toBe(0);
+  expect(await pill.evaluate((e) => getComputedStyle(e).animationName)).toBe("none");
+  await shot(page, "07-blink-off");
+  await toggle().click();
+  await expect(toggle()).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-blink", "on");
+  await expect.poll(running).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+});
+
+test("Priya plays on and the Ended section holds all four chats, with no page navigation after sign-in", async () => {
   await select(page, PRIYA);
-  await expect(page.getByText(/Assigned to Chiew/)).toBeVisible({ timeout: T });
+  await expect(page.getByText(/Assigned to Chiew/)).toBeVisible();
   await expect(thread(page).getByText(/Thanks for waiting/)).toBeVisible({ timeout: T });
   await clickAction(page, "Use Suggested Reply");
   await closeWith(page, "Resolved");
   await expect(page.getByText("Chat Closed · Resolved").first()).toBeVisible({ timeout: T });
-
-  // Ended section holds all four; and nothing ever reloaded the page
   await expect(page.getByText("No ended chats yet.")).toHaveCount(0);
+  expect(dbRows<{ n: number }>("SELECT COUNT(*) AS n FROM chats WHERE section = 'ended'")[0].n).toBe(4);
   expect(navigations, "no page navigation after sign-in").toBe(navBase);
-  await snap(page, "06-end");
+  await shot(page, "06-end");
+});
+
+test("Wi-Fi off: the browser asked only this machine, with no page errors", () => {
+  expect(app.external).toEqual([]);
+  expect(app.pageErrors).toEqual([]);
 });

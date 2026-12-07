@@ -1,0 +1,125 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+
+/** Shared by every acceptance spec. The agent side only clicks what the UI offers; customers are the chat simulator. */
+export const SCRATCH = "/tmp/claude-0/s/415688884659/scratchpad";
+export const DB_PATH = `${SCRATCH}/e2e.db`;
+export const GUARD_LOG = `${SCRATCH}/e2e-network-guard.log`;
+export const WEB = "http://127.0.0.1:5183";
+export const MAILPIT = "http://127.0.0.1:8125";
+export const T = 20_000;
+
+export const shot = (page: Page, name: string) => page.screenshot({ path: `${SCRATCH}/e2e-${name}.png` });
+
+// ---------- app page: viewport, no outside requests ----------
+
+export interface App {
+  ctx: BrowserContext;
+  page: Page;
+  /** URLs the browser asked for that are not on this machine (must stay empty: Wi-Fi off). */
+  external: string[];
+  pageErrors: string[];
+}
+
+export async function openApp(browser: Browser): Promise<App> {
+  const ctx = await browser.newContext({ baseURL: WEB, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const external: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("request", (r) => {
+    const u = r.url();
+    if (/^(data|blob|about):/.test(u)) return;
+    const host = new URL(u).hostname;
+    if (host !== "127.0.0.1" && host !== "localhost") external.push(u);
+  });
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  return { ctx, page, external, pageErrors };
+}
+
+/** Login screen to Workbench, through the UI: pick Simulator, then enter. */
+export async function signIn(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Simulator", exact: true }).click();
+  await page.getByRole("button", { name: "Enter the Simulator" }).click();
+  await expect(page.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
+}
+
+/** Header navigation (client-side, no reload). */
+export async function goTo(page: Page, screen: "Workbench" | "Caira Survey Insights" | "Quality and ROI") {
+  await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: screen, exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: screen, exact: true })).toHaveAttribute("aria-current", "page");
+}
+
+// ---------- workbench locators ----------
+
+export const inbox = (page: Page) => page.getByRole("navigation", { name: "My chats" });
+export const row = (page: Page, name: RegExp) => inbox(page).getByRole("button", { name });
+export const thread = (page: Page) => page.locator('div.wb-col[aria-live="polite"]');
+export const airis = (page: Page) => page.getByRole("complementary", { name: "Airis" });
+export const composer = (page: Page) => page.getByRole("textbox", { name: "Reply" });
+export const action = (page: Page, label: string) => page.getByRole("button", { name: label, exact: true });
+
+export const NADIA = /N•+ A\.|Nadia/;
+export const MEI = /Mei Ling/;
+export const JASON = /Jason/;
+export const PRIYA = /P•+ N\.|Priya/;
+
+export async function select(page: Page, name: RegExp) {
+  await row(page, name).click();
+  await expect(row(page, name)).toHaveAttribute("aria-pressed", "true");
+}
+
+/** Click the next-action button the UI offers, once it is there. */
+export async function clickAction(page: Page, label: string) {
+  const b = action(page, label);
+  await expect(b, `next action "${label}" should be offered`).toBeVisible({ timeout: T });
+  await expect(b).toBeEnabled({ timeout: T });
+  await b.click();
+}
+
+export async function closeWith(page: Page, reasonLabel: string) {
+  await clickAction(page, "Close Chat");
+  const opt = page.getByRole("menuitemradio", { name: reasonLabel, exact: true });
+  await opt.click();
+  await expect(opt).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Confirm Close", exact: true }).click();
+}
+
+// ---------- read-only database access (audit rows only; the API has no test-only routes) ----------
+
+type Row = Record<string, unknown>;
+const requireFromDb = createRequire(resolve(process.cwd(), "packages/db/package.json"));
+
+/** Runs one read-only query on the demo database file. */
+export function dbRows<T = Row>(sql: string, ...params: unknown[]): T[] {
+  const Database = requireFromDb("better-sqlite3") as new (p: string, o?: object) => { prepare(s: string): { all(...p: unknown[]): unknown[] }; close(): void };
+  const db = new Database(DB_PATH, { readonly: true });
+  try {
+    return db.prepare(sql).all(...params) as T[];
+  } finally {
+    db.close();
+  }
+}
+
+export const auditRows = (action: string, target?: string) =>
+  dbRows<{ id: string; actor: string; action: string; target: string | null; payload: string | null; at: string }>(
+    `SELECT id, actor, action, target, payload, at FROM audit_events WHERE action = ?${target ? " AND target = ?" : ""} ORDER BY rowid`,
+    ...(target ? [action, target] : [action]),
+  );
+
+export const chatIdOf = (scenarioLike: string): string => {
+  const r = dbRows<{ id: string }>("SELECT id FROM chats WHERE scenario_id LIKE ? ORDER BY rowid LIMIT 1", `%${scenarioLike}%`);
+  if (!r[0]) throw new Error(`no chat for scenario ${scenarioLike}`);
+  return r[0].id;
+};
+
+// ---------- Mailpit (the fake one on test ports) ----------
+
+export interface MailSummary { ID: string; Subject: string; Read: boolean; To: { Address: string }[]; From: { Address: string } }
+export async function mailbox(): Promise<MailSummary[]> {
+  const r = await fetch(`${MAILPIT}/api/v1/messages?limit=100`);
+  return ((await r.json()) as { messages: MailSummary[] }).messages;
+}
+
+export const text = async (l: Locator) => ((await l.textContent()) ?? "").replace(/\s+/g, " ").trim();

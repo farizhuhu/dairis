@@ -1,35 +1,64 @@
 import { defineConfig } from "@playwright/test";
 
-/** Single constant: the orchestrator moves the suite to tests/e2e once it passes. */
-const TEST_DIR = "tests/e2e-draft";
+/**
+ * Acceptance suite (tests/e2e) on the Mock provider, with the fake Mailpit and a network guard in every process.
+ * RECORD_VIDEO=1 runs the 10-minute runbook recording in tests/video instead and saves a .webm.
+ */
+const RECORD = process.env.RECORD_VIDEO === "1";
+const TEST_DIR = RECORD ? "tests/video" : "tests/e2e";
 
+const SCRATCH = "/tmp/claude-0/s/415688884659/scratchpad";
 const API_PORT = 4020;
 const SIM_PORT = 4120;
 const WEB_PORT = 5183;
-const DB = "/tmp/claude-0/s/415688884659/scratchpad/e2e.db";
+const SMTP_PORT = 1125;
+const MAILPIT_PORT = 8125;
+const DB = `${SCRATCH}/e2e.db`;
+const GUARD_LOG = `${SCRATCH}/e2e-network-guard.log`;
 const env = {
   API_PORT: String(API_PORT),
   SIM_PORT: String(SIM_PORT),
   WEB_PORT: String(WEB_PORT),
   API_URL: `http://127.0.0.1:${API_PORT}`,
   DATABASE_PATH: DB,
-  SIM_ARRIVAL_SECONDS: "2",
-  SIM_REPLY_MIN_MS: "300",
-  SIM_REPLY_MAX_MS: "600",
+  AI_PROVIDER: "mock",
+  SIM_ARRIVAL_SECONDS: RECORD ? "6" : "2",
+  SIM_REPLY_MIN_MS: RECORD ? "1500" : "300",
+  SIM_REPLY_MAX_MS: RECORD ? "3000" : "600",
+  SIM_SURVEY_REPLY_MS: RECORD ? "4000" : "1500",
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: String(SMTP_PORT),
+  MAILPIT_API: `http://127.0.0.1:${MAILPIT_PORT}`,
+  FAKE_MAILPIT_SMTP: String(SMTP_PORT),
+  FAKE_MAILPIT_HTTP: String(MAILPIT_PORT),
   LOG_LEVEL: "warn",
+  // Wi-Fi off: a dead proxy and a guard that refuses any non-loopback socket or DNS lookup in every Node process.
+  HTTP_PROXY: "http://127.0.0.1:9",
+  HTTPS_PROXY: "http://127.0.0.1:9",
+  NO_PROXY: "127.0.0.1,localhost",
+  NETWORK_GUARD_LOG: GUARD_LOG,
+  NODE_OPTIONS: `--import ${process.cwd()}/tests/support/network-guard.mjs`,
 };
 
 export default defineConfig({
   testDir: TEST_DIR,
+  testMatch: RECORD ? "*.video.ts" : "*.spec.ts",
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  timeout: 180_000,
+  timeout: RECORD ? 900_000 : 180_000,
   expect: { timeout: 10_000 },
   reporter: [["list"]],
-  outputDir: "/tmp/claude-0/s/415688884659/scratchpad/e2e-results",
-  use: { baseURL: `http://127.0.0.1:${WEB_PORT}`, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, screenshot: "only-on-failure" },
+  outputDir: `${SCRATCH}/${RECORD ? "backup-video" : "e2e-results"}`,
+  use: {
+    baseURL: `http://127.0.0.1:${WEB_PORT}`,
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    screenshot: "only-on-failure",
+    video: RECORD ? { mode: "on", size: { width: 1440, height: 900 } } : "off",
+  },
   webServer: [
+    { command: `rm -f ${GUARD_LOG} && pnpm exec tsx tests/support/run-fake-mailpit.ts`, url: `http://127.0.0.1:${MAILPIT_PORT}/api/v1/messages`, env, reuseExistingServer: false, timeout: 60_000 },
     { command: "pnpm db:reset && pnpm --filter @dairis/api exec tsx src/server.ts", url: `http://127.0.0.1:${API_PORT}/health`, env, reuseExistingServer: false, timeout: 60_000 },
     { command: "pnpm --filter @dairis/simulator exec tsx src/index.ts", url: `http://127.0.0.1:${SIM_PORT}/health`, env, reuseExistingServer: false, timeout: 60_000 },
     { command: `pnpm --filter @dairis/web exec vite --port ${WEB_PORT} --strictPort`, url: `http://127.0.0.1:${WEB_PORT}/`, env, reuseExistingServer: false, timeout: 60_000 },
