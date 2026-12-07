@@ -18,6 +18,8 @@ import { evaluationRoutes } from "./routes/evaluations.js";
 import { reviewRoutes } from "./routes/reviews.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { simulatorRoutes } from "./routes/simulator.js";
+import { goldCaseRoutes } from "./routes/goldCases.js";
+import { playbookRoutes } from "./routes/playbooks.js";
 import { AiService, createModels, thresholdFrom } from "./ai/service.js";
 import { Engine } from "./airis/engine.js";
 
@@ -65,12 +67,12 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
     scenarios: loadScenarios(),
   } as AppContext;
   // A real provider without its key falls back to mock (see GET /v1/meta); an unknown provider name fails fast.
-  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys), thresholdFrom(ctx.env));
+  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys, ctx.scenarios.gold), thresholdFrom(ctx.env));
   ctx.engine = new Engine(ctx);
 
   const app = Fastify({ logger: opts.logger ?? false, forceCloseConnections: true });
   app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
+    if (err instanceof HttpError) return reply.status(err.statusCode).send(err.body ?? { error: err.message });
     if (err instanceof ZodError) return reply.status(500).send({ error: "Response did not match its contract" });
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     return reply.status(status).send({ error: status < 500 ? (err as Error).message : "Something went wrong" });
@@ -89,6 +91,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   await app.register(reviewRoutes, ctx);
   await app.register(metricsRoutes, ctx);
   await app.register(simulatorRoutes, ctx);
+  await app.register(goldCaseRoutes, ctx);
+  await app.register(playbookRoutes, ctx);
   await app.register(eventRoutes, ctx);
 
   app.addHook("onClose", async () => {

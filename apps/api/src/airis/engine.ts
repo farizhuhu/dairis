@@ -14,6 +14,7 @@ import { postMessage } from "./messages.js";
 import { buildPanel, scenarioOf } from "./panel.js";
 import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
 import { patchState, stateOf } from "./state.js";
+import { playbookKey } from "../gold/guidance.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 type Reason = z.infer<typeof CloseChat>["reason"];
@@ -402,6 +403,34 @@ export class Engine {
       this.audit(actor, "case.opened", chatId, { action, ticketId, linkedTicket });
       this.ctx.bus.publish({ type: "airis.updated", chatId });
       return view(opened, false);
+    });
+  }
+
+  // ---------- playbook (Gold Cases) ----------
+
+  /**
+   * POST /v1/chats/:id/playbook/confirm: the agent confirms an item Daisy cannot verify, or picks the path at a decision point.
+   * Stored per playbook version in chats.state: state.playbook["PB-2001:v1"][itemId] = { branch, at }. Ids and indexes only, no customer text.
+   */
+  confirmPlaybookItem(chatId: string, body: { itemId: string; branch?: number }, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const pb = buildPanel(this.ctx, chat).guidance?.playbook;
+      if (!pb) throw new HttpError(404, "No playbook applies to this chat");
+      const item = pb.items.find((i) => i.id === body.itemId);
+      if (!item) throw new HttpError(404, `Item ${body.itemId} is not in this playbook`);
+      if (!item.needsAgentConfirmation) throw new HttpError(409, "Daisy checks this from the conversation or system records");
+      let branch: number | null = null;
+      if (item.kind === "decision") {
+        if (!Number.isInteger(body.branch) || body.branch! < 0 || body.branch! >= item.branches.length) throw new HttpError(400, "Choose one of the paths for this decision");
+        branch = body.branch!;
+      }
+      const key = playbookKey(pb.playbookId, pb.version);
+      const state = stateOf(chat);
+      patchState(this.ctx.db, chatId, { playbook: { ...state.playbook, [key]: { ...(state.playbook[key] ?? {}), [item.id]: { branch, at: new Date().toISOString() } } } });
+      this.audit(actor, "playbook.item_confirmed", chatId, { chatId, playbookId: pb.playbookId, version: pb.version, itemId: item.id, branch });
+      this.ctx.bus.publish({ type: "airis.updated", chatId });
+      return buildPanel(this.ctx, this.mustChat(chatId));
     });
   }
 
