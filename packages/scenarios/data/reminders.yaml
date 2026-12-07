@@ -1,0 +1,11 @@
+# Wording for the reminders Airis sends when the customer goes quiet, and for the auto-close.
+# See docs/inbox-reminders-moods.md section 3. Never name the customer. {closeIn} becomes e.g. "2 minutes".
+# regular: one line per reminder before the final one (reminder 1, reminder 2). The last reminder always uses final.
+regular:
+  - "Just checking in. Are you still there? Reply here whenever you're ready and we'll carry on."
+  - "We're still here to help. Reply when you can and we'll pick up where we left off."
+final: "We haven't heard back, so this chat will close in {closeIn}. You can message us any time to start again."
+closed: "We've closed this chat as we didn't hear back. Message us any time and we'll be glad to help."
+closeLabel: "Chat Closed · No Response"
+surveyHeldReason: "No response from the customer"
+tag: "Airis to Customer · Reminder {number} of {of}, Sent for {agent}"

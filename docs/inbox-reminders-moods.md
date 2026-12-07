@@ -1,7 +1,7 @@
 # Customer Mood, Inbox Waiting Filters and Chat Reminders
 
 The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts: `packages/contracts` (`Emotion`, `ChatSummary` waiting fields,
-`ChatTimingSettings`, `CloseChat` reason `no_response`, `SimulatorQuiet`, event `chat.reminder_sent`).
+`ChatTimingSettings`, `CloseChat` reason `no_response`, `SimulatorQuiet`, events `chat.reminder_sent` and `chat.waiting_changed`). Wording: `packages/scenarios/data/reminders.yaml`.
 
 ## 1. Customer mood (9 moods, animated)
 
@@ -42,7 +42,8 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - `waitingSince` is the time of that last message.
   - `lastCustomerAt` is the time of the customer's last message.
   - `waitLevel` applies only when `waitingOn` is agent. It is `overdue` at the alert time (default 2 min) or more, and `critical` at twice that. Otherwise it is `ok`.
-  - `reminders` is `{ sent, of, closesAt }` while waiting on the customer and reminders are on; otherwise null.
+  - `reminders` is `{ sent, of, nextAt, closesAt }` while waiting on the customer and reminders are on; otherwise null. `closesAt` is set once the final reminder is sent.
+- **Live updates.** The scheduler publishes `chat.waiting_changed { chatId, waitingOn, waitLevel }` when either changes. Open inboxes refetch `GET /v1/chats` on it and on `chat.reminder_sent`. The web shows the `0:42` and `Closes in 0:20` timers from the timestamps; it never works out a level itself.
 - **Order** (`GET /v1/chats`):
   - Waiting on the agent comes first, by `lastCustomerAt` newest first, so the most active customers are on top.
   - Waiting on the customer comes next, by `waitingSince` newest first.
@@ -89,10 +90,11 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Close label: `Chat Closed · No Response`.
 - **A customer reply** resets the cycle: the reminder count goes back to 0.
 - **Agents** may also choose **No Response** as a close reason themselves.
-- **Wording** lives in `packages/scenarios/data/reminders.yaml`. It never names the customer:
-  - `regular` (one line per reminder before the final one)
-  - `final` (uses `{closeIn}`, for example "2 minutes")
-  - `closed`
+- **Wording** lives in `packages/scenarios/data/reminders.yaml` (loaded and validated by `packages/scenarios`). It never names the customer:
+  - `regular` (one line per reminder before the final one; two lines cover a count of 3)
+  - `final` (uses `{closeIn}`, for example "2 minutes" or "30 seconds" under demo speed)
+  - `closed`, `closeLabel`, `surveyHeldReason`
+  - `tag` (uses `{number}`, `{of}` and `{agent}`, the agent's first name)
 
 ## 4. Demo control: Customer Goes Quiet
 

@@ -57,7 +57,7 @@ steps:
       - from: customer
         text: I’m going to Tokyo next week, will my data work?
     airis:
-      emotion: Calm
+      emotion: Neutral
     api: 'event chat.assigned { chat: "C-1001", channel: "whatsapp" } · GET /v1/customers/K-7741/journey → airis.case_check: "new"'
   - step: 1
     trigger: airis_auto
@@ -126,7 +126,7 @@ steps:
       - from: customer
         text: Great, that’s clear. Please go ahead!
     airis:
-      emotion: Positive
+      emotion: Pleased
       scen: Roaming activation|91
       task: Schedule Asia Roam 7D|Scheduled 14 Dec
     api: 'POST /v1/chats/C-1001/messages → airis.check: "passed" · airis.scenario: { name: "roaming_activation", confidence: 0.91 }'

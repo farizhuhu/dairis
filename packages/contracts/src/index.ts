@@ -10,7 +10,10 @@ export const API_VERSION = "v1";
 // ---------- shared ----------
 export const Channel = z.enum(["whatsapp", "email", "live_chat", "voice", "facebook", "self_service"]);
 export const ChatSection = z.enum(["pulse", "active", "warm", "ended"]);
-export const Emotion = z.enum(["Calm", "Concerned", "Angry", "Positive"]);
+/** The 9-mood scale of the DAISY sentiment animations, most negative first. See docs/inbox-reminders-moods.md section 1. */
+export const EMOTIONS = ["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"] as const;
+export const Emotion = z.enum(EMOTIONS);
+export type Emotion = z.infer<typeof Emotion>;
 export const CaseAction = z.enum(["new", "reopen", "follow_up"]);
 /** Status of a ticket in the tickets table. */
 export const TicketStatus = z.enum(["open", "resolved", "disputed"]);
@@ -42,7 +45,8 @@ export const WhatsAppWebhook = z.object({
 export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity"]), auto: z.boolean().optional() });
 export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional() });
 export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]) });
-export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy"]) });
+/** no_response: the customer did not reply after the reminders (Airis closes it), or the agent chose No Response. */
+export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]) });
 export const ReviewOutcome = z.object({ outcome: z.enum(["upheld", "overridden"]), reason: z.string().optional() });
 
 // ---------- responses ----------
@@ -82,6 +86,10 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("evaluation.approved"), evaluationId: z.string(), approver: z.string(), auditId: z.string() }),
   // Added for Gold Cases and Playbooks: live guidance changed (approve, withdraw, suspend). Open Workbenches refetch the Airis panel.
   z.object({ type: z.literal("guidance.updated"), kind: z.enum(["gold_case", "playbook"]), id: z.string(), reason: z.enum(["approved", "withdrawn", "suspended", "stp_flagged"]) }),
+  // Added for inbox waiting filters and reminders (docs/inbox-reminders-moods.md). Open inboxes refetch GET /v1/chats on either.
+  z.object({ type: z.literal("chat.reminder_sent"), chatId: z.string(), number: z.number().int().min(1).max(3), of: z.number().int().min(1).max(3) }),
+  /** Published by the scheduler when a chat's waitingOn or waitLevel changes, so the inbox never computes it. */
+  z.object({ type: z.literal("chat.waiting_changed"), chatId: z.string(), waitingOn: z.enum(["agent", "customer"]).nullable(), waitLevel: z.enum(["ok", "overdue", "critical"]).nullable() }),
 ]);
 export type Event = z.infer<typeof Event>;
 
@@ -168,6 +176,17 @@ export const ChatSummary = z.object({
   unread: z.number().int().nonnegative(),
   lastMessage: z.object({ sender: ChatMessage.shape.sender, text: z.string(), sentAt: z.string() }).nullable(),
   createdAt: z.string(),
+  // ---- Inbox waiting filters and reminders (docs/inbox-reminders-moods.md section 2). All computed by the API. ----
+  /** agent: the customer wrote last. customer: the agent or Airis wrote last. null: ended or not assigned. */
+  waitingOn: z.enum(["agent", "customer"]).nullable().default(null),
+  /** Time of the message that started the current wait. */
+  waitingSince: z.string().nullable().default(null),
+  /** Time of the customer's last message; the inbox sorts Waiting on Agent by this, newest first. */
+  lastCustomerAt: z.string().nullable().default(null),
+  /** Only while waitingOn is agent: ok, overdue (at agentWaitAlertMin), critical (at twice that). Otherwise null. */
+  waitLevel: z.enum(["ok", "overdue", "critical"]).nullable().default(null),
+  /** Only while waitingOn is customer and reminders are on. nextAt is the next reminder; closesAt is set once the final reminder is sent. */
+  reminders: z.object({ sent: z.number().int().min(0).max(3), of: z.number().int().min(0).max(3), nextAt: z.string().nullable(), closesAt: z.string().nullable() }).nullable().default(null),
 });
 export const ChatList = z.object({ chats: z.array(ChatSummary) });
 
@@ -175,6 +194,8 @@ export const ChatDetail = ChatSummary.extend({
   verified: z.boolean(),
   customer: z.object({ id: z.string(), nameMasked: z.string(), nricMasked: z.string(), phoneMasked: z.string(), account: z.string() }),
   messages: z.array(ChatMessage),
+  /** Demo control (Simulator mode): while true the simulator sends no customer replies for this chat. */
+  customerQuiet: z.boolean().default(false),
 });
 
 /** POST /v1/chats/{id}/messages. message is null when Airis blocked the draft. */
@@ -204,6 +225,29 @@ export const DisplaySettings = z.object({
 /** PUT /v1/settings body: change one or both settings. */
 export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional() });
 export type DisplaySettings = z.infer<typeof DisplaySettings>;
+
+/**
+ * GET and PUT /v1/settings/chat-timing (administrator; each changed key writes audit settings.updated).
+ * Minutes accept halves. demoSpeed: for chats set to Customer Goes Quiet, one setting minute passes in 10 seconds.
+ * CHAT_REMINDERS=off makes remindersEnabled default to false (e2e stacks and unit tests).
+ */
+const settingMinutes = z.number().min(0.5).max(60).multipleOf(0.5);
+export const ChatTimingSettings = z.object({
+  remindersEnabled: z.boolean(),
+  firstReminderAfterMin: settingMinutes,
+  reminderCount: z.number().int().min(0).max(3),
+  betweenRemindersMin: settingMinutes,
+  closeAfterFinalMin: settingMinutes,
+  agentWaitAlertMin: settingMinutes,
+  demoSpeed: z.boolean(),
+});
+export type ChatTimingSettings = z.infer<typeof ChatTimingSettings>;
+export const ChatTimingSettingsUpdate = ChatTimingSettings.partial();
+export const CHAT_TIMING_DEFAULTS: ChatTimingSettings = { remindersEnabled: true, firstReminderAfterMin: 3, reminderCount: 2, betweenRemindersMin: 3, closeAfterFinalMin: 2, agentWaitAlertMin: 2, demoSpeed: true };
+
+/** POST /v1/simulator/chats/{id}/quiet (Simulator mode only; 403 in Live Production; audited simulator.customer_quiet). */
+export const SimulatorQuiet = z.object({ quiet: z.boolean() });
+export const SimulatorQuietResponse = z.object({ chatId: z.string(), quiet: z.boolean() });
 
 /** POST /v1/chats/{id}/interventions */
 export const Intervention = z.object({ type: z.literal("abuse_warning"), number: z.union([z.literal(1), z.literal(2)]) });

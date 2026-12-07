@@ -55,7 +55,7 @@ steps:
       - from: customer
         text: Still waiting for the new SIM. It’s been 5 days. This is ridiculous.
     airis:
-      emotion: Concerned
+      emotion: Frustrated
     api: 'event chat.assigned { chat: "C-1003", channel: "whatsapp" } · GET /v1/customers/K-3388/journey → airis.case_check: "follow_up DEMO-103402"'
   - step: 1
     trigger: airis_auto

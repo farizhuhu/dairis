@@ -61,7 +61,7 @@ steps:
       - from: customer
         text: My home WiFi keeps dropping every evening. I already restarted the router.
     airis:
-      emotion: Concerned
+      emotion: Frustrated
     api: 'event chat.assigned { chat: "C-1002", channel: "whatsapp" } · GET /v1/customers/K-5120/journey → airis.case_check: "reopen DEMO-103655"'
   - step: 1
     trigger: airis_auto
@@ -90,7 +90,7 @@ steps:
       - from: customer
         text: OK. It happens around 8 pm every night.
     airis:
-      emotion: Calm
+      emotion: Neutral
       scen: Intermittent evening connection|87
       task: Book Technician Visit|Remote fix already failed once
     api: 'POST /v1/chats/C-1002/messages → airis.check: "passed" · airis.scenario: { confidence: 0.87 }'
@@ -105,7 +105,7 @@ steps:
       - from: customer
         text: Finally. Thank you for not making me explain it all again.
     airis:
-      emotion: Positive
+      emotion: Reassured
     api: 'POST /v1/chats/C-1002/messages → airis.check: "passed"'
   - step: 4
     trigger: agent_action
