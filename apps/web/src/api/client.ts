@@ -2,12 +2,15 @@ import type { z } from "zod";
 import {
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, Health, Journey, Meta,
   RevealResponse, SendMessageResponse, Session, WebhookResponse,
+  ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
+  RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
+  type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
   type ChatAction, type CloseChat, type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
 import { getSession } from "./session";
 import { recordCall, redact, shortBody } from "./lastCall";
 
-/** Every call returns a result; nothing throws. 404 and 501 read as "not available yet" for routes still being built. */
+/** Every call returns a result; nothing throws. 404, 501 and 503 read as "not available yet" for routes still being built. */
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; error: string; unavailable: boolean };
@@ -37,7 +40,7 @@ async function call<S extends z.ZodTypeAny>(path: string, { method = "GET", body
     return { ok: false, status, error: "The API answered in an unexpected shape.", unavailable: false };
   }
   const error = json && typeof json === "object" && "error" in json && typeof (json as { error: unknown }).error === "string" ? (json as { error: string }).error : `Request failed (${status}).`;
-  return { ok: false, status, error, unavailable: status === 404 || status === 501 };
+  return { ok: false, status, error, unavailable: status === 404 || status === 501 || status === 503 };
 }
 
 const enc = encodeURIComponent;
@@ -63,3 +66,26 @@ export const postIntervention = (id: string, body: z.infer<typeof Intervention>)
 export const closeChat = (id: string, reason: z.infer<typeof CloseChat>["reason"]) => post(`/v1/chats/${enc(id)}/close`, { reason }, CloseChatResponse);
 export const getSettings = () => call("/v1/settings", { schema: DisplaySettings });
 export const putSettings = (s: DisplaySettings) => call("/v1/settings", { method: "PUT", body: s, schema: DisplaySettings });
+
+// ---------- Phase 5 routes: Caira surveys, evaluations ----------
+const query = (q: Record<string, string | number | undefined>) => {
+  const p = Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${enc(String(v))}`);
+  return p.length ? `?${p.join("&")}` : "";
+};
+export const sendSurvey = (body: SendSurvey) => post("/v1/surveys", body, SendSurveyResponse);
+export const listSurveys = (status?: "held" | "sent" | "replied") => call(`/v1/surveys${query({ status })}`, { schema: SurveyInsightsView });
+export const getSurvey = (id: string) => call(`/v1/surveys/${enc(id)}`, { schema: SurveyDetailResponse });
+export const readMailbox = (unreadOnly = true) => post("/v1/surveys/mailbox/read", { unreadOnly }, MailboxReadResponse);
+export const startEvaluation = (body: StartEvaluation) => post("/v1/evaluations", body, StartEvaluationResponse);
+export const listEvaluations = (q: EvaluationListQuery = {}) => call(`/v1/evaluations${query(q)}`, { schema: EvaluationList });
+export const getEvaluation = (id: string) => call(`/v1/evaluations/${enc(id)}`, { schema: EvaluationDetail });
+export const approveRecommendation = (id: string, note?: string) => post(`/v1/evaluations/${enc(id)}/recommendation/approve`, note ? { note } : {}, ApproveRecommendationResponse);
+
+// ---------- Phase 6 routes: reviews and metrics ----------
+export const listReviews = (status: "pending" | "completed" | "all" = "pending") => call(`/v1/reviews${query({ status })}`, { schema: ReviewQueue });
+export const submitReview = (evaluationId: string, body: ReviewSubmission) => post(`/v1/reviews/${enc(evaluationId)}`, body, ReviewResponse);
+export const getCoverage = () => call("/v1/metrics/coverage", { schema: CoverageMetrics });
+/** The API recalculates every figure for the given QA cost per person. React never computes them. */
+export const getSpend = (qaCostPerPersonRm?: number) => call(`/v1/metrics/spend${query({ qaCostPerPersonRm })}`, { schema: SpendMetrics });
+export const getRouting = () => call("/v1/metrics/routing", { schema: RoutingMetrics });
+export const getImprovements = () => call("/v1/metrics/improvements", { schema: ImprovementsMetrics });

@@ -10,6 +10,11 @@ describe("titleCase", () => {
     expect(titleCase("api call for nric check")).toBe("API Call for NRIC Check");
     expect(titleCase("qa sse id ai")).toBe("QA SSE ID AI");
   });
+  it("capitalises each part of a hyphenated word", () => {
+    expect(titleCase("follow-up on open case")).toBe("Follow-Up on Open Case");
+    expect(titleCase("check-in")).toBe("Check-In");
+    expect(titleCase("end-to-end")).toBe("End-To-End");
+  });
   it("capitalises after a colon", () => {
     expect(titleCase("step one: the plan")).toBe("Step One: The Plan");
   });

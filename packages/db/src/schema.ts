@@ -102,6 +102,12 @@ export const surveys = sqliteTable("surveys", {
   sentiment: text("sentiment"),
   themes: text("themes"),
   effort: text("effort"),
+  /** When the reply was read from the mailbox, and its Mailpit message id. */
+  repliedAt: text("replied_at"),
+  replyMessageId: text("reply_message_id"),
+  /** Message-ID of the survey email as sent; sendError is set when Mailpit was unreachable (the row stays "sent"). */
+  messageId: text("message_id"),
+  sendError: text("send_error"),
 });
 
 export const evaluations = sqliteTable("evaluations", {
@@ -120,6 +126,11 @@ export const evaluations = sqliteTable("evaluations", {
   recommendation: text("recommendation"),
   risk: text("risk", { enum: ["low", "high"] }).notNull(),
   approvedBy: text("approved_by"),
+  approvedAt: text("approved_at"),
+  /** Set for source "live" (the chat that was evaluated). */
+  chatId: text("chat_id"),
+  /** JSON array of the escalation stages (stage, model, confidence, outcome) for this evaluation. */
+  stages: text("stages"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -131,6 +142,16 @@ export const reviews = sqliteTable("reviews", {
   reason: text("reason"),
   rubricChange: text("rubric_change"),
   knowledgeChange: text("knowledge_change"),
+  at: text("at").notNull(),
+});
+
+/** What a review created: a coaching item, rubric proposal, calibration case or knowledge update. */
+export const reviewFollowups = sqliteTable("review_followups", {
+  id: text("id").primaryKey(),
+  evaluationId: text("evaluation_id").notNull().references(() => evaluations.id),
+  reviewId: text("review_id").notNull().references(() => reviews.id),
+  kind: text("kind", { enum: ["coaching", "rubric_proposal", "calibration_case", "knowledge_update"] }).notNull(),
+  text: text("text").notNull(),
   at: text("at").notNull(),
 });
 

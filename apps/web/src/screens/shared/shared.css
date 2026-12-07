@@ -1,0 +1,13 @@
+.tile { flex: 1 1 200px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile-k { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+.tile-note { font-size: 13px; color: var(--ink-muted); }
+.page-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px 0; }
+.page-title h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; color: var(--purple); }
+.pill-info { font-size: 13px; font-weight: 700; color: var(--status-info-ink); background: var(--purple-100); border: 1px solid var(--purple-200); border-radius: 999px; padding: 4px 12px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.q-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.q-tbl th { background: var(--purple); color: #fff; font-weight: 600; text-align: left; padding: 7px 10px; }
+.q-tbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.q-tbl tr:nth-child(even) td { background: var(--grey-100); }
+.q-num, .q-tbl th.q-num { text-align: right; font-variant-numeric: tabular-nums; }
+.caption { font-size: 13px; color: var(--ink-muted); }

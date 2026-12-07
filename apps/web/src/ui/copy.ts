@@ -9,7 +9,8 @@ function caseWord(w: string, first: boolean): string {
   if (ACRONYMS.has(up)) return pre + up + post;
   const lower = core.toLowerCase();
   if (!first && SMALL.has(lower)) return pre + lower + post;
-  return pre + lower.charAt(0).toUpperCase() + lower.slice(1) + post;
+  const cap = (part: string) => part.charAt(0).toUpperCase() + part.slice(1);
+  return pre + lower.split("-").map(cap).join("-") + post;
 }
 
 /** Title Case for headings, buttons, tabs and table headers. */

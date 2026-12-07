@@ -32,6 +32,9 @@ importers:
       '@dairis/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@dairis/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@dairis/scenarios':
         specifier: workspace:*
         version: link:../../packages/scenarios
@@ -50,6 +53,9 @@ importers:
 
   apps/simulator:
     dependencies:
+      '@dairis/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@dairis/scenarios':
         specifier: workspace:*
         version: link:../../packages/scenarios
@@ -106,6 +112,8 @@ importers:
       '@types/better-sqlite3':
         specifier: ^7.6.12
         version: 7.6.13
+
+  packages/mail: {}
 
   packages/scenarios:
     dependencies:

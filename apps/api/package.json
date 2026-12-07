@@ -10,10 +10,11 @@
   "dependencies": {
     "@dairis/contracts": "workspace:*",
     "@dairis/db": "workspace:*",
-    "@fastify/cors": "^10.0.1",
-    "fastify": "^5.2.0",
+    "@dairis/mail": "workspace:*",
     "@dairis/scenarios": "workspace:*",
+    "@fastify/cors": "^10.0.1",
     "drizzle-orm": "^0.38.3",
+    "fastify": "^5.2.0",
     "zod": "^3.24.1"
   }
 }
