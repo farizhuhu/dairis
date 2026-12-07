@@ -1,9 +1,10 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { OUT_DIR } from "../support/paths";
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /** Shared by every acceptance spec. The agent side only clicks what the UI offers; customers are the chat simulator. */
-export const SCRATCH = "/tmp/claude-0/s/415688884659/scratchpad";
+export const SCRATCH = OUT_DIR;
 export const DB_PATH = `${SCRATCH}/e2e.db`;
 export const GUARD_LOG = `${SCRATCH}/e2e-network-guard.log`;
 export const WEB = "http://127.0.0.1:5183";

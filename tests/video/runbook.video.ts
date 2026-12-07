@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { VIDEO_DIR } from "../support/paths";
 import { JASON, MEI, NADIA, PRIYA, T, airis, clickAction, closeWith, goTo, row, select, thread } from "../e2e/helpers";
 
 /**
  * Backup video: the 10-minute Demo-Day Runbook, recorded at 1440 x 900 on the Mock provider with deliberate pauses.
- * Opt in with RECORD_VIDEO=1 (pnpm e2e:video). Not part of pnpm e2e. The .webm is saved to the backup-video folder in the scratchpad.
+ * Opt in with RECORD_VIDEO=1 (pnpm e2e:video). Not part of pnpm e2e. The .webm is saved to backup-video inside the e2e output folder (E2E_OUT_DIR, default test-results/e2e).
  * A purple dot follows the pointer and a caption names each runbook step; both exist only on the page being filmed.
  */
-const OUT = "/tmp/claude-0/s/415688884659/scratchpad/backup-video";
+const OUT = VIDEO_DIR;
 const started = Date.now();
 const stamp = () => `${Math.floor((Date.now() - started) / 60000)}:${String(Math.floor(((Date.now() - started) / 1000) % 60)).padStart(2, "0")}`;
 

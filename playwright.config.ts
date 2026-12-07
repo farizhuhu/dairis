@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { OUT_DIR } from "./tests/support/paths";
 
 /**
  * Acceptance suite (tests/e2e) on the Mock provider, with the fake Mailpit and a network guard in every process.
@@ -7,7 +8,7 @@ import { defineConfig } from "@playwright/test";
 const RECORD = process.env.RECORD_VIDEO === "1";
 const TEST_DIR = RECORD ? "tests/video" : "tests/e2e";
 
-const SCRATCH = "/tmp/claude-0/s/415688884659/scratchpad";
+const SCRATCH = OUT_DIR;
 const API_PORT = 4020;
 const SIM_PORT = 4120;
 const WEB_PORT = 5183;

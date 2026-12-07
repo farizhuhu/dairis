@@ -81,3 +81,5 @@ Phases 0 and 1 are done: the workspace, the three processes, the scenarios, the 
 pnpm typecheck
 pnpm test
 ```
+
+The acceptance suite (`pnpm e2e`) and the backup video (`pnpm e2e:video`) write to `test-results/e2e`; the video is saved as `test-results/e2e/backup-video/airis-with-daisy-demo-backup.webm`. Set `E2E_OUT_DIR` to use a different folder.
