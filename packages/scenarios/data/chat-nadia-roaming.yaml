@@ -25,12 +25,12 @@ handoverSummary: |-
 journey:
   headline: 2 contacts · 2 channels · 8 days
   contacts:
-    - date: 2 Dec
-      channel: Email
-      summary: Asked why the bill was RM 89.00 · Resolved (DEMO-103871)
     - date: 28 Nov
       channel: WhatsApp self-service
       summary: Checked balance · No agent needed
+    - date: 2 Dec
+      channel: Email
+      summary: Asked why the bill was RM 89.00 · Resolved (DEMO-103871)
     - date: Today
       channel: WhatsApp
       summary: Roaming for Tokyo trip
@@ -124,7 +124,7 @@ steps:
     airis:
       emotion: Positive
       scen: Roaming activation|91
-      task: Schedule Asia Roam 7D|Scheduled 20 Nov
+      task: Schedule Asia Roam 7D|Scheduled 14 Dec
     api: 'POST /v1/chats/C-1001/messages → airis.check: "passed" · airis.scenario: { name: "roaming_activation", confidence: 0.91 }'
   - step: 6
     trigger: agent_action
@@ -134,7 +134,7 @@ steps:
         Case: New ticket DEMO-104233, linked to DEMO-103871
         Customer: Nadia A. (verified, Airis 3 of 3)
         Category: Roaming › Activation
-        Summary: Travelling to Tokyo. Verified 3 of 3. Asia Roam 7D scheduled from 20 Nov. Price explained; one draft blocked and rewritten.
+        Summary: Travelling to Tokyo. Verified 3 of 3. Asia Roam 7D scheduled from 14 Dec. Price explained; one draft blocked and rewritten.
         Interaction: 11 messages attached · IMR path attached
         Close reason: Resolved
     api: 'POST /v1/chats/C-1001/close { reason: "resolved" } → case: { action: "new", ticket: "DEMO-104233", linked: "DEMO-103871" }, airis.ticket_draft: ready · POST /v1/surveys { channel: "email" } → 202'
