@@ -27,7 +27,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Null emotion shows Neutral.
   - With `prefers-reduced-motion` it shows the still and swaps without a transition.
   - Alt text: `Customer mood: Concerned`. The mood pill beside it shows the same word.
-- **Inbox rows** keep initials and the mood pill. The face would be too small there.
+- **Inbox rows** show the same MoodAvatar in place of the initials circle (40 px high, sized by height only), with the same transition behaviour per chat. Its alt text is empty there, because the row's mood pill already carries the word. The demo owner asked for this on 7 Dec 2026.
 - **Pill tones** (pastel traffic light, text always shown):
   - Angry: critical. Bold, and blinking only when the admin blink setting is on, as today.
   - Frustrated: alert.
