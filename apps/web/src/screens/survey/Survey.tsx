@@ -30,6 +30,8 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
   const data = s.view.data;
   const aside = useRef<HTMLElement>(null);
   useEffect(() => { aside.current?.scrollTo?.({ top: 0 }); }, [s.selectedId]);
+  const mailList = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (s.read) mailList.current?.scrollTo?.({ top: 0 }); }, [s.read]);
   const item = data?.items.find((i) => i.id === s.selectedId) ?? null;
   return (
     <div className="sv-root">
@@ -57,8 +59,8 @@ function Screen({ agentId, token }: { agentId: string; token: string }) {
                 {data.mailbox.lastReadAt ? ` · Last read ${whenLabel(data.mailbox.lastReadAt)}` : ""}
               </div>
               {s.note && <div role="alert" className="caption" style={{ padding: "6px 14px", color: "var(--status-alert-ink)", background: "var(--status-alert-bg)" }}>{s.note}</div>}
-              {s.read && <ReadSummary read={s.read} />}
-              <div className="sv-mail-list">
+              <div className="sv-mail-list" ref={mailList}>
+                {s.read && <ReadSummary read={s.read} />}
                 {data.items.map((it) => {
                   const critical = isCriticalScore(it.insight?.score);
                   return (
