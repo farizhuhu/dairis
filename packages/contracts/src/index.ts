@@ -294,10 +294,12 @@ export const ChatActionResponse = z.object({ chatId: z.string(), panel: AirisPan
 export const CloseChatResponse = z.object({
   chatId: z.string(),
   caseAction: CaseAction,
-  ticketId: z.string(),
+  /** null only for a no_response close of a chat with no opened case: no ticket is created. */
+  ticketId: z.string().nullable(),
   linkedTicket: z.string().nullable(),
   incidentId: z.string().nullable(),
-  survey: z.object({ status: z.enum(["sent", "held"]), surveyId: z.string().nullable(), reason: z.string().nullable() }),
+  /** not_sent: a no_response close with no ticket. No survey row is written, so surveyId is null. */
+  survey: z.object({ status: z.enum(["sent", "held", "not_sent"]), surveyId: z.string().nullable(), reason: z.string().nullable() }),
   /** Chats that took the freed slot. */
   assignedChatIds: z.array(z.string()),
 });
