@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { CaseCheckOut } from "../ai/types.js";
@@ -29,7 +30,7 @@ export const ticketStatusOf = (ctx: AppContext, ticketId: string | null | undefi
  * new: creates the ticket (or sets an existing one to `status`); the linked prior ticket is never changed.
  * reopen / follow_up: attach to the linked ticket; `status` "unchanged" leaves it as it is.
  */
-export function applyCaseAction(ctx: AppContext, chat: { customerId: string; agentId: string | null }, check: Check, draft: Draft, status: "open" | "resolved" | "unchanged", now: string): { ticketId: string; linkedTicket: string | null } {
+export function applyCaseAction(ctx: AppContext, chat: { customerId: string; agentId: string | null }, check: Check, draft: Draft | null, status: "open" | "resolved" | "unchanged", now: string): { ticketId: string; linkedTicket: string | null } {
   const db = ctx.db;
   const exists = (id: string) => !!db.select().from(schema.tickets).where(eq(schema.tickets.id, id)).get();
   if (check.action === "new") {
