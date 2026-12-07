@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { VIDEO_DIR } from "../support/paths";
-import { JASON, MEI, NADIA, PRIYA, T, airis, clickAction, closeWith, goTo, row, select, thread } from "../e2e/helpers";
+import { JASON, MEI, NADIA, PRIYA, T, airis, clickAction, closeWith, goTo, openCustomerDetails, row, select, thread } from "../e2e/helpers";
 
 /**
  * Backup video: the 10-minute Demo-Day Runbook, recorded at 1440 x 900 on the Mock provider with deliberate pauses.
@@ -73,6 +73,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await expect(airis(page).getByText(/Case Check · New Case/)).toBeVisible({ timeout: T });
   await beat(page, 6000);
   await caption(page, "Identity is protected: the NRIC stays masked until verification");
+  await openCustomerDetails(page);
   const nric = page.getByRole("button", { name: "Show NRIC for three seconds" });
   await nric.click();
   await beat(page, 3500);
@@ -90,7 +91,12 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await expect(alert).toBeVisible({ timeout: T });
   await caption(page, "Blocked before it reaches the customer, with the reason and a rewrite");
   await beat(page, 8000);
-  await clickAction(page, "Use Rewrite");
+  await caption(page, "Use Rewrite puts the rewrite in the composer and Airis checks it before Send");
+  await page.getByRole("button", { name: "Use Rewrite", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Reply" })).toHaveValue(/Asia Roam is RM 38 for 7 days/);
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled({ timeout: T });
+  await beat(page, 3000);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/).first()).toBeVisible({ timeout: T });
   await beat(page, 4000);
   await caption(page, "Resolved: the case closes and Caira sends the survey");

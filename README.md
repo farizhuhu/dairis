@@ -71,6 +71,75 @@ Free text also works on the Mock provider: it blocks unconfirmed promises and un
 | `tools/extract-scenarios.mjs` | Rebuilds the scenario YAML from the reference screens after a canvas change |
 | `apps/api`, `apps/web`, `apps/simulator` | The three processes |
 
+## Workbench Design Notes (Option 1, Enterprise Split)
+
+- Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.
+- The header shows the white Daisy logo only (33 px). The one Airis logo is the coloured one at the top of the Airis column.
+- The conversation is the widest column; its header and composer stay in view while the transcript scrolls.
+- Blocked drafts: Use Rewrite puts the rewrite in the composer and calls `POST /v1/chats/:id/messages/check`; Send is its own click and the server checks again. The state machine is `screens/workbench/draft.ts` (pure, tested).
+- Raw API output is hidden on the Workbench unless Settings has Show API Activity on. Survey and Quality keep the API bar.
+- The Option 1 e2e spec starts its own API, simulator and web processes on ports 4021, 4121 and 5184 with its own database, so it starts from a clean Nadia.
+
+### Contrast (WCAG AA)
+
+Normal text needs 4.5:1, large bold text and focus rings 3:1.
+
+| Pair | Foreground | Background | Ratio | Needs | Result |
+|---|---|---|---|---|---|
+| Header: white text on chrome | #FFFFFF | #1C1748 | 16.59 | 4.5 | Pass |
+| Header: nav pill idle text on chrome | #E4E0FA | #1C1748 | 12.91 | 4.5 | Pass |
+| Header: selected nav white on violet | #FFFFFF | #5D3FD3 | 6.74 | 4.5 | Pass |
+| Header: Simulated Data chip text on chrome tint | #E4E0FA | #2D2766 | 10.25 | 4.5 | Pass |
+| Header: Available status text on chrome (ok pastel pill) | #1B5E3B | #E3F4EA | 6.79 | 4.5 | Pass |
+| Header: agent chip text on chrome | #FFFFFF | #1C1748 | 16.59 | 4.5 | Pass |
+| Inbox: name (bold) white on chrome | #FFFFFF | #1C1748 | 16.59 | 4.5 | Pass |
+| Inbox: timestamp on chrome | #C9C4EC | #1C1748 | 9.95 | 4.5 | Pass |
+| Inbox: latest message on chrome | #D9D5F2 | #1C1748 | 11.66 | 4.5 | Pass |
+| Inbox: section label on section row | #FFFFFF | #28225E | 14.18 | 4.5 | Pass |
+| Inbox: section count on section row | #D9D5F2 | #28225E | 9.96 | 4.5 | Pass |
+| Inbox: hover row secondary text | #D9D5F2 | #28225E | 9.96 | 4.5 | Pass |
+| Inbox: selected name white on violet | #FFFFFF | #5D3FD3 | 6.74 | 4.5 | Pass |
+| Inbox: selected time/last message on violet | #F2F0FF | #5D3FD3 | 5.99 | 4.5 | Pass |
+| Inbox: unread badge text on white-ish badge | #3B2A99 | #FFFFFF | 10.62 | 4.5 | Pass |
+| Inbox: channel pill (neutral) on chrome tint | #E4E0FA | #352F78 | 8.93 | 4.5 | Pass |
+| Inbox: empty-state text on chrome | #C9C4EC | #1C1748 | 9.95 | 4.5 | Pass |
+| Inbox: search placeholder on chrome field | #C9C4EC | #28225E | 8.50 | 4.5 | Pass |
+| Inbox: search text on chrome field | #FFFFFF | #28225E | 14.18 | 4.5 | Pass |
+| Conversation: ink on surface | #58595B | #F4F3F9 | 6.36 | 4.5 | Pass |
+| Conversation: muted on surface | #5F6063 | #F4F3F9 | 5.70 | 4.5 | Pass |
+| Conversation: ink on white card | #58595B | #FFFFFF | 7.01 | 4.5 | Pass |
+| Conversation: customer bubble ink on white | #58595B | #FFFFFF | 7.01 | 4.5 | Pass |
+| Conversation: agent bubble white on violet | #FFFFFF | #5D3FD3 | 6.74 | 4.5 | Pass |
+| Conversation: agent label on surface | #4A31B0 | #F4F3F9 | 8.07 | 4.5 | Pass |
+| Conversation: Airis card ink on lavender card | #58595B | #E9E5FA | 5.69 | 4.5 | Pass |
+| Conversation: Airis label on lavender card | #4A31B0 | #E9E5FA | 7.23 | 4.5 | Pass |
+| Conversation: header muted on white | #5F6063 | #FFFFFF | 6.29 | 4.5 | Pass |
+| Pill ok | #1B5E3B | #E3F4EA | 6.79 | 4.5 | Pass |
+| Pill watch | #7A4B00 | #FFF1CC | 6.60 | 4.5 | Pass |
+| Pill alert | #9B1C1C | #FDE4E1 | 6.74 | 4.5 | Pass |
+| Pill critical (Message Blocked) | #FFFFFF | #D13417 | 4.98 | 4.5 | Pass |
+| Pill info | #4A31B0 | #F2F0FB | 7.90 | 4.5 | Pass |
+| Pill neutral | #4A4B4D | #ECECEE | 7.40 | 4.5 | Pass |
+| Blocked alert text on alert tint | #9B1C1C | #FEF1EF | 7.39 | 4.5 | Pass |
+| Composer text ink on white | #58595B | #FFFFFF | 7.01 | 4.5 | Pass |
+| Send disabled label on disabled fill | #55565A | #E6E5EC | 5.86 | 4.5 | Pass |
+| Primary button white on violet | #FFFFFF | #5D3FD3 | 6.74 | 4.5 | Pass |
+| Airis col: ink on lavender | #58595B | #ECE9F8 | 5.87 | 4.5 | Pass |
+| Airis col: muted on lavender | #55565A | #ECE9F8 | 6.14 | 4.5 | Pass |
+| Airis col: ink on white card | #58595B | #FFFFFF | 7.01 | 4.5 | Pass |
+| Airis col: muted on white card | #6B6C6E | #FFFFFF | 5.26 | 4.5 | Pass |
+| Airis col: card title ink on white | #3F4042 | #FFFFFF | 10.38 | 4.5 | Pass |
+| Airis col: link/ticket purple on white | #4A31B0 | #FFFFFF | 8.91 | 4.5 | Pass |
+| Airis col: ok card ink on ok tint | #58595B | #ECF8F1 | 6.43 | 4.5 | Pass |
+| Airis col: muted on ok tint | #55565A | #ECF8F1 | 6.72 | 4.5 | Pass |
+| Airis col: watch card ink on tint | #58595B | #FFF8E6 | 6.62 | 4.5 | Pass |
+| Airis col: muted on watch tint | #55565A | #FFF8E6 | 6.92 | 4.5 | Pass |
+| API bar / connection dot label on header | #C9C4EC | #1C1748 | 9.95 | 4.5 | Pass |
+| Focus ring on chrome (3:1 non-text) | #FFFFFF | #1C1748 | 16.59 | 3 | Pass |
+| Focus ring on light surface (3:1 non-text) | #3B2A99 | #F4F3F9 | 9.63 | 3 | Pass |
+| Focus ring on violet selected row (3:1) | #FFFFFF | #5D3FD3 | 6.74 | 3 | Pass |
+| Large bold: panel heading 19px bold on chrome | #FFFFFF | #1C1748 | 16.59 | 3 | Pass |
+
 ## Status
 
 Phases 0 and 1 are done: the workspace, the three processes, the scenarios, the contract skeleton and the seeded database. Phases 2 to 8 are next; see `docs/BUILD_PLAN.md`.

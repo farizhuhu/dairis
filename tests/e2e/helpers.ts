@@ -71,6 +71,21 @@ export async function select(page: Page, name: RegExp) {
   await expect(row(page, name)).toHaveAttribute("aria-pressed", "true");
 }
 
+/** Customer Details starts collapsed for each chat. Opens it if it is closed. */
+export async function openCustomerDetails(page: Page) {
+  const b = page.getByRole("button", { name: /^Customer Details/ });
+  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+  await expect(b).toHaveAttribute("aria-expanded", "true");
+}
+
+/** The blocked-draft flow: Use Rewrite fills the composer, the check runs, then Send is its own click. */
+export async function rewriteAndSend(page: Page, expected: RegExp = /Asia Roam is RM 38 for 7 days/) {
+  await action(page, "Use Rewrite").click();
+  await expect(composer(page)).toHaveValue(expected);
+  await expect(action(page, "Send"), "Send enables once the rewrite passed the check").toBeEnabled({ timeout: T });
+  await action(page, "Send").click();
+}
+
 /** Click the next-action button the UI offers, once it is there. */
 export async function clickAction(page: Page, label: string) {
   const b = action(page, label);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  JASON, MEI, NADIA, PRIYA, T, action, airis, auditRows, chatIdOf, clickAction, closeWith, composer, dbRows, openApp, row, select, shot, signIn, thread,
+  JASON, MEI, NADIA, PRIYA, T, action, airis, auditRows, chatIdOf, clickAction, closeWith, composer, dbRows, openApp, openCustomerDetails, rewriteAndSend, row, select, shot, signIn, thread,
   type App,
 } from "./helpers";
 
@@ -75,6 +75,7 @@ test("Journey analytics: Nadia New Case, Mei Ling Reopened Case, Jason Follow-Up
 test("Identity protection: NRIC is refused before verification, shows 3 s after, a second click re-masks the first, 2 audit rows", async () => {
   await select(page, NADIA);
   const id = chatIdOf("nadia");
+  await openCustomerDetails(page);
   const nric = page.getByRole("button", { name: "Show NRIC for three seconds" });
   const phone = page.getByRole("button", { name: "Show phone number for three seconds" });
   const isReveal = (r: { url(): string; request(): { method(): string } }) => r.url().includes(`/v1/chats/${id}/reveal`) && r.request().method() === "POST";
@@ -135,7 +136,16 @@ test("Real-time monitoring: Nadia's promise is blocked with a reason and rewrite
   expect(blocked[0].rewrite).toMatch(/Asia Roam is RM 38/);
   expect(dbRows("SELECT 1 FROM messages WHERE chat_id = ? AND sender = 'agent' AND text LIKE '%guarantee%'", id), "blocked text is not a sent message").toHaveLength(0);
 
-  await clickAction(page, "Use Rewrite");
+  // Send is off while the composer holds the blocked original; the rewrite waits in the preview
+  await expect(action(page, "Send")).toBeDisabled();
+  await expect(composer(page)).toHaveValue(/guarantee/i);
+  await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/)).toHaveCount(0);
+  await action(page, "Use Rewrite").click();
+  await expect(composer(page)).toHaveValue(/Asia Roam is RM 38 for 7 days/);
+  await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/), "Use Rewrite does not send").toHaveCount(0);
+  await expect(page.getByText(/Rewrite applied · Passed the Airis check · Review and send/)).toBeVisible({ timeout: T });
+  await expect(action(page, "Send")).toBeEnabled({ timeout: T });
+  await action(page, "Send").click();
   await expect(thread(page).getByText(/Asia Roam is RM 38 for 7 days/).first()).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/guarantee/i)).toHaveCount(0);
   await expect(alert).toHaveCount(0, { timeout: T });
