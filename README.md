@@ -108,7 +108,7 @@ Agents' replies to a WhatsApp customer are held for a few seconds and merged, so
   5. Press Send three times on the same draft. The Send button locks for the debounce time, and the LLM Call Log shows one context analysis for the customer message and no extra checks.
   6. Open Quality and ROI, then WhatsApp Cost: the locked baseline (with its hash), the pilot saving, today's rows marked Live at the top of the Intervention Log, the reconciliation with its explained variance, and the CSV exports.
   7. In Settings, Reply Consolidation, switch Greeting-Only Mode to Block. A greeting-only reply is now refused.
-- **Check it.** `tests/e2e/09-reply-consolidation.spec.ts` runs on its own stack (ports 4024, 4124 and 5187) and writes nine screenshots to `<E2E_OUT_DIR>/whatsapp/`. The backup video runbook includes the walk.
+- **Check it.** `tests/e2e/09-reply-consolidation.spec.ts` runs on its own stack (ports 4024, 4124 and 5187) and writes nine screenshots to `<E2E_OUT_DIR>/whatsapp/`. The backup video runbook shows the WhatsApp Cost tab and the Reply Consolidation settings (its stack starts with consolidation off, so the live chat walk is in spec 09).
 
 ## Workbench Design Notes (Option 1, Enterprise Split)
 

@@ -2,7 +2,7 @@
 const num = (n: number, d: number) => n.toLocaleString("en-MY", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 /** RM 1,234.56. Whole-ringgit values keep two places so columns line up. */
-export const formatRm = (rm: number): string => `${rm < 0 ? "−" : ""}RM ${num(Math.abs(rm), 2)}`;
+export const formatRm = (rm: number, digits = 2): string => `${rm < 0 ? "−" : ""}RM ${num(Math.abs(rm), digits)}`;
 
 /** Per-message amounts read in sen: 0.0564 reads "5.64 sen". */
 export const formatSen = (rm: number): string => `${num(rm * 100, 2)} sen`;

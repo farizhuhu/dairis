@@ -17,6 +17,8 @@ const pageErrors: string[] = [];
 const SHOTS = `${SCRATCH}/whatsapp`;
 const DB = `${SCRATCH}/e2e-whatsapp.db`;
 const rows = <R = Record<string, unknown>>(sql: string, ...p: unknown[]) => dbRowsFrom<R>(DB, sql, ...p);
+/** Scrolls a region to the top of the page, under the sticky tab bar, so a screenshot starts at its heading. */
+const toTop = async (loc: import("@playwright/test").Locator) => { await loc.evaluate((el) => { el.scrollIntoView({ block: "start" }); document.querySelector(".q-scroll")?.scrollBy(0, -90); }); };
 const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}.png` });
 const API = `http://127.0.0.1:${PORTS.api}`;
 
@@ -226,6 +228,7 @@ test("AU1, AU3, AU5, AU6: WhatsApp Cost shows the locked baseline, live rows on 
   const filtered = (await api("GET", `/v1/whatsapp-cost/overview?queue=${encodeURIComponent(ov.queues[0])}`)).json;
   await expect(page.locator(`tr[data-month="${filtered.months[0].month}"]`)).toContainText(filtered.months[0].serviceMessages.toLocaleString("en-MY"), { timeout: T });
   await page.getByLabel("Team or Queue").selectOption("");
+  await toTop(page.getByRole("region", { name: "Overview by Period" }));
   await shot("cost-overview");
 
   // Baseline: locked, with its hash. A change is refused.
@@ -241,8 +244,9 @@ test("AU1, AU3, AU5, AU6: WhatsApp Cost shows the locked baseline, live rows on 
   const roi = (await api("GET", "/v1/whatsapp-cost/roi")).json;
   const report = page.getByRole("region", { name: "ROI Report" });
   for (const l of roi.lines) await expect(report.locator(`tr[data-roi="${l.key}"]`)).toContainText(l.valueLabel);
-  // TEMP-BREAKEVEN: tighten to a hard expect once the API returns the break_even line.
-  if (roi.lines.some((l: { key: string }) => l.key === "break_even")) await expect(report.locator('tr[data-roi="break_even"]')).toContainText("Break-Even Volume");
+  expect(roi.lines.map((l: { key: string }) => l.key)).toContain("break_even");
+  await expect(report.locator('tr[data-roi="break_even"]')).toContainText("Break-Even Volume");
+  await toTop(report);
   await shot("roi-report");
   const avoided = roi.lines.find((l: { key: string; drill: unknown }) => l.key === "messages_avoided");
   await report.locator('tr[data-roi="messages_avoided"]').getByRole("button", { name: /View Log Rows/ }).click();
@@ -257,7 +261,7 @@ test("AU1, AU3, AU5, AU6: WhatsApp Cost shows the locked baseline, live rows on 
   await expect(rg).toContainText("Explained Variance");
   await expect(rg).toContainText("4 marketing template messages billed to this number");
   await expect(rg.getByText("Simulated").first()).toBeVisible();
-  await rg.scrollIntoViewIfNeeded();
+  await toTop(rg);
   await shot("reconciliation");
 
   // Intervention log: today's live rows are on top and marked Live.
@@ -268,7 +272,7 @@ test("AU1, AU3, AU5, AU6: WhatsApp Cost shows the locked baseline, live rows on 
   await expect(top).toHaveAttribute("data-live", "true", { timeout: T });
   await expect(top.getByText("Live", { exact: true })).toBeVisible();
   await expect(logs.getByRole("status")).toContainText(`${list.total.toLocaleString("en-MY")} rows`);
-  await logs.scrollIntoViewIfNeeded();
+  await toTop(logs);
   await shot("intervention-log");
 
   // Filter and page.
@@ -333,7 +337,7 @@ test("Settings: the card saves, shows the API's message for a bad value, and Blo
   expect(saved.greetingMode).toBe("block");
   expect(saved.exceptions.find((e: { kind: string }) => e.kind === "link").patterns).toContain("bit.ly");
   expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'settings.updated'")[0].n).toBeGreaterThan(0);
-  await card.scrollIntoViewIfNeeded();
+  await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await shot("settings-reply-consolidation");
 
   await workbench();

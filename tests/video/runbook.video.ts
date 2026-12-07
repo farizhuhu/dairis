@@ -230,6 +230,34 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await expect(r302.getByRole("status")).toContainText("Rubric Proposal Created", { timeout: T });
   await beat(page, 8000);
 
+  await page.getByRole("tab", { name: "WhatsApp Cost", exact: true }).click();
+  await caption(page, "WhatsApp Cost: reply consolidation, simulated history, the 1,000 free messages per number and the locked baseline");
+  await expect(page.getByRole("region", { name: "Overview by Period" })).toBeVisible({ timeout: T });
+  await beat(page, 7000);
+  await page.getByRole("region", { name: "ROI Report" }).scrollIntoViewIfNeeded();
+  await caption(page, "ROI report: every line opens the log rows behind it");
+  await page.getByRole("region", { name: "ROI Report" }).locator('tr[data-roi="messages_avoided"]').getByRole("button", { name: /View Log Rows/ }).click();
+  await beat(page, 6000);
+  await page.getByRole("region", { name: "Reconciliation" }).scrollIntoViewIfNeeded();
+  await caption(page, "Reconciliation against the simulated invoices, with the explained variance");
+  await beat(page, 6000);
+  await page.getByRole("region", { name: "Exports" }).scrollIntoViewIfNeeded();
+  await caption(page, "Export the logs as CSV for Excel; each export is audited");
+  await beat(page, 4000);
+  // Settings: the Reply Consolidation card. The live chat walk (greeting warning, held waiting note, one reply, link sent separately) is in tests/e2e/09 and the README.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Chat Timing Settings" }).click();
+  const rc = page.locator("section").filter({ has: page.getByRole("heading", { name: "Reply Consolidation", exact: true }) });
+  await expect(rc).toBeVisible({ timeout: T });
+  await rc.scrollIntoViewIfNeeded();
+  await caption(page, "Settings: Warn or Block greeting-only replies, the timers, exceptions and queues");
+  await beat(page, 6000);
+  await rc.getByRole("radio", { name: "Block", exact: true }).click();
+  await rc.getByRole("button", { name: "Save Reply Consolidation" }).click();
+  await expect(rc.getByRole("status")).toContainText("Saved", { timeout: T });
+  await beat(page, 4000);
+  await goTo(page, "Quality and ROI");
+
   // ---- Gold Cases: nominate, review, playbook, approve, withdraw (4:00). Follows docs/gold-cases.md section 9.
   const switchTo = async (name: string, role: string) => {
     await page.getByRole("button", { name: /^Signed in as/ }).click();

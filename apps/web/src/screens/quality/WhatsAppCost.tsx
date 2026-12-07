@@ -70,7 +70,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
                       <td className="q-num">{formatRm(m.metaCostRm)}</td>
                       <td className="q-num">{formatCount(m.llm.calls)}</td>
                       <td className="q-num">{formatTokens(m.llm.tokensIn)} · {formatTokens(m.llm.tokensOut)} · {formatTokens(m.llm.tokensCached)}</td>
-                      <td className="q-num">{formatRm(m.llm.costPerConversationRm)}</td>
+                      <td className="q-num">{formatRm(m.llm.costPerConversationRm, 4)}</td>
                       <td className="q-num"><strong>{formatRm(m.netSavingRm)}</strong></td>
                     </tr>
                   ))}
@@ -90,7 +90,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
                     <span><strong>{m.monthLabel}</strong> · {name}</span>
                     <span className="wa-bar" aria-hidden="true">
                       <span className="wa-seg-free" style={{ width: `${barPercent(free, scale)}%`, minWidth: free > 0 ? 3 : 0 }} />
-                      {over > 0 && <span className="wa-seg-charged" style={{ width: `${barPercent(over, scale)}%` }} />}
+                      {over > 0 && <span className={b.chargingActive ? "wa-seg-charged" : "wa-seg-uncharged"} style={{ width: `${barPercent(over, scale)}%` }} />}
                       <span className="wa-mark" style={{ left: `${barPercent(allowance, scale)}%` }} />
                     </span>
                     <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatCount(b.serviceMessages)} total · {formatCount(b.freeUsed)} free · {b.chargingActive ? `${formatCount(b.charged)} charged` : "Not charged"}</span>
@@ -100,6 +100,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
               <span className="caption" style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
                 <span><span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, background: "var(--purple)", borderRadius: 3, marginRight: 6, verticalAlign: "middle" }} />Free service messages</span>
                 <span><span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, background: "#3B2A99", borderRadius: 3, marginRight: 6, verticalAlign: "middle" }} />Charged service messages</span>
+                <span><span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, background: "#B9ADEB", borderRadius: 3, marginRight: 6, verticalAlign: "middle" }} />Over the allowance, not charged (before 1 Oct 2026)</span>
                 <span><span aria-hidden="true" style={{ display: "inline-block", height: 12, borderLeft: "2px dashed var(--ink)", marginRight: 6, verticalAlign: "middle" }} />{formatCount(allowance)} free allowance</span>
               </span>
             </div>
@@ -137,7 +138,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
                     <tr key={l.key} data-roi={l.key}>
                       <td>{l.label}</td>
                       <td className="q-num"><strong>{l.valueLabel}</strong></td>
-                      <td>{l.drill ? <Button variant="secondary" onClick={() => drill(l.drill)} aria-label={`View Log Rows for ${l.label}`} style={{ minHeight: 34, borderRadius: 999, padding: "0 14px" }}>View Rows</Button> : <span className="caption">Set in Settings</span>}</td>
+                      <td>{l.drill ? <Button variant="secondary" onClick={() => drill(l.drill)} aria-label={`View Log Rows for ${l.label}`} style={{ minHeight: 34, borderRadius: 999, padding: "0 14px" }}>View Rows</Button> : <span className="caption">–</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -157,7 +158,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
         )}
       </section>
 
-      <section className="q-panel" aria-label="Locked Baseline">
+      <section className="q-panel full" aria-label="Locked Baseline">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <h2>Baseline</h2>
           {w.baseline.data && <StatusPill tone="ok">Locked</StatusPill>}
@@ -183,7 +184,7 @@ export function WhatsAppCost({ active }: { active: boolean }) {
         })()}
       </section>
 
-      <section className="q-panel" aria-label="Reconciliation">
+      <section className="q-panel full" aria-label="Reconciliation">
         <h2 style={{ display: "flex", gap: 10, alignItems: "center" }}>Reconciliation <Simulated /></h2>
         <span className="caption">Our charged count against the simulated invoice from the business solution provider</span>
         {gate(w.recon, "The reconciliation")}

@@ -94,7 +94,7 @@ function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntr
   }
   return (
     <div style={{ alignSelf: "flex-end", maxWidth: "80%", display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-end" }}>
-      <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--status-info-ink)" }}>{[agentName, m.tag].filter(Boolean).join(" · ")}</span>
+      <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--status-info-ink)" }}>{m.tag && m.tag.startsWith(`${agentName} ·`) ? m.tag : [agentName, m.tag].filter(Boolean).join(" · ")}</span>
       <div style={{ background: "var(--purple)", color: "#fff", borderRadius: 14, padding: "8px 14px" }}>{m.text}</div>
       <span style={{ fontSize: 12, color: "var(--muted-on-lavender)" }}>{time}</span>
     </div>
@@ -156,6 +156,8 @@ export function Conversation(props: {
     return () => clearInterval(t);
   }, [hold, lockedTo]);
   useEffect(() => { setNotice(null); setLockedTo(0); }, [detail.id]);
+  // A held-note notice goes when the hold does (delivered, replaced or edited).
+  useEffect(() => { if (!hold) setNotice((n) => (n?.kind === "waiting_note" ? null : n)); }, [hold]);
   const locked = isLocked(lockedTo, now);
   const [picking, setPicking] = useState(false);
   const [reason, setReason] = useState<CloseReason | null>(null);
