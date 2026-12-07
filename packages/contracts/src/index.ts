@@ -76,7 +76,6 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("survey.held"), surveyId: z.string(), ticketId: z.string(), reason: z.string() }),
   z.object({ type: z.literal("survey.mailbox_read"), read: z.number().int().nonnegative(), insights: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative() }),
   z.object({ type: z.literal("insight.created"), surveyId: z.string(), score: z.number().int().min(1).max(5), sentiment: z.enum(["Positive", "Mixed", "Neutral", "Negative"]), evaluationId: z.string().nullable() }),
-  z.object({ type: z.literal("evaluation.escalated"), evaluationId: z.string(), from: EvaluationRoute, to: EvaluationRoute }),
   z.object({ type: z.literal("evaluation.approved"), evaluationId: z.string(), approver: z.string(), auditId: z.string() }),
 ]);
 export type Event = z.infer<typeof Event>;
@@ -207,3 +206,626 @@ export const CloseChatResponse = z.object({
   /** Chats that took the freed slot. */
   assignedChatIds: z.array(z.string()),
 });
+
+// =====================================================================================
+// Phase 5 and 6 shapes: Caira surveys, evaluations, reviews, metrics. Additive only.
+// Full route table, events, audit names and builder notes: docs/contracts-phase5-6.md
+// =====================================================================================
+
+// ---------- shared enums ----------
+export const SurveyStatus = z.enum(["held", "sent", "replied"]);
+export const Sentiment = z.enum(["Positive", "Mixed", "Neutral", "Negative"]);
+export const EffortLevel = z.enum(["low", "medium", "high"]);
+export const EvaluationSource = z.enum(["survey", "post_call", "live"]);
+/** Colour key for pastel chips and cards. The web maps tone to colour; the API decides the tone. */
+export const Tone = z.enum(["positive", "mixed", "negative", "neutral", "info", "held"]);
+export const ReviewStatus = z.enum(["pending", "upheld", "overridden"]);
+const Score = z.number().int().min(1).max(5);
+const Confidence = z.number().min(0).max(1);
+
+// ---------- Caira: survey insight ----------
+
+/** The `survey_insight` AI task output and the insight card's data: score, sentiment, themes, effort. */
+export const SurveyInsight = z.object({
+  score: Score,
+  sentiment: Sentiment,
+  /** Themes in the customer's words, e.g. ["Clear pricing", "Fast resolution"]. */
+  themes: z.array(z.string()),
+  /** level feeds filters; text is the full line shown on the card, e.g. "Low: one contact, one channel". */
+  effort: z.object({ level: EffortLevel, text: z.string() }),
+});
+export type SurveyInsight = z.infer<typeof SurveyInsight>;
+
+/** A stored insight. tone: score 4 or 5 positive, 3 mixed, 1 or 2 negative. */
+export const SurveyInsightRecord = SurveyInsight.extend({ surveyId: z.string(), tone: Tone, createdAt: z.string() });
+export type SurveyInsightRecord = z.infer<typeof SurveyInsightRecord>;
+
+// ---------- Evaluations: shared shapes ----------
+
+export const AiUsageRow = z.object({
+  id: z.string(),
+  task: z.string(),
+  provider: AiCall.shape.provider,
+  model: z.string(),
+  tokensIn: z.number().int().nonnegative(),
+  tokensOut: z.number().int().nonnegative(),
+  transcriptionMin: z.number().nonnegative(),
+  costRm: z.number().nonnegative(),
+  at: z.string(),
+});
+export type AiUsageRow = z.infer<typeof AiUsageRow>;
+
+/** One step of the escalation ladder. confidence is null when that stage produced no score (not reached, or human). */
+export const EvaluationStage = z.object({
+  stage: z.enum(["distilled", "reference", "human"]),
+  model: z.string().nullable(),
+  confidence: Confidence.nullable(),
+  threshold: Confidence,
+  outcome: z.enum(["accepted", "below_threshold", "not_reached", "pending", "upheld", "overridden"]),
+});
+export type EvaluationStage = z.infer<typeof EvaluationStage>;
+
+/**
+ * Human approval of a recommendation. required is true for risk "high".
+ * blocked is true while required and not yet approved: the recommendation must not be acted on.
+ * label is the screen text, e.g. "High Risk · Needs Human Approval", "Approved by Chiew · Logged", "Low Risk · No Approval Needed".
+ */
+export const ApprovalState = z.object({
+  required: z.boolean(),
+  status: z.enum(["not_required", "pending", "approved"]),
+  blocked: z.boolean(),
+  canApprove: z.boolean(),
+  approvedBy: z.string().nullable(),
+  approvedAt: z.string().nullable(),
+  auditId: z.string().nullable(),
+  label: z.string(),
+  tone: Tone,
+});
+export type ApprovalState = z.infer<typeof ApprovalState>;
+
+/** Totals for the ai_usage rows of one evaluation, plus the rows. */
+export const EvaluationUsage = z.object({
+  tokensIn: z.number().int().nonnegative(),
+  tokensOut: z.number().int().nonnegative(),
+  transcriptionMin: z.number().nonnegative(),
+  costRm: z.number().nonnegative(),
+  calls: z.array(AiUsageRow),
+});
+export type EvaluationUsage = z.infer<typeof EvaluationUsage>;
+
+export const ReviewRecord = z.object({
+  id: z.string(),
+  evaluationId: z.string(),
+  reviewer: z.string(),
+  outcome: ReviewOutcome.shape.outcome,
+  reason: z.string().nullable(),
+  rubricChange: z.string().nullable(),
+  knowledgeChange: z.string().nullable(),
+  at: z.string(),
+});
+export type ReviewRecord = z.infer<typeof ReviewRecord>;
+
+/**
+ * One evaluation as the Survey and Quality screens show it. The web renders strings as given.
+ * evidenceLines are the evidence card lines in order. confidenceLines, auditLines and routeLabel are the card text
+ * (e.g. "Distilled model: 0.64, below the 0.80 threshold"; "Escalated to Reference Model").
+ */
+export const Evaluation = z.object({
+  id: z.string(),
+  source: EvaluationSource,
+  surveyId: z.string().nullable(),
+  ticketId: z.string().nullable(),
+  chatId: z.string().nullable(),
+  customerName: z.string().nullable(),
+  agentName: z.string().nullable(),
+  channel: z.string(),
+  finding: z.string(),
+  rationale: z.string(),
+  evidenceLines: z.array(z.string()),
+  rubricVersion: z.string(),
+  /** As stored, e.g. "airis-distilled v1.4, then airis-reference v2.1". */
+  modelVersion: z.string(),
+  modelVersions: z.array(z.string()),
+  /** Confidence of the stage that decided the route. */
+  confidence: Confidence,
+  threshold: Confidence,
+  stages: z.array(EvaluationStage),
+  route: EvaluationRoute,
+  routeLabel: z.string(),
+  confidenceLines: z.array(z.string()),
+  auditLines: z.array(z.string()),
+  recommendation: z.string().nullable(),
+  risk: Risk,
+  approval: ApprovalState,
+  reviewStatus: z.enum(["not_required", "pending", "upheld", "overridden"]),
+  review: ReviewRecord.nullable(),
+  aiUsage: EvaluationUsage,
+  createdAt: z.string(),
+});
+export type Evaluation = z.infer<typeof Evaluation>;
+
+// ---------- Caira: POST /v1/surveys ----------
+
+/** POST /v1/surveys */
+export const SendSurvey = z.object({
+  ticketId: z.string(),
+  channel: z.literal("email").default("email"),
+  trigger: z.enum(["case_resolved", "manual"]).default("case_resolved"),
+});
+export type SendSurvey = z.infer<typeof SendSurvey>;
+
+export const SurveyEmail = z.object({
+  /** Synthetic address; the mail goes to Mailpit only. */
+  to: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  messageId: z.string().nullable(),
+});
+export type SurveyEmail = z.infer<typeof SurveyEmail>;
+
+/**
+ * POST /v1/surveys response. 201 when created, 200 with duplicate true when a survey already exists for the ticket.
+ * status "held" when the ticket is open or disputed: no email, heldReason set. 404 ApiError for an unknown ticket.
+ */
+export const SendSurveyResponse = z.object({
+  surveyId: z.string(),
+  ticketId: z.string(),
+  customerId: z.string(),
+  status: z.enum(["sent", "held"]),
+  heldReason: z.string().nullable(),
+  sentAt: z.string().nullable(),
+  email: SurveyEmail.nullable(),
+  duplicate: z.boolean(),
+  auditId: z.string(),
+});
+export type SendSurveyResponse = z.infer<typeof SendSurveyResponse>;
+
+// ---------- Caira: GET /v1/surveys (Survey Insights view) ----------
+
+export const SurveyReply = z.object({
+  text: z.string(),
+  receivedAt: z.string(),
+  /** e.g. "Reply received today 10:07 am". */
+  receivedLabel: z.string(),
+  mailMessageId: z.string().nullable(),
+});
+export type SurveyReply = z.infer<typeof SurveyReply>;
+
+/** One mailbox row plus its detail. Everything the three columns of the Survey screen need for one survey. */
+export const SurveyItem = z.object({
+  id: z.string(),
+  ticketId: z.string(),
+  customerId: z.string(),
+  customerName: z.string(),
+  firstName: z.string(),
+  /** "Today", "2 Dec". */
+  dateLabel: z.string(),
+  /** e.g. "Roaming activation · WhatsApp". */
+  topic: z.string(),
+  status: SurveyStatus,
+  /** e.g. "Held · Case Open", "Replied · Score 5", "Sent · Awaiting Reply". */
+  statusLabel: z.string(),
+  statusTone: Tone,
+  heldReason: z.string().nullable(),
+  sentAt: z.string().nullable(),
+  /** e.g. "Sent today 9:52 am, when the case was resolved". */
+  sentLabel: z.string().nullable(),
+  /** The outbound survey email as sent; null while held. */
+  email: SurveyEmail.nullable(),
+  reply: SurveyReply.nullable(),
+  /** Shown while status is sent and no reply is read, e.g. "No reply read yet for this survey." */
+  waitingNote: z.string().nullable(),
+  insight: SurveyInsightRecord.nullable(),
+  /** "Why, Linked to the Case" card text. */
+  caseLink: z.object({ ticketId: z.string(), ticketStatus: z.enum(["open", "resolved", "disputed"]), explanation: z.string().nullable(), chatId: z.string().nullable() }),
+  /** "Action" card text. */
+  action: z.string().nullable(),
+  evaluationTriggered: z.boolean(),
+  /** Why an evaluation was or was not started. Not triggered: "Airis starts an evaluation when the score is 3 or below, or the reply says the issue is unresolved." */
+  evaluationNote: z.string().nullable(),
+  evaluation: Evaluation.nullable(),
+});
+export type SurveyItem = z.infer<typeof SurveyItem>;
+
+export const SurveyTile = z.object({
+  key: z.enum(["sent", "replies_read", "evaluations_triggered", "escalations"]),
+  label: z.string(),
+  /** e.g. "5 sent · 2 held", "4 of 5", "3 of 4 replies", "1 to model · 1 to human". */
+  value: z.string(),
+  note: z.string(),
+});
+export type SurveyTile = z.infer<typeof SurveyTile>;
+
+export const SurveyCounts = z.object({
+  /** sent + replied */
+  sent: z.number().int().nonnegative(),
+  held: z.number().int().nonnegative(),
+  replied: z.number().int().nonnegative(),
+  awaitingReply: z.number().int().nonnegative(),
+  /** Replies waiting unread in Mailpit now. */
+  unreadInMailbox: z.number().int().nonnegative(),
+  evaluationsTriggered: z.number().int().nonnegative(),
+  escalatedToReferenceModel: z.number().int().nonnegative(),
+  escalatedToHumanReviewer: z.number().int().nonnegative(),
+});
+export type SurveyCounts = z.infer<typeof SurveyCounts>;
+
+/** GET /v1/surveys query. Defaults: all statuses, newest first. */
+export const SurveyListQuery = z.object({ status: SurveyStatus.optional() });
+export type SurveyListQuery = z.infer<typeof SurveyListQuery>;
+
+/** GET /v1/surveys (the Caira Survey Insights view). Tiles are for display; counts are the same figures as numbers. */
+export const SurveyInsightsView = z.object({
+  tiles: z.array(SurveyTile).length(4),
+  counts: SurveyCounts,
+  confidenceThreshold: Confidence,
+  mailbox: z.object({ unread: z.number().int().nonnegative(), lastReadAt: z.string().nullable() }),
+  items: z.array(SurveyItem),
+});
+export type SurveyInsightsView = z.infer<typeof SurveyInsightsView>;
+
+/** GET /v1/surveys/{id} (the log line on the Survey screen when a row is picked). 404 ApiError when unknown. */
+export const SurveyDetailResponse = SurveyItem;
+
+// ---------- Caira: POST /v1/surveys/mailbox/read ----------
+
+/** POST /v1/surveys/mailbox/read. unreadOnly defaults to true. */
+export const ReadMailbox = z.object({ unreadOnly: z.boolean().default(true) });
+export type ReadMailbox = z.infer<typeof ReadMailbox>;
+
+export const MailboxReply = z.object({
+  surveyId: z.string(),
+  ticketId: z.string(),
+  customerName: z.string(),
+  mailMessageId: z.string(),
+  receivedAt: z.string(),
+  score: Score,
+  text: z.string(),
+});
+export type MailboxReply = z.infer<typeof MailboxReply>;
+
+export const EvaluationStarted = z.object({
+  evaluationId: z.string(),
+  surveyId: z.string(),
+  finding: z.string(),
+  route: EvaluationRoute,
+  risk: Risk,
+  approvalRequired: z.boolean(),
+});
+export type EvaluationStarted = z.infer<typeof EvaluationStarted>;
+
+/** POST /v1/surveys/mailbox/read response. Replies are matched to a survey by the case id in the subject; unmatched mail is counted, not stored. */
+export const MailboxReadResponse = z.object({
+  readAt: z.string(),
+  mailbox: z.object({ unreadBefore: z.number().int().nonnegative(), unreadAfter: z.number().int().nonnegative() }),
+  replies: z.array(MailboxReply),
+  insights: z.array(SurveyInsightRecord),
+  evaluationsStarted: z.array(EvaluationStarted),
+  unmatched: z.number().int().nonnegative(),
+  auditId: z.string(),
+});
+export type MailboxReadResponse = z.infer<typeof MailboxReadResponse>;
+
+// ---------- Evaluations: POST /v1/evaluations, GET /v1/evaluations, GET /v1/evaluations/{id} ----------
+
+/**
+ * POST /v1/evaluations. survey: a replied survey (started automatically on score 3 or below). post_call: a completed voice call by ticket.
+ * live: a chat by id. 409 ApiError when the survey has no reply yet; 404 for unknown ids.
+ */
+export const StartEvaluation = z.discriminatedUnion("source", [
+  z.object({ source: z.literal("survey"), surveyId: z.string() }),
+  z.object({ source: z.literal("post_call"), ticketId: z.string(), callId: z.string().optional() }),
+  z.object({ source: z.literal("live"), chatId: z.string() }),
+]);
+export type StartEvaluation = z.infer<typeof StartEvaluation>;
+
+/** POST /v1/evaluations response. 201 when started, 200 with duplicate true when one already exists for that source. */
+export const StartEvaluationResponse = z.object({ evaluation: Evaluation, duplicate: z.boolean(), auditId: z.string() });
+export type StartEvaluationResponse = z.infer<typeof StartEvaluationResponse>;
+
+/** GET /v1/evaluations query. */
+export const EvaluationListQuery = z.object({
+  source: EvaluationSource.optional(),
+  route: EvaluationRoute.optional(),
+  risk: Risk.optional(),
+  surveyId: z.string().optional(),
+});
+export type EvaluationListQuery = z.infer<typeof EvaluationListQuery>;
+
+/** GET /v1/evaluations */
+export const EvaluationList = z.object({ total: z.number().int().nonnegative(), evaluations: z.array(Evaluation) });
+export type EvaluationList = z.infer<typeof EvaluationList>;
+
+export const VoiceTranscriptLine = z.object({
+  /** "L0", "L1" ...: "L" plus the zero-based position. Criteria point at these ids. */
+  id: z.string(),
+  /** "00:02" */
+  t: z.string(),
+  who: z.enum(["Agent", "Customer"]),
+  text: z.string(),
+});
+export type VoiceTranscriptLine = z.infer<typeof VoiceTranscriptLine>;
+
+export const VoiceCriterion = z.object({
+  id: z.string(),
+  name: z.string(),
+  result: z.enum(["Met", "Not Met"]),
+  why: z.string(),
+  /** Transcript line ids to highlight when the criterion is chosen. Highlight is purple when Met, red tint when Not Met (web decides colour from result). */
+  evidenceLines: z.array(z.string()),
+});
+export type VoiceCriterion = z.infer<typeof VoiceCriterion>;
+
+/** The post-call voice evaluation view. Carried by GET /v1/evaluations/{id} when source is post_call and a transcript exists. */
+export const VoiceEvaluation = z.object({
+  customerName: z.string(),
+  agentName: z.string(),
+  ticketId: z.string(),
+  /** "Voice · 28 Nov, 1:58 pm · 6:04 · Agent Hafiz · Ticket DEMO-103154 · Evaluated 3 minutes after the call ended" */
+  callLine: z.string(),
+  /** Panel subtitle, e.g. "Rubric QA-Voice v2.7 · airis-distilled v1.4 · confidence 0.88, no escalation". */
+  summaryLine: z.string(),
+  score: z.number().int().min(0),
+  maxScore: z.literal(100),
+  transcript: z.array(VoiceTranscriptLine),
+  criteria: z.array(VoiceCriterion),
+});
+export type VoiceEvaluation = z.infer<typeof VoiceEvaluation>;
+
+/** GET /v1/evaluations/{id}. voice is non-null only for post-call evaluations with a transcript (EV-88067). 404 ApiError when unknown. */
+export const EvaluationDetail = Evaluation.extend({ voice: VoiceEvaluation.nullable() });
+export type EvaluationDetail = z.infer<typeof EvaluationDetail>;
+
+// ---------- Evaluations: POST /v1/evaluations/{id}/recommendation/approve ----------
+
+/** POST /v1/evaluations/{id}/recommendation/approve. The approver is the signed-in agent; note is optional and goes to the audit payload. */
+export const ApproveRecommendation = z.object({ note: z.string().max(500).optional() });
+export type ApproveRecommendation = z.infer<typeof ApproveRecommendation>;
+
+/** 200 response. */
+export const ApproveRecommendationResponse = z.object({
+  evaluationId: z.string(),
+  approver: z.string(),
+  approvedAt: z.string(),
+  auditId: z.string(),
+  approval: ApprovalState,
+});
+export type ApproveRecommendationResponse = z.infer<typeof ApproveRecommendationResponse>;
+
+/**
+ * 409 response: already_approved (carries approvedBy and approvedAt), approval_not_required (risk is low),
+ * review_pending (the evaluation still awaits its human review). 403 is a plain ApiError (not signed in, or Live Production).
+ */
+export const ApprovalConflict = z.object({
+  error: z.string(),
+  code: z.enum(["already_approved", "approval_not_required", "review_pending"]),
+  approvedBy: z.string().nullable().optional(),
+  approvedAt: z.string().nullable().optional(),
+});
+export type ApprovalConflict = z.infer<typeof ApprovalConflict>;
+
+// ---------- Reviews: GET /v1/reviews, POST /v1/reviews/{id} ----------
+
+/** GET /v1/reviews query. status defaults to pending. */
+export const ReviewListQuery = z.object({ status: z.enum(["pending", "completed", "all"]).default("pending") });
+export type ReviewListQuery = z.infer<typeof ReviewListQuery>;
+
+/** What a review created. coaching_item and rubric_proposal and calibration_case and knowledge_update are mutually exclusive per review. */
+export const ReviewFollowUp = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("coaching_item"), id: z.string(), agentName: z.string(), text: z.string(), createdAt: z.string() }),
+  z.object({ kind: z.literal("rubric_proposal"), id: z.string(), rubric: z.string(), text: z.string(), createdAt: z.string() }),
+  z.object({ kind: z.literal("calibration_case"), id: z.string(), text: z.string(), createdAt: z.string() }),
+  z.object({ kind: z.literal("knowledge_update"), id: z.string(), text: z.string(), createdAt: z.string() }),
+]);
+export type ReviewFollowUp = z.infer<typeof ReviewFollowUp>;
+
+/** The outcome text shown on a completed queue card: "Upheld." or "Overridden: ..." plus the next-step line. */
+export const ReviewResult = z.object({
+  review: ReviewRecord,
+  outcomeText: z.string(),
+  nextText: z.string(),
+  followUp: ReviewFollowUp.nullable(),
+});
+export type ReviewResult = z.infer<typeof ReviewResult>;
+
+export const ReviewQueueItem = z.object({
+  /** The evaluation id (EV-88302). POST /v1/reviews/{id} takes this id. */
+  id: z.string(),
+  /** Display channel: "Voice", "WhatsApp", "Email". */
+  channel: z.string(),
+  agentName: z.string(),
+  referenceConfidence: Confidence,
+  finding: z.string(),
+  evidence: z.string(),
+  status: ReviewStatus,
+  /** The override button reads "Override: {reason}"; explanation is stored as the review reason when overriding with it. */
+  suggestedOverride: z.object({ reason: z.string(), explanation: z.string() }),
+  /** Null while pending. */
+  result: ReviewResult.nullable(),
+});
+export type ReviewQueueItem = z.infer<typeof ReviewQueueItem>;
+
+export const CalibrationTile = z.object({
+  key: z.enum(["reviewed_cases", "reviewer_agreement", "overrides", "coaching_items"]),
+  label: z.string(),
+  value: z.string(),
+  note: z.string(),
+});
+
+/** The Calibration tab: tiles, counts as numbers, and the "What Reviews Changed This Month" lines. All computed by the API. */
+export const CalibrationSummary = z.object({
+  month: z.string(),
+  reviewedCases: z.number().int().nonnegative(),
+  overrides: z.number().int().nonnegative(),
+  coachingItems: z.number().int().nonnegative(),
+  rubricChangesProposed: z.number().int().nonnegative(),
+  rubricChangesApproved: z.number().int().nonnegative(),
+  knowledgeArticlesUpdated: z.number().int().nonnegative(),
+  /** Distilled model against human outcome, 0 to 1. */
+  reviewerAgreement: Confidence,
+  pendingReviews: z.number().int().nonnegative(),
+  tiles: z.array(CalibrationTile).length(4),
+  changes: z.array(z.object({ key: z.enum(["rubric", "knowledge", "coaching", "service_processes"]), label: z.string(), text: z.string(), tone: z.enum(["purple", "green", "amber"]) })),
+});
+export type CalibrationSummary = z.infer<typeof CalibrationSummary>;
+
+/** GET /v1/reviews?status=pending */
+export const ReviewQueue = z.object({ pendingCount: z.number().int().nonnegative(), reviews: z.array(ReviewQueueItem), calibration: CalibrationSummary });
+export type ReviewQueue = z.infer<typeof ReviewQueue>;
+
+/**
+ * POST /v1/reviews/{id} body: ReviewOutcome. This is the strict form the API validates with:
+ * an override must carry a reason (400 ApiError otherwise). Upholding needs none.
+ */
+export const ReviewSubmission = ReviewOutcome.refine((r) => r.outcome === "upheld" || (r.reason ?? "").trim().length > 0, { message: "An override needs a reason", path: ["reason"] });
+export type ReviewSubmission = z.infer<typeof ReviewSubmission>;
+
+/** POST /v1/reviews/{id} 200 response. 404 unknown evaluation; 409 ApiError when already reviewed. */
+export const ReviewResponse = ReviewResult.extend({
+  item: ReviewQueueItem,
+  calibration: CalibrationSummary,
+  pendingCount: z.number().int().nonnegative(),
+  auditId: z.string(),
+});
+export type ReviewResponse = z.infer<typeof ReviewResponse>;
+
+// ---------- Metrics ----------
+const Month = z.string().regex(/^\d{4}-\d{2}$/);
+export const MetricsQuery = z.object({ month: Month.optional() });
+export type MetricsQuery = z.infer<typeof MetricsQuery>;
+
+export const HeadlineCard = z.object({
+  key: z.enum(["qa_coverage", "evaluations_per_month", "qa_team", "voice_and_digital"]),
+  label: z.string(),
+  value: z.string(),
+  note: z.string(),
+  /** True for the one Daythree red accent on the screen (Dedicated QA Team). */
+  accent: z.boolean(),
+});
+
+/** GET /v1/metrics/coverage. Headline cards are the APICTA-submission figures; inScope and evaluated are the simulated month. */
+export const CoverageMetrics = z.object({
+  month: Month,
+  /** "Simulated Month · November 2026" */
+  monthLabel: z.string(),
+  inScope: z.number().int().nonnegative(),
+  evaluated: z.number().int().nonnegative(),
+  /** evaluated / inScope, 0 to 1. */
+  coverage: Confidence,
+  manualCoverage: Confidence,
+  evaluationsPerMonth: z.number().int().nonnegative(),
+  qaTeam: z.object({ before: z.number().int(), after: z.number().int(), redirected: z.number().int() }),
+  heads: z.array(HeadlineCard).length(4),
+  /** "Top row: results stated in the APICTA submission. Everything below it is simulated data for this demonstration." */
+  disclosure: z.string(),
+});
+export type CoverageMetrics = z.infer<typeof CoverageMetrics>;
+
+/**
+ * GET /v1/metrics/spend query. qaCostPerPersonRm is the judge's own monthly QA cost per person.
+ * Defaults to the scenario example (4500); the screen's stepper is 1000 to 20000 in steps of 500, the API accepts any integer in that range.
+ */
+export const SpendQuery = z.object({
+  month: Month.optional(),
+  qaCostPerPersonRm: z.coerce.number().int().min(1000).max(20000).default(4500),
+});
+export type SpendQuery = z.infer<typeof SpendQuery>;
+
+export const SpendLine = z.object({
+  key: z.enum(["input_tokens", "output_tokens", "voice_transcription", "infrastructure"]),
+  /** "Input tokens" */
+  item: z.string(),
+  /** "398.6 M", "240,136 min", "" for infrastructure. */
+  volume: z.string(),
+  volumeValue: z.number().nonnegative().nullable(),
+  costRm: z.number().nonnegative(),
+});
+export type SpendLine = z.infer<typeof SpendLine>;
+
+export const BusinessCaseRow = z.object({
+  key: z.enum(["interactions_evaluated", "monthly_cost", "cost_per_evaluation", "qa_staff_redirected"]),
+  measure: z.string(),
+  /** Display strings, already formatted: "≈ 4,000", "RM 135,000", "RM 33.75", "—". */
+  manual: z.string(),
+  withAiris: z.string(),
+});
+
+/**
+ * GET /v1/metrics/spend. Everything is recomputed by the API on every call from the ai_usage totals and qaCostPerPersonRm.
+ * Rounding: costPerEvaluationRm to 2 decimals, other Rm figures to whole ringgit in table strings, full precision in numbers.
+ */
+export const SpendMetrics = z.object({
+  month: Month,
+  qaCostPerPersonRm: z.number().int(),
+  lines: z.array(SpendLine),
+  /** Sum of lines (14,990 for November). */
+  totalAiCostRm: z.number().nonnegative(),
+  /** Evaluations the month's cost covers (80,412). */
+  evaluations: z.number().int().nonnegative(),
+  /** What the ai_usage table contributed to these totals (simulated month baseline excluded). */
+  aiUsage: z.object({ rows: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative(), tokensIn: z.number().int().nonnegative(), tokensOut: z.number().int().nonnegative(), transcriptionMin: z.number().nonnegative(), costRm: z.number().nonnegative() }),
+  manual: z.object({ qaStaff: z.number().int(), interactionsPerMonth: z.number().int(), monthlyCostRm: z.number(), costPerEvaluationRm: z.number() }),
+  withAiris: z.object({ qaStaff: z.number().int(), evaluations: z.number().int(), qaCostRm: z.number(), aiCostRm: z.number(), monthlyCostRm: z.number(), costPerEvaluationRm: z.number() }),
+  qaStaffRedirected: z.number().int(),
+  saving: z.object({ monthlyRm: z.number(), perEvaluationRm: z.number(), percent: z.number() }),
+  /** The "Business Case on Your Baseline" table, formatted. */
+  table: z.array(BusinessCaseRow).length(4),
+  /** The "Total AI Cost" footer row: { label: "Total AI Cost", volume: "80,412 evaluations", cost: "14,990" }. */
+  totalRow: z.object({ label: z.string(), volume: z.string(), cost: z.string() }),
+  footnote: z.string(),
+});
+export type SpendMetrics = z.infer<typeof SpendMetrics>;
+
+export const RouteCount = z.object({
+  route: EvaluationRoute,
+  /** "Distilled model only", "Escalated to reference model", "Escalated to human reviewer" */
+  label: z.string(),
+  count: z.number().int().nonnegative(),
+  /** 0 to 1; shareLabel is the same figure as shown, e.g. "91.5%". Bar width is share. */
+  share: Confidence,
+  shareLabel: z.string(),
+  /** Hover text, e.g. "Confidence at or above 0.80 on first pass". */
+  tooltip: z.string(),
+  /** "73,594 · 91.5%" */
+  valueLabel: z.string(),
+});
+export type RouteCount = z.infer<typeof RouteCount>;
+
+const ModelComparison = z.object({ agreement: Confidence, costPerEvaluationRm: z.number().nonnegative(), shareOfEvaluations: Confidence });
+
+/** GET /v1/metrics/routing */
+export const RoutingMetrics = z.object({
+  month: Month,
+  total: z.number().int().nonnegative(),
+  threshold: Confidence,
+  routes: z.array(RouteCount).length(3),
+  distillation: z.object({ casesCompared: z.number().int(), distilled: ModelComparison, reference: ModelComparison }),
+  /** Rows of "Distilled Model Against Reference Model", formatted: ["Agreement with human reviewer", "91.2%", "94.6%"]. */
+  distillationTable: z.array(z.object({ measure: z.string(), distilled: z.string(), reference: z.string() })).length(3),
+  /** "Below the 0.80 confidence threshold a result goes to the reference model, then to a human reviewer if still below." */
+  footnote: z.string(),
+});
+export type RoutingMetrics = z.infer<typeof RoutingMetrics>;
+
+export const Improvement = z.object({
+  id: z.string(),
+  fix: z.string(),
+  fromEvaluationId: z.string(),
+  measure: z.string(),
+  before: z.string(),
+  /** "9.7%", or "Day 12 of 30" while measuring. */
+  after: z.string(),
+  status: z.enum(["verified", "measuring"]),
+  statusLabel: z.string(),
+  tone: Tone,
+});
+export type Improvement = z.infer<typeof Improvement>;
+
+/** GET /v1/metrics/improvements */
+export const ImprovementsMetrics = z.object({
+  month: Month,
+  improvements: z.array(Improvement),
+  /** "A gain counts in ROI only after its 30-day measurement window shows the change." */
+  footnote: z.string(),
+});
+export type ImprovementsMetrics = z.infer<typeof ImprovementsMetrics>;
