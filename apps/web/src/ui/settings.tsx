@@ -1,34 +1,36 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export type DisplaySettings = { blinkEnabled: boolean };
-export type SettingsLoader = { load: () => Promise<DisplaySettings> | DisplaySettings; save: (s: DisplaySettings) => Promise<void> | void };
+export type DisplaySettings = { blinkEnabled: boolean; apiActivityVisible: boolean };
+export type DisplaySettingsPatch = Partial<DisplaySettings>;
+export type SettingsLoader = { load: () => Promise<DisplaySettings> | DisplaySettings; save: (patch: DisplaySettingsPatch) => Promise<void> | void };
 
-/** In-memory loader. A later phase swaps in one backed by the API settings route. */
-export function memoryLoader(initial: DisplaySettings = { blinkEnabled: true }): SettingsLoader {
+const DEFAULTS: DisplaySettings = { blinkEnabled: true, apiActivityVisible: false };
+
+/** In-memory loader, used before the API settings route answers. */
+export function memoryLoader(initial: DisplaySettings = DEFAULTS): SettingsLoader {
   let state = initial;
-  return { load: () => state, save: (s) => { state = s; } };
+  return { load: () => state, save: (p) => { state = { ...state, ...p }; } };
 }
 
-type Ctx = DisplaySettings & { setBlinkEnabled: (on: boolean) => void };
-const SettingsContext = createContext<Ctx>({ blinkEnabled: true, setBlinkEnabled: () => {} });
+type Ctx = DisplaySettings & { setBlinkEnabled: (on: boolean) => void; setApiActivityVisible: (on: boolean) => void };
+const SettingsContext = createContext<Ctx>({ ...DEFAULTS, setBlinkEnabled: () => {}, setApiActivityVisible: () => {} });
 
 export function DisplaySettingsProvider({ children, loader }: { children: ReactNode; loader?: SettingsLoader }) {
   const [source] = useState(() => loader ?? memoryLoader());
-  const [settings, setSettings] = useState<DisplaySettings>({ blinkEnabled: true });
+  const [settings, setSettings] = useState<DisplaySettings>(DEFAULTS);
   useEffect(() => {
     let live = true;
-    Promise.resolve(source.load()).then((s) => { if (live) setSettings(s); }).catch(() => {});
+    Promise.resolve(source.load()).then((s) => { if (live) setSettings({ ...DEFAULTS, ...s }); }).catch(() => {});
     return () => { live = false; };
   }, [source]);
   useEffect(() => {
     document.documentElement.dataset.blink = settings.blinkEnabled ? "on" : "off";
   }, [settings.blinkEnabled]);
-  const setBlinkEnabled = useCallback((on: boolean) => {
-    const next = { ...settings, blinkEnabled: on };
-    setSettings(next);
-    void source.save(next);
-  }, [settings, source]);
-  const value = useMemo(() => ({ ...settings, setBlinkEnabled }), [settings, setBlinkEnabled]);
+  const patch = useCallback((p: DisplaySettingsPatch) => {
+    setSettings((s) => ({ ...s, ...p }));
+    void source.save(p);
+  }, [source]);
+  const value = useMemo<Ctx>(() => ({ ...settings, setBlinkEnabled: (on) => patch({ blinkEnabled: on }), setApiActivityVisible: (on) => patch({ apiActivityVisible: on }) }), [settings, patch]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

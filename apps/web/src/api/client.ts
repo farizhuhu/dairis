@@ -1,11 +1,11 @@
 import type { z } from "zod";
 import {
-  AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, Health, Journey, Meta,
+  AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
-  type ChatAction, type CloseChat, type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
+  type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
 import { getSession } from "./session";
 import { recordCall, redact, shortBody } from "./lastCall";
@@ -65,7 +65,11 @@ export const revealField = (id: string, field: z.infer<typeof RevealField>["fiel
 export const postIntervention = (id: string, body: z.infer<typeof Intervention>) => post(`/v1/chats/${enc(id)}/interventions`, body, ChatActionResponse);
 export const closeChat = (id: string, reason: z.infer<typeof CloseChat>["reason"]) => post(`/v1/chats/${enc(id)}/close`, { reason }, CloseChatResponse);
 export const getSettings = () => call("/v1/settings", { schema: DisplaySettings });
-export const putSettings = (s: DisplaySettings) => call("/v1/settings", { method: "PUT", body: s, schema: DisplaySettings });
+export const putSettings = (s: z.infer<typeof DisplaySettingsUpdate>) => call("/v1/settings", { method: "PUT", body: s, schema: DisplaySettings });
+
+// ---------- Workbench Option 1 routes ----------
+export const checkDraft = (id: string, text: string) => post(`/v1/chats/${enc(id)}/messages/check`, { text }, CheckDraftResponse);
+export const openCase = (id: string, action: z.infer<typeof CaseAction>) => post(`/v1/chats/${enc(id)}/case`, { action }, OpenCaseResponse);
 
 // ---------- Phase 5 routes: Caira surveys, evaluations ----------
 const query = (q: Record<string, string | number | undefined>) => {

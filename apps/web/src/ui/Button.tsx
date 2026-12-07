@@ -12,5 +12,7 @@ const variants: Record<ButtonVariant, React.CSSProperties> = {
 
 /** Labels must be Title Case. No danger variant: red is never an error colour. */
 export function Button({ variant = "primary", style, type = "button", disabled, ...rest }: Props) {
-  return <button type={type} disabled={disabled} style={{ ...base, ...variants[variant], opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer", ...style }} {...rest} />;
+  // A disabled button keeps readable text (5.6:1) instead of fading the whole control.
+  const off: React.CSSProperties = disabled ? { background: "#E6E5EC", color: "#55565A", border: "1px solid #CFCDDC" } : {};
+  return <button type={type} disabled={disabled} style={{ ...base, ...variants[variant], ...off, cursor: disabled ? "not-allowed" : "pointer", ...style }} {...rest} />;
 }

@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
-import daisyLogo from "../brand/logos/Daisy_Logo_Colour_Stroke_Matched.png";
-import airisLogo from "../brand/logos/Airis_Logo_Colour.png";
-import { Banner } from "./Banner";
+import daisyLogo from "../brand/logos/Daisy_Logo_White_Transparent.svg";
 
-type Props = { children?: ReactNode; nav?: ReactNode; showBanner?: boolean };
+type Props = { children?: ReactNode; nav?: ReactNode };
 
-/** Daisy at 33 px beside Airis at 34 px, sized by height only. `children` fill the right side. */
-export function AppHeader({ children, nav, showBanner = true }: Props) {
+/** Dark global header with the white Daisy logo at 33 px, sized by height only. Airis is not in the header: the Workbench shows it at the top of the Airis column. `children` fill the right side. */
+export function AppHeader({ children, nav }: Props) {
   return (
-    <header style={{ background: "#fff", borderBottom: "1px solid var(--line)", padding: "8px 16px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-      <img src={daisyLogo} alt="Daisy" style={{ height: 33, width: "auto" }} />
-      <img src={airisLogo} alt="Airis" style={{ height: 34, width: "auto" }} />
-      {showBanner && <Banner />}
+    <header className="on-dark" style={{ background: "var(--chrome)", color: "var(--on-chrome)", borderBottom: "1px solid var(--chrome-line)", padding: "8px 16px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", minHeight: 60, boxSizing: "border-box" }}>
+      <img src={daisyLogo} alt="Daisy" style={{ height: 33, width: "auto", flex: "none", marginRight: 10 }} />
       {nav}
       <span style={{ flex: 1 }} />
       {children}
