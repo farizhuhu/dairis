@@ -22,5 +22,8 @@ describe("labels", () => {
   });
   it("humanises intents", () => {
     expect(intentLabel("roaming_activation")).toBe("Roaming activation");
+    expect(intentLabel("sim_delivery_status")).toBe("SIM delivery status");
+    expect(intentLabel("connection_fault")).toBe("Connection fault");
+    expect(intentLabel("plan_information")).toBe("Plan information");
   });
 });

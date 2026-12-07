@@ -1,5 +1,5 @@
 const SMALL = new Set(["a", "an", "the", "and", "but", "or", "nor", "for", "as", "at", "by", "in", "of", "on", "per", "to", "up", "via", "with"]);
-const ACRONYMS = new Set(["API", "NRIC", "ROI", "AI", "QA", "SSE", "ID", "SMS", "CSAT", "NPS", "URL", "UI", "FAQ", "RM", "OTP"]);
+const ACRONYMS = new Set(["API", "NRIC", "ROI", "AI", "QA", "SSE", "ID", "SMS", "CSAT", "NPS", "URL", "UI", "FAQ", "RM", "OTP", "SIM"]);
 
 function caseWord(w: string, first: boolean): string {
   const m = /^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/.exec(w)!;

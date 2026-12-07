@@ -1,4 +1,5 @@
 import type { CloseReason } from "../../api/types";
+import { sentenceCase } from "../../ui/copy";
 
 /** Readable copy for API enum codes. The case labels match the Case Check verdicts. */
 export const CASE_ACTION_LABEL: Record<"new" | "reopen" | "follow_up", string> = {
@@ -24,10 +25,8 @@ export const BLOCK_REASON_LABEL: Record<string, string> = {
   unprofessional_language: "This reply is not professional.",
   check_unavailable: "The message check is unavailable.",
 };
-const sentence = (code: string) => {
-  const t = plain(code).trim();
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
-};
+/** Underscores to spaces, capital first letter, acronyms such as SIM and NRIC kept upper-case. */
+const sentence = (code: string) => sentenceCase(plain(code).trim());
 export const blockReasonLabel = (r: string): string => BLOCK_REASON_LABEL[r] ?? `${sentence(r)}.`;
-/** Intents read as sentence case without underscores, e.g. "Roaming activation". */
+/** Intents read as sentence case without underscores, e.g. "Roaming activation", "SIM delivery status". */
 export const intentLabel = (i: string): string => sentence(i);
