@@ -5,6 +5,7 @@ import { Avatar, Button, StatusPill } from "../../ui";
 import { CustomerDetails } from "./CustomerDetails";
 import { RevealButton } from "./RevealButton";
 import { clock, initialsOf } from "./Inbox";
+import { initialCloseReason, sendPayloadFor } from "./actions";
 import { emotionTone } from "./tone";
 import type { Loadable, Revealed } from "./useWorkbench";
 
@@ -49,6 +50,7 @@ export function Conversation(props: {
   const p = panel.data;
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
+  const [reason, setReason] = useState<CloseReason | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   // Pre-fill the composer with the API's draft for the next step.
@@ -63,10 +65,8 @@ export function Conversation(props: {
   const runNext = () => {
     if (!label || !p) return;
     if (label === "Verify Identity") onAct("verify_identity");
-    else if (label === "Use Suggested Reply") onSend(p.suggestedReply ?? text, false);
-    else if (label === "Use Rewrite" && p.block) onSend(p.block.rewrite, true);
-    else if (label === "Close Chat") setPicking((v) => !v);
-    else onSend(text);
+    else if (label === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
+    else { const out = sendPayloadFor(label, p, text); if (out) onSend(out.text, out.useRewrite); }
   };
 
   const strip = closed ? p?.closed?.label ?? "Chat ended" : waiting ? "Kept warm by Airis · Waiting for a free slot" : null;
@@ -125,11 +125,12 @@ export function Conversation(props: {
           <div role="menu" aria-label="Close reason" style={{ position: "absolute", right: 16, bottom: 64, zIndex: 10, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 4, minWidth: 220 }}>
             <span style={{ fontSize: 13, color: "var(--ink-muted)", padding: "2px 8px" }}>Choose the close reason</span>
             {REASONS.map((r) => (
-              <button key={r.id} type="button" role="menuitem" onClick={() => { setPicking(false); onClose(r.id); }}
-                style={{ textAlign: "left", minHeight: 40, border: 0, borderRadius: 8, background: "transparent", color: "var(--ink)", padding: "0 10px", fontSize: 15, fontWeight: 600 }}>
+              <button key={r.id} type="button" role="menuitemradio" aria-checked={reason === r.id} onClick={() => setReason(r.id)}
+                style={{ textAlign: "left", minHeight: 40, border: 0, borderRadius: 8, background: reason === r.id ? "var(--purple-100)" : "transparent", color: "var(--ink)", padding: "0 10px", fontSize: 15, fontWeight: 600 }}>
                 {r.label}
               </button>
             ))}
+            <Button disabled={!reason || busy} onClick={() => { if (!reason) return; setPicking(false); onClose(reason); }} style={{ borderRadius: 999 }}>Confirm Close</Button>
           </div>
         )}
       </div>
