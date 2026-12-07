@@ -45,7 +45,7 @@ export function Login() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <div style={{ flex: 1, display: "flex", flexWrap: "wrap-reverse", fontSize: 16, lineHeight: "24px" }}>
-        <section aria-label="Airis inside Daisy" style={{ flex: "1 1 560px", minWidth: 0, boxSizing: "border-box", background: "#5D3FD3", color: "#fff", padding: "28px 56px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+        <section aria-label="Airis inside Daisy" style={{ flex: "1 1 560px", minWidth: 0, boxSizing: "border-box", background: "#5D3FD3", color: "#fff", padding: "16px 56px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <img src={airisWhite} alt="Airis" style={{ height: 40, width: "auto" }} />
             <span style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600, border: "1px solid rgba(255,255,255,0.55)", borderRadius: 999, padding: "4px 12px" }}>Built Into Daisy</span>
@@ -65,7 +65,7 @@ export function Login() {
               );
             })}
           </div>
-          <div style={{ background: "#fff", color: "#58595B", borderRadius: 12, padding: 20, display: "flex", flexDirection: "column", gap: 14, maxWidth: 640, boxShadow: "0 12px 32px rgba(32,20,90,0.28)" }}>
+          <div style={{ background: "#fff", color: "#58595B", borderRadius: 12, padding: 20, minHeight: 384, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 14, maxWidth: 640, boxShadow: "0 12px 32px rgba(32,20,90,0.28)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>{cur.who}</span>
               <span style={{ fontSize: 12, lineHeight: "16px", color: "#6B6C6E" }}>{cur.stage}</span>
@@ -73,7 +73,7 @@ export function Login() {
             <div style={{ background: "#F7F7F7", borderRadius: "10px 10px 10px 2px", padding: "10px 14px", fontSize: 15, lineHeight: "22px", maxWidth: 520 }}>{cur.msg}</div>
             <div style={{ border: "1px solid #DFD9F6", borderRadius: 10, background: "#F2F0FB", overflow: "hidden" }}>
               {cur.rows.map((row) => (
-                <div key={row.k} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "11px 14px", borderTop: "1px solid #DFD9F6" }}>
+                <div key={row.k} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "9px 14px", borderTop: "1px solid #DFD9F6" }}>
                   {sparkle}
                   <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                     <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 600, color: "#5D3FD3" }}>{row.k}</span>
