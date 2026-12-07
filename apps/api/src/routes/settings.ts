@@ -1,17 +1,18 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { DisplaySettings } from "@dairis/contracts";
+import { DisplaySettings, DisplaySettingsUpdate } from "@dairis/contracts";
 import { writeAudit } from "../audit/index.js";
 import type { AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { tokenFromCookie } from "../auth/sessions.js";
 
-const KEY = "blinkEnabled";
+const KEYS = { blinkEnabled: true, apiActivityVisible: false } as const;
 
 function readSettings(ctx: AppContext) {
-  const row = ctx.db.select().from(schema.settings).where(eq(schema.settings.key, KEY)).get();
-  return DisplaySettings.parse({ blinkEnabled: row ? row.value === "true" : true });
+  const rows = new Map(ctx.db.select().from(schema.settings).all().map((r) => [r.key, r.value]));
+  const read = (k: keyof typeof KEYS) => (rows.has(k) ? rows.get(k) === "true" : KEYS[k]);
+  return DisplaySettings.parse({ blinkEnabled: read("blinkEnabled"), apiActivityVisible: read("apiActivityVisible") });
 }
 
 /** The signed-in agent if the request carries a session (Bearer token, cookie or ?token=), else null. */
@@ -25,10 +26,15 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/v1/settings", async () => readSettings(ctx));
 
   app.put("/v1/settings", async (req) => {
-    const next = parseInput(DisplaySettings, req.body);
+    const next = parseInput(DisplaySettingsUpdate, req.body);
     const before = readSettings(ctx);
-    ctx.db.insert(schema.settings).values({ key: KEY, value: String(next.blinkEnabled) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: String(next.blinkEnabled) } }).run();
-    writeAudit(ctx.db, { actor: signedInAgent(ctx, req) ?? "admin", action: "settings.updated", target: KEY, payload: { from: before.blinkEnabled, to: next.blinkEnabled } });
+    const actor = signedInAgent(ctx, req) ?? "admin";
+    for (const key of Object.keys(KEYS) as Array<keyof typeof KEYS>) {
+      const to = next[key];
+      if (to === undefined) continue;
+      ctx.db.insert(schema.settings).values({ key, value: String(to) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: String(to) } }).run();
+      if (to !== before[key]) writeAudit(ctx.db, { actor, action: "settings.updated", target: key, payload: { from: before[key], to } });
+    }
     return readSettings(ctx);
   });
 }
