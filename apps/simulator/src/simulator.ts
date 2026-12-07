@@ -80,10 +80,37 @@ export function createSimulator(opts: SimulatorOptions) {
   let connected = false;
   let abort: AbortController | null = null;
   let firstConnect: (() => void) | null = null;
+  /** Chats whose reply was held back because the presenter pressed Customer Goes Quiet. They resume when the chat may talk again. */
+  const skipped = new Set<string>();
+  let resumeTimer: NodeJS.Timeout | null = null;
+
+  /**
+   * Asks the API whether the chat may receive a customer message now. Checked at the moment of sending, never only when a reply
+   * is scheduled, so a chat set to quiet after the timer was set still gets nothing. An unknown chat (not created yet) is fine.
+   */
+  async function gate(chatId: string): Promise<"ok" | "quiet" | "ended"> {
+    try {
+      const res = await fetch(`${api}/v1/chats/${chatId}`);
+      if (!res.ok) return "ok";
+      const c = (await res.json()) as { section?: string; customerQuiet?: boolean };
+      return c.section === "ended" ? "ended" : c.customerQuiet ? "quiet" : "ok";
+    } catch {
+      return "ok";
+    }
+  }
+
+  /** True if the chat is quiet right now (and remembers it, so the reply is sent when it is not). */
+  async function heldQuiet(chatId: string): Promise<boolean> {
+    if ((await gate(chatId)) !== "quiet") return false;
+    skipped.add(chatId);
+    log(`${chatId} · customer is quiet, reply held`);
+    return true;
+  }
 
   async function postLine(sc: ChatScenario, step: number, i: number, text: string) {
     const id = `sim-${sc.chatId}-${step}-${i}`;
     if (sent.has(id)) return;
+    if (await heldQuiet(sc.chatId)) return;
     const res = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whatsappPayload(sc, id, text)) });
     if (res.ok) {
       sent.add(id);
@@ -124,12 +151,14 @@ export function createSimulator(opts: SimulatorOptions) {
     const sc = scenarios.find((s) => s.chatId === chatId);
     if (!sc) return;
     for (let i = 0; i < 3 && !stopped; i++) {
+      if (await heldQuiet(chatId)) return;
       const res = await fetch(`${api}/v1/simulator/customer-turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId }) });
       if (!res.ok) {
         log(`${sc.customer.fullName} · customer-turn answered ${res.status}`);
         return;
       }
       const { text } = (await res.json()) as { text: string };
+      if (await heldQuiet(chatId)) return; // the model call took a moment: ask again just before sending
       const id = `sim-ft-${chatId}-${Date.now().toString(36)}-${freeSeq++}`;
       const post = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whatsappPayload(sc, id, text)) });
       if (!post.ok) {
@@ -146,6 +175,13 @@ export function createSimulator(opts: SimulatorOptions) {
   async function replyTo(chatId: string) {
     const sc = scenarios.find((s) => s.chatId === chatId);
     if (!sc) return;
+    const open = await gate(chatId);
+    if (open === "ended") return;
+    if (open === "quiet") {
+      skipped.add(chatId);
+      log(`${sc.customer.fullName} · customer is quiet, reply held`);
+      return;
+    }
     if (await freeTextOn()) return freeReply(chatId);
     const res = await fetch(`${api}/v1/chats/${chatId}/airis`);
     if (!res.ok) return;
@@ -156,6 +192,17 @@ export function createSimulator(opts: SimulatorOptions) {
       if (sent.has(`sim-${chatId}-${step}-${i}`)) continue;
       await postLine(sc, step, i, lines[i].text);
       if (i < lines.length - 1) await sleep(t.gapMs);
+    }
+  }
+
+  /** A held reply is sent once the chat is no longer quiet and still open. An ended chat forgets it. */
+  async function resumeSkipped() {
+    for (const chatId of [...skipped]) {
+      if (stopped) return;
+      const g = await gate(chatId);
+      if (g === "quiet") continue;
+      skipped.delete(chatId);
+      if (g === "ok") scheduleReply(chatId);
     }
   }
 
@@ -246,6 +293,8 @@ export function createSimulator(opts: SimulatorOptions) {
         await reconcile();
         startArrivals();
       }
+    } else if (type === "airis.updated" && e.chatId && skipped.has(e.chatId)) {
+      void resumeSkipped();
     } else if (type === "survey.sent" && e.surveyId && e.ticketId) {
       void answerSurvey(e.surveyId, e.ticketId).catch((err) => log(`survey reply failed: ${(err as Error).message}`));
     } else if (type === "message.received" && e.chatId && (e.from === "airis" || e.from === "agent")) scheduleReply(e.chatId);
@@ -292,6 +341,9 @@ export function createSimulator(opts: SimulatorOptions) {
     /** Connects and resolves once the event stream is open. Keeps reconnecting if the API restarts. */
     start(): Promise<void> {
       stopped = false;
+      // The quiet flag changes through the API; airis.updated usually announces it, and this is the safety net.
+      resumeTimer ??= setInterval(() => void (skipped.size && resumeSkipped()), 2000);
+      resumeTimer.unref();
       const ready = new Promise<void>((r) => (firstConnect = r));
       void loop();
       return ready;
@@ -299,11 +351,14 @@ export function createSimulator(opts: SimulatorOptions) {
     stop() {
       stopped = true;
       abort?.abort();
+      if (resumeTimer) clearInterval(resumeTimer);
+      resumeTimer = null;
+      skipped.clear();
       for (const timer of replyTimers.values()) clearTimeout(timer);
       replyTimers.clear();
       for (const timer of surveyTimers) clearTimeout(timer);
       surveyTimers.clear();
     },
-    status: () => ({ connected, available, arrived: [...arrived], sent: [...sent] }),
+    status: () => ({ connected, available, arrived: [...arrived], sent: [...sent], held: [...skipped] }),
   };
 }

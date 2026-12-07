@@ -80,6 +80,11 @@ export class Engine {
     void p.then(() => this.pending.delete(p));
   }
 
+  /** Runs fn on the chat under its lock, so a reminder or auto-close cannot interleave with a webhook, an agent click or a close. */
+  exclusive<T>(chatId: string, fn: () => Promise<T> | T): Promise<T> {
+    return this.lock(chatId, fn);
+  }
+
   /** Runs fn on the chat at once (behind any work already queued for it). Tracked like later(). */
   private spawn(chatId: string, fn: () => Promise<void> | void) {
     if (this.stopped) return;
@@ -214,7 +219,8 @@ export class Engine {
     const chat = this.chat(chatId);
     const sc = chat && scenarioOf(this.ctx, chat);
     if (!chat || !sc || chat.section === "ended") return;
-    let state = patchState(this.ctx.db, chatId, { replies: stateOf(chat).replies + 1 });
+    // A customer reply also ends the silence: the reminder count starts again from 0.
+    let state = patchState(this.ctx.db, chatId, { replies: stateOf(chat).replies + 1, reminders: null });
 
     // A queued chat only keeps the customer warm; Airis starts when it is assigned.
     if (!chat.agentId) return;

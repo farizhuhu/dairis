@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { DisplaySettings, DisplaySettingsUpdate } from "@dairis/contracts";
+import { ChatTimingSettings, ChatTimingSettingsUpdate, DisplaySettings, DisplaySettingsUpdate } from "@dairis/contracts";
 import { writeAudit } from "../audit/index.js";
 import type { AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { tokenFromCookie } from "../auth/sessions.js";
+import { readChatTiming, TIMING_KEYS, TIMING_PREFIX } from "../chats/timing.js";
 
 const KEYS = { blinkEnabled: true, apiActivityVisible: false } as const;
 
@@ -36,5 +37,22 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       if (to !== before[key]) writeAudit(ctx.db, { actor, action: "settings.updated", target: key, payload: { from: before[key], to } });
     }
     return readSettings(ctx);
+  });
+
+  /** Chat timing (reminders, auto-close, the agent wait alert). Same access as /v1/settings. Values sit in the settings table under "chatTiming.". */
+  app.get("/v1/settings/chat-timing", async () => ChatTimingSettings.parse(readChatTiming(ctx)));
+
+  app.put("/v1/settings/chat-timing", async (req) => {
+    const next = parseInput(ChatTimingSettingsUpdate, req.body);
+    const before = readChatTiming(ctx);
+    const actor = signedInAgent(ctx, req) ?? "admin";
+    for (const key of TIMING_KEYS) {
+      const to = next[key];
+      if (to === undefined) continue;
+      const stored = TIMING_PREFIX + key;
+      ctx.db.insert(schema.settings).values({ key: stored, value: String(to) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: String(to) } }).run();
+      if (to !== before[key]) writeAudit(ctx.db, { actor, action: "settings.updated", target: stored, payload: { from: before[key], to } });
+    }
+    return ChatTimingSettings.parse(readChatTiming(ctx));
   });
 }
