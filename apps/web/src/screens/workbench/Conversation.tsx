@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSession } from "../../api/session";
+import { MoodAvatar } from "./MoodAvatar";
 import type { AirisPanel } from "@dairis/contracts";
 import type { ChatDetailT, CloseReason, FieldName } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
@@ -19,6 +21,7 @@ const REASONS: { id: CloseReason; label: string }[] = [
   { id: "pending_technician", label: "Pending Technician" },
   { id: "pending_delivery", label: "Pending Delivery" },
   { id: "abuse_policy", label: "Abuse Policy" },
+  { id: "no_response", label: "No Response" },
 ];
 const EXTRA_ACTIONS = new Set(["Verify Identity", "Use Suggested Reply", "Close Chat"]);
 
@@ -80,11 +83,46 @@ function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntr
   );
 }
 
+/** Demo controls in the chat header, Simulator mode only. The menu reflects ChatDetail.customerQuiet. */
+function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const item = (label: string, on: boolean, next: boolean) => (
+    <button type="button" role="menuitem" disabled={!on} onClick={() => { setOpen(false); onQuiet(next); }}
+      style={{ textAlign: "left", minHeight: 40, border: 0, borderRadius: 8, background: "transparent", color: on ? "var(--ink)" : "var(--ink-muted)", padding: "0 10px", fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>
+      {label}
+    </button>
+  );
+  return (
+    <span ref={box} style={{ position: "relative", display: "inline-flex" }}>
+      <button type="button" aria-label="More Chat Actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        style={{ width: 40, height: 40, border: "1px solid var(--line)", borderRadius: "50%", background: open ? "var(--purple-100)" : "#fff", color: "var(--ink)", fontSize: 20, lineHeight: 1, fontWeight: 700 }}>
+        <span aria-hidden="true">⋮</span>
+      </button>
+      {open && (
+        <div role="menu" aria-label="More Chat Actions" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 20, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 2 }}>
+          {item("Customer Goes Quiet (Demo)", !disabled && !quiet, true)}
+          {item("Customer Replies Again (Demo)", !disabled && quiet, false)}
+        </div>
+      )}
+    </span>
+  );
+}
+
 export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
-  onReveal: (f: FieldName) => void; onSend: (text: string, useRewrite?: boolean) => void; onAct: (t: "verify_identity" | "pulse_check") => void; onClose: (r: CloseReason) => void;
+  onReveal: (f: FieldName) => void; onSend: (text: string, useRewrite?: boolean) => void; onAct: (t: "verify_identity" | "pulse_check") => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
 }) {
-  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onAct, onClose } = props;
+  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onAct, onClose, onQuiet } = props;
+  const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
   const d = useDraft(detail.id, p, busy);
   const [picking, setPicking] = useState(false);
@@ -132,7 +170,7 @@ export function Conversation(props: {
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "var(--surface-convo)" }}>
       <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <Avatar initials={initialsOf(detail.customerName)} size={44} />
+        <MoodAvatar key={detail.id} chatId={detail.id} emotion={p?.emotion ?? detail.emotion} />
         <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
           <span style={{ fontSize: 19, lineHeight: "24px" }}>
             <RevealButton chatId={detail.id} field="name" masked={detail.customer.nameMasked} label="customer name" revealed={revealed} onReveal={onReveal} size={19} />
@@ -147,6 +185,7 @@ export function Conversation(props: {
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           <StatusPill tone={vChip.tone}>{vChip.tone === "ok" ? <Check size={12} /> : null}{vChip.label}</StatusPill>
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
+          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} />}
         </span>
         {!waiting && <span style={{ flexBasis: "100%", fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
       </div>

@@ -77,7 +77,7 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
             )
           ) : (
             <Conversation detail={detail.data} panel={panel} revealed={wb.revealed} revealNote={wb.revealNote} actionNote={wb.actionNote} busy={wb.busy} agentName={agentName.split(" ")[0]}
-              onReveal={wb.reveal} onSend={wb.send} onAct={wb.act} onClose={wb.close} />
+              onReveal={wb.reveal} onSend={wb.send} onAct={wb.act} onClose={wb.close} onQuiet={wb.setQuiet} />
           )}
         </main>
         <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} />

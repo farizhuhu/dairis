@@ -12,6 +12,7 @@ describe("labels", () => {
   it("maps close reasons and never shows an underscore", () => {
     expect(closeReasonLabel("pending_technician")).toBe("Pending Technician");
     expect(closeReasonLabel("abuse_policy")).toBe("Abuse Policy");
+    expect(closeReasonLabel("no_response")).toBe("No Response");
     expect(closeReasonLabel("some_new_code")).toBe("some new code");
   });
   it("maps block reasons to copy and humanises unknown codes", () => {

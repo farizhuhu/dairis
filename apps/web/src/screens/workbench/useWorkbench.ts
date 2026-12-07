@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { chatAction, getAgent, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -117,6 +117,7 @@ export function useWorkbench(agentId: string) {
     if (e.type === "guidance.updated") { const id = selected.current; if (id) { void loadPanel(id); setTick((n) => n + 1); } return; }
     if (e.type === "agent.status_changed" || e.type === "chat.assigned" || e.type === "chat.closed") void loadAgent();
     const chatId = "chatId" in e ? e.chatId : null;
+    // chat.waiting_changed and chat.reminder_sent are chat.* events, so they refetch the inbox here.
     const inboxEvent = e.type.startsWith("chat.") || e.type === "agent.status_changed" || e.type === "message.received" || e.type.startsWith("airis.");
     if (inboxEvent) {
       clearTimeout(timer.current);
@@ -188,6 +189,18 @@ export function useWorkbench(agentId: string) {
     void loadChats();
   };
 
+  /** Demo control (Simulator mode): the customer stops or starts replying. */
+  const setQuiet = async (quiet: boolean) => {
+    const id = selected.current;
+    if (!id) return;
+    setBusy(true);
+    const r = await setCustomerQuiet(id, quiet);
+    setBusy(false);
+    note(r);
+    refreshSelected();
+    void loadChats();
+  };
+
   /** Primary action of the Case Check card. The API checks the action matches its recommendation. */
   const openCaseAction = async (action: "new" | "reopen" | "follow_up") => {
     const id = selected.current;
@@ -233,5 +246,5 @@ export function useWorkbench(agentId: string) {
     }
   };
 
-  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, reveal };
+  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, act, close, setQuiet, reveal };
 }

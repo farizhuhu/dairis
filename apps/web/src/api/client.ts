@@ -2,7 +2,7 @@ import type { z } from "zod";
 import {
   GoldCaseRevision, Withdraw, ConfirmPlaybookResponse, PlaybookRun, AssistGoldCase, KnowledgeArticle, PlaybookSubmission, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
-  RevealResponse, SendMessageResponse, Session, WebhookResponse,
+  ChatTimingSettings, SimulatorQuietResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
@@ -68,6 +68,10 @@ export const revealField = (id: string, field: z.infer<typeof RevealField>["fiel
 export const postIntervention = (id: string, body: z.infer<typeof Intervention>) => post(`/v1/chats/${enc(id)}/interventions`, body, ChatActionResponse);
 export const closeChat = (id: string, reason: z.infer<typeof CloseChat>["reason"]) => post(`/v1/chats/${enc(id)}/close`, { reason }, CloseChatResponse);
 export const getSettings = () => call("/v1/settings", { schema: DisplaySettings });
+export const getChatTiming = () => call("/v1/settings/chat-timing", { schema: ChatTimingSettings });
+export const putChatTiming = (s: Partial<z.infer<typeof ChatTimingSettings>>) => call("/v1/settings/chat-timing", { method: "PUT", body: s, schema: ChatTimingSettings });
+/** Demo control, Simulator mode only: while quiet the simulator sends no customer replies for this chat. */
+export const setCustomerQuiet = (id: string, quiet: boolean) => post(`/v1/simulator/chats/${enc(id)}/quiet`, { quiet }, SimulatorQuietResponse);
 export const putSettings = (s: z.infer<typeof DisplaySettingsUpdate>) => call("/v1/settings", { method: "PUT", body: s, schema: DisplaySettings });
 
 // ---------- Workbench Option 1 routes ----------

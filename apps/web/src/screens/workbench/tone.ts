@@ -1,8 +1,12 @@
 import type { Tone } from "../../ui";
 
-/** Emotion colours: Calm and Positive are ok, Concerned is watch, Angry is alert. Never brand red. */
-export const emotionTone = (emotion: string | null | undefined): Tone =>
-  emotion === "Angry" ? "alert" : emotion === "Concerned" ? "watch" : emotion === "Calm" || emotion === "Positive" ? "ok" : "neutral";
+const MOOD_TONE: Record<string, Tone> = {
+  Angry: "critical", Frustrated: "alert", Disappointed: "watch", Concerned: "watch", Neutral: "neutral",
+  Reassured: "ok", Satisfied: "ok", Pleased: "ok", Happy: "ok",
+};
+
+/** Mood colours on the 9-mood scale (docs/inbox-reminders-moods.md section 1). Never brand red. Angry is the one bold tone. */
+export const emotionTone = (emotion: string | null | undefined): Tone => MOOD_TONE[emotion ?? ""] ?? "neutral";
 
 /** Maps a tone word from the API (for example "ok" or "amber") to a status tone. */
 export function toneOf(word: string | null | undefined): Tone {

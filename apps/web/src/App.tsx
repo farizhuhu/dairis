@@ -5,6 +5,7 @@ import { Survey } from "./screens/survey/Survey";
 import { Quality } from "./screens/quality/Quality";
 import { GoldCases } from "./screens/goldcases/GoldCases";
 import { useSession } from "./api/session";
+import { Settings } from "./screens/settings/Settings";
 import { Workbench } from "./screens/workbench/Workbench";
 
 export function App() {
@@ -19,6 +20,7 @@ function screen(path: string) {
   switch (path) {
     case "/ui-kit": return <UiKit />;
     case "/workbench": return <Workbench />;
+    case "/settings": return <Settings />;
     case "/survey": return <Survey />;
     case "/quality": return <Quality />;
     default: return <Login />;

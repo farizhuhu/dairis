@@ -13,6 +13,7 @@ export const CLOSE_REASON_LABEL: Record<CloseReason, string> = {
   pending_technician: "Pending Technician",
   pending_delivery: "Pending Delivery",
   abuse_policy: "Abuse Policy",
+  no_response: "No Response",
 };
 
 /** Falls back to the code with underscores as spaces, so a new code never shows raw. */

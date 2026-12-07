@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ChatSummaryT } from "../../api/types";
 import { Avatar, StatusPill, sentenceCase, titleCase } from "../../ui";
 import { ChannelIcon, Chevron, Search, SentimentIcon, Sparkle, channelName } from "./icons";
@@ -34,11 +34,67 @@ const metaFor = (c: ChatSummaryT, key: string): string | null => {
   return null;
 };
 
+type Filter = "all" | "agent" | "customer";
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "agent", label: "Waiting on Agent" },
+  { key: "customer", label: "Waiting on Customer" },
+];
+
+/** m:ss from a number of seconds. */
+export const mmss = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, Math.floor(seconds)) % 60).padStart(2, "0")}`;
+const secondsSince = (iso: string, now: number) => Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
+const secondsUntil = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
+/** "3 min" from a minute on, otherwise seconds. */
+const spanText = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min` : `${s} s`);
+
+/** "Waiting 3 Min" or "Waiting 30 s". */
+const waitLabel = (s: number) => titleCase(`Waiting ${spanText(s)}`).replace(/(\d) S\b/, "$1 s");
+
+function useNow() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  return now;
+}
+
+/**
+ * The row's waiting line. The API says who we wait on and the level; the web only shows the timers, counted from the API's timestamps.
+ */
+function WaitStatus({ c, on }: { c: ChatSummaryT; on: boolean }) {
+  const now = useNow();
+  const ink = on ? "#fff" : "var(--on-chrome-2)";
+  if (c.waitingOn === "agent" && c.waitingSince) {
+    const secs = secondsSince(c.waitingSince, now);
+    return (
+      <span data-wait="agent" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: ink }}>
+        <span style={{ fontVariantNumeric: "tabular-nums" }}>Waiting on you · {mmss(secs)}</span>
+        {c.waitLevel === "overdue" && <StatusPill tone="watch">{waitLabel(secs)}</StatusPill>}
+        {c.waitLevel === "critical" && <span className="blink-amber wb-wait-critical">{waitLabel(secs)}</span>}
+      </span>
+    );
+  }
+  if (c.waitingOn === "customer") {
+    const r = c.reminders;
+    const line = r && r.sent > 0 ? `Reminder ${r.sent} of ${r.of}${r.closesAt ? ` · Closes in ${mmss(secondsUntil(r.closesAt, now))}` : ""}` : null;
+    return (
+      <span data-wait="customer" style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: ink }}>
+        <span>Waiting on customer</span>
+        {line && <span data-reminder style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{line}</span>}
+      </span>
+    );
+  }
+  return null;
+}
+
 export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, maxSlots, usedSlots }: { chats: ChatSummaryT[] | null; error: string | null; onRetry: () => void; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number; usedSlots: number }) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<Filter>("all");
   const q = query.trim().toLowerCase();
   const shown = (chats ?? []).filter((c) => !q || c.customerName.toLowerCase().includes(q));
+  // Counts cover every chat that is not ended. Ended Chats always shows, whatever the filter.
+  const live = (chats ?? []).filter((c) => c.section !== "ended");
+  const counts: Record<Filter, number> = { all: live.length, agent: live.filter((c) => c.waitingOn === "agent").length, customer: live.filter((c) => c.waitingOn === "customer").length };
   return (
     <nav aria-label="My chats" className="wb-col on-dark" style={{ background: "var(--chrome)", color: "var(--on-chrome)", display: "flex", flexDirection: "column" }}>
       <div style={{ padding: "14px 14px 8px", display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
@@ -50,10 +106,23 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
         <input className="wb-search" aria-label="Search name or number" placeholder="Search name or number" value={query} onChange={(e) => setQuery(e.target.value)}
           style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", padding: "9px 0", color: "var(--on-chrome)", fontSize: 14, fontFamily: "inherit", outline: "none" }} />
       </label>
+      {chats !== null && (
+        <div role="group" aria-label="Filter Chats" style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "0 14px 10px" }}>
+          {FILTERS.map((f) => {
+            const on = filter === f.key;
+            return (
+              <button key={f.key} type="button" aria-pressed={on} onClick={() => setFilter(f.key)}
+                style={{ minHeight: 34, borderRadius: 999, border: `1px solid ${on ? "var(--purple)" : "var(--chrome-line)"}`, background: on ? "var(--purple)" : "var(--chrome-2)", color: on ? "#fff" : "var(--on-chrome-2)", padding: "0 12px", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>
+                {f.label} ({counts[f.key]})
+              </button>
+            );
+          })}
+        </div>
+      )}
       {chats === null && !error && <StateMessage dark kind="loading" title="Loading Chats" text="One moment." />}
       {chats === null && error && <StateMessage dark kind="error" title="Could Not Load Chats" text="The Airis API did not answer." onRetry={onRetry} />}
       {chats !== null && SECTIONS.map((s) => {
-        const rows = shown.filter((c) => s.match(c, agentId));
+        const rows = shown.filter((c) => s.match(c, agentId) && (s.key === "ended" || filter === "all" || c.waitingOn === filter));
         const open = !collapsed[s.key];
         return (
           <div key={s.key}>
@@ -68,7 +137,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                 {rows.length === 0 && <div style={{ padding: "12px 14px", color: "var(--on-chrome-3)", fontSize: 14 }}>{s.empty}</div>}
                 {rows.map((c) => {
                   const on = c.id === selectedId;
-                  const meta = metaFor(c, s.key);
+                  const meta = c.waitingOn ? null : metaFor(c, s.key);
                   const sub = on ? "#F2F0FF" : "var(--on-chrome-2)";
                   return (
                     <button key={c.id} type="button" aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
@@ -89,6 +158,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                             </span>
                           )}
                         </span>
+                        <WaitStatus c={c} on={on} />
                         {meta && <span style={{ background: on ? "rgba(255,255,255,0.18)" : "var(--chrome-3)", color: on ? "#fff" : "var(--on-chrome-2)", borderRadius: 9, padding: "5px 10px", fontSize: 13 }}>{meta}</span>}
                       </span>
                     </button>

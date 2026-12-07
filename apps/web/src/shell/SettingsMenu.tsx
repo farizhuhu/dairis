@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Toggle, useDisplaySettings } from "../ui";
+import { Link } from "../router";
 
 /** Header Settings menu (gear button), on every screen. Blinking Alerts and Show API Activity are administrator display settings. */
 export function SettingsMenu() {
@@ -26,6 +27,7 @@ export function SettingsMenu() {
           <p style={{ margin: 0, fontSize: 13, lineHeight: "18px", color: "var(--ink-muted)" }}>Only very critical or priority items blink · Administrator setting</p>
           <Toggle label="Show API Activity" checked={apiActivityVisible} onChange={setApiActivityVisible} />
           <p style={{ margin: 0, fontSize: 13, lineHeight: "18px", color: "var(--ink-muted)" }}>Shows the raw Airis API bar on the Workbench · Administrator setting</p>
+          <Link to="/settings" role="menuitem" onClick={() => setOpen(false)} style={{ fontWeight: 700, fontSize: 15, color: "var(--status-info-ink)", minHeight: 40, display: "inline-flex", alignItems: "center" }}>Chat Timing Settings</Link>
         </div>
       )}
     </div>
