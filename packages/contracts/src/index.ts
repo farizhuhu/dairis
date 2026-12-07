@@ -181,7 +181,7 @@ export const Journey = z.object({
   contacts: z.array(z.object({ id: z.string(), date: z.string(), channel: z.string(), summary: z.string(), ticketId: z.string().nullable(), ticketStatus: TicketStatus.nullable().optional() })),
   today: z.object({ chatId: z.string(), channel: Channel, startedAt: z.string(), summary: z.string().nullable() }).nullable(),
   caseCheck: CaseCheck.extend({ verdict: z.string(), tone: z.string(), linkedTicketStatus: TicketStatus.nullable().optional() }).nullable(),
-  /** Workbench Option 1: counted from the contact records, not the scenario headline. contacts and channels exclude today's chat; days runs from the first prior contact to today. */
+  /** Workbench Option 1: counted from the contact records, not the scenario headline. contacts and channels include today's chat, so they match the list shown; channels count by family (WhatsApp self-service and WhatsApp are one); days runs from the first prior contact to the demo's today. */
   summary: z.object({ contacts: z.number().int().nonnegative(), channels: z.number().int().nonnegative(), days: z.number().int().nonnegative() }).optional(),
 });
 export type Journey = z.infer<typeof Journey>;

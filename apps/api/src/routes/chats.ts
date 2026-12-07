@@ -9,6 +9,10 @@ import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
 
+/** Channel family for counting, by keyword: "WhatsApp self-service" → whatsapp, "Survey reply by email" → email, "Facebook comment" → facebook. */
+const CHANNEL_KEYWORDS: [RegExp, string][] = [[/whatsapp/i, "whatsapp"], [/e-?mail/i, "email"], [/live ?chat/i, "live_chat"], [/facebook/i, "facebook"], [/voice|call/i, "voice"], [/self.?service/i, "self_service"]];
+const channelFamily = (channel: string) => CHANNEL_KEYWORDS.find(([re]) => re.test(channel))?.[1] ?? channel.trim().toLowerCase();
+
 export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
   const mustChat = (id: string) => {
     const chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, id)).get();
@@ -94,9 +98,10 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
       contacts: contacts.map((c) => ({ id: c.id, date: c.startedAt, channel: c.channel, summary: c.summary, ticketId: c.ticketId ?? null, ticketStatus: ticketStatusOf(ctx, c.ticketId) })),
       today: chat ? { chatId: chat.id, channel: "whatsapp", startedAt: chat.createdAt, summary: todaySummary } : null,
       caseCheck: cc ? { ...cc, linkedTicketStatus: ticketStatusOf(ctx, cc.linkedTicket) } : null,
+      // Counts match the list the agent sees: prior contacts plus today's chat. Channels are counted by family ("WhatsApp self-service" and today's WhatsApp chat are one channel).
       summary: {
-        contacts: contacts.length,
-        channels: new Set(contacts.map((c) => c.channel)).size,
+        contacts: contacts.length + (chat ? 1 : 0),
+        channels: new Set([...contacts.map((c) => channelFamily(c.channel)), ...(chat ? ["whatsapp"] : [])]).size,
         // Whole days from the first prior contact to the demo's "today" (the date the seed gives to "Today"), so the number does not drift with the real clock.
         days: contacts.length ? Math.max(0, Math.round((Date.parse(`${DEMO_TODAY}T00:00:00Z`) - Date.parse(`${contacts[0].startedAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000)) : 0,
       },
