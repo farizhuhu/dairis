@@ -90,7 +90,7 @@ export class MockAirisModel implements AirisModel {
         return { output: { abusive, severity: abusive ? (text.includes(ABUSE_MARKER) ? "high" : "low") : "none" }, confidence: 0.95 };
       }
       case "emotion": {
-        let emotion = "Calm";
+        let emotion = "Neutral";
         if (sc) for (let s = i.step; s >= 0; s--) if (typeof airisOf(sc.steps[s]).emotion === "string") { emotion = airisOf(sc.steps[s]).emotion as string; break; }
         return { output: { emotion }, confidence: 0.92 };
       }

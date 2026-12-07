@@ -23,7 +23,7 @@ When passed: reason and rewrite must be empty strings.`,
 Task: abuse_detect. Decide whether the customer's message contains abusive language aimed at the agent or company (insults, threats, profanity directed at a person). Frustration, complaints and strong feelings without abuse are not abusive. Return output {abusive, severity} with severity "none", "low" or "high" ("none" whenever abusive is false). The text "[abusive language removed]" means abuse was already filtered: treat it as abusive, severity "high".`,
 
   emotion: `${COMMON}
-Task: emotion. From the recent customer messages and scenario context, return output {emotion}: exactly one of "Calm", "Concerned", "Angry", "Positive".`,
+Task: emotion. From the recent customer messages and scenario context, return output {emotion}: exactly one of "Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy" (most negative to most positive). Choose the mood the customer shows in their latest messages; use "Neutral" when no feeling shows.`,
 
   suggest_reply: `${COMMON}
 Task: suggest_reply. Write one helpful, accurate, professional reply the agent could send next, using only facts in the input. Make no promise that is not confirmed in the input. Return output {reply}.`,
@@ -68,7 +68,7 @@ const OUTPUT: Record<PromptTask, J> = {
   handover_summary: obj({ path: str, summary: str, intent: str, language: str }),
   message_check: obj({ result: en("passed", "blocked"), reason: str, rewrite: str }),
   abuse_detect: obj({ abusive: bool, severity: en("none", "low", "high") }),
-  emotion: obj({ emotion: en("Calm", "Concerned", "Angry", "Positive") }),
+  emotion: obj({ emotion: en("Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy") }),
   suggest_reply: obj({ reply: str }),
   case_check: obj({ action: en("new", "reopen", "follow_up"), linkedTicket: str, reasons: arr(str), confidence: num, verdict: str, tone: str }),
   survey_insight: obj({ score: int, sentiment: en("Positive", "Mixed", "Negative"), themes: arr(str), effort: obj({ level: en("low", "medium", "high"), text: str }) }),

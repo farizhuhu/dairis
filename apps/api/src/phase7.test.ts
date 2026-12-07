@@ -126,7 +126,7 @@ describe("Anthropic adapter", () => {
     expect(body.system).toContain("Task: emotion");
     expect(body.output_config.format.type).toBe("json_schema");
     expect(body.output_config.format.schema).toMatchObject({ type: "object", required: ["output", "confidence"], additionalProperties: false });
-    expect(body.output_config.format.schema.properties.output.properties.emotion.enum).toEqual(["Calm", "Concerned", "Angry", "Positive"]);
+    expect(body.output_config.format.schema.properties.output.properties.emotion.enum).toEqual(["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"]);
     expect(JSON.parse(body.messages[0].content)).toEqual({ task: "emotion", input: { scenarioId: "nadia-roaming", step: 2 } });
     expect(JSON.stringify(body)).not.toContain(KEY);
     expect(r).toMatchObject({ output: { emotion: "Concerned" }, confidence: 0.93, model: "claude-haiku-5-5", tokensIn: 1000, tokensOut: 500 });
@@ -144,7 +144,7 @@ describe("Anthropic adapter", () => {
 
   it("clamps a self-reported confidence to 0..1 and treats a missing one as 0", async () => {
     for (const [reported, expected] of [[1.7, 1], [-2, 0], [undefined, 0]] as const) {
-      const f = await fake("anthropic", () => ({ body: { output: { emotion: "Calm" }, ...(reported === undefined ? {} : { confidence: reported }) } }));
+      const f = await fake("anthropic", () => ({ body: { output: { emotion: "Neutral" }, ...(reported === undefined ? {} : { confidence: reported }) } }));
       expect((await model(f).run("emotion", {}, EmotionOut)).confidence).toBe(expected);
     }
   });

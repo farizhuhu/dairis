@@ -35,7 +35,7 @@ describe("Mock provider", () => {
     const at = { scenarioId: "nadia-roaming", step: 3 };
     expect((await m.run("handover_summary", at, HandoverOut)).output).toMatchObject({ intent: "roaming_activation", language: "English" });
     expect((await m.run("emotion", at, EmotionOut)).output.emotion).toBe("Concerned");
-    expect((await m.run("emotion", { ...at, step: 5 }, EmotionOut)).output.emotion).toBe("Positive");
+    expect((await m.run("emotion", { ...at, step: 5 }, EmotionOut)).output.emotion).toBe("Pleased");
     expect((await m.run("suggest_reply", { ...at, step: 2 }, SuggestOut)).output.reply).toContain("you’re verified");
     expect((await m.run("abuse_detect", { ...at, text: "How much is it?" }, AbuseOut)).output.abusive).toBe(false);
     expect((await m.run("abuse_detect", { ...at, text: "[abusive language removed]" }, AbuseOut)).output.abusive).toBe(true);
@@ -150,7 +150,7 @@ describe("provider selection and metering", () => {
     try {
       const before = { usage: app.ctx.db.select().from(schema.aiUsage).all().length, audit: app.ctx.db.select().from(schema.auditEvents).all().length };
       const out = await app.ctx.ai.run("emotion", { scenarioId: "mei-ling-wifi", step: 2 }, EmotionOut, { chatId: "C-1002" });
-      expect(out).toMatchObject({ route: "distilled_only", model: "mock-airis-1", output: { emotion: "Calm" } });
+      expect(out).toMatchObject({ route: "distilled_only", model: "mock-airis-1", output: { emotion: "Neutral" } });
       const usage = app.ctx.db.select().from(schema.aiUsage).all();
       const audit = app.ctx.db.select().from(schema.auditEvents).all();
       expect(usage).toHaveLength(before.usage + 1);

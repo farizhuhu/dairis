@@ -62,6 +62,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       AI_RETRY_DELAY_MS: process.env.AI_RETRY_DELAY_MS,
       USD_TO_MYR: process.env.USD_TO_MYR,
       FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
+      CHAT_REMINDERS: process.env.CHAT_REMINDERS,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),

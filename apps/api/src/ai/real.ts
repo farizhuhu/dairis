@@ -31,7 +31,7 @@ const FALLBACK_OUTPUT: Record<AirisTask, unknown> = {
   handover_summary: { path: "", summary: "", intent: "unknown", language: "English" },
   message_check: { result: "blocked", reason: "check_unavailable", rewrite: "Please rephrase your message and send it again." },
   abuse_detect: { abusive: false, severity: "none" },
-  emotion: { emotion: "Calm" },
+  emotion: { emotion: "Neutral" },
   suggest_reply: { reply: "" },
   case_check: { action: "new", reasons: ["The model could not check this case"], confidence: 0, verdict: "New Case", tone: "ok" },
   survey_insight: { score: 3, sentiment: "Mixed", themes: [], effort: { level: "medium", text: "Medium: not assessed" } },

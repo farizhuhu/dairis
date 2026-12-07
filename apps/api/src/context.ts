@@ -31,6 +31,8 @@ export interface AppEnv {
   USD_TO_MYR?: string | number;
   /** "true" turns free-text mode on (default off). */
   FREE_TEXT_MODE?: string;
+  /** "off" makes remindersEnabled default to false (the e2e stacks and unit tests). The setting itself can still be turned on. */
+  CHAT_REMINDERS?: string;
   /** SSE heartbeat interval in ms (default 15000). */
   HEARTBEAT_MS?: number;
   /** Escalate to the reference model below this confidence (default 0.80). */

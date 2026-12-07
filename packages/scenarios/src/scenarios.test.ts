@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadScenarios } from "./index";
+import { loadScenarios, reminderNameLeaks, RemindersFile } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -70,5 +70,33 @@ describe("gold-cases.yaml", () => {
 
   it("keeps the historical tickets numbered below the generated ones", () => {
     for (const t of g.historicalTickets) expect(Number(t.id.slice(5))).toBeLessThan(104300);
+  });
+
+  describe("reminders.yaml", () => {
+    const s = loadScenarios();
+    const r = s.reminders;
+    it("has at least two regular lines, a final line with {closeIn} and a tag with {number}, {of} and {agent}", () => {
+      expect(r.regular.length).toBeGreaterThanOrEqual(2);
+      expect(r.final).toContain("{closeIn}");
+      for (const p of ["{number}", "{of}", "{agent}"]) expect(r.tag).toContain(p);
+    });
+    it("never names a scenario customer", () => {
+      expect(reminderNameLeaks(r, s.chats)).toEqual([]);
+      expect(reminderNameLeaks({ ...r, regular: ["Hi Priya, still there?", r.regular[1]] }, s.chats)).toHaveLength(1);
+      expect(reminderNameLeaks({ ...r, closed: "Closed, Nadia Aziz." }, s.chats)).toHaveLength(1);
+    });
+    it("rejects wording that breaks the rules", () => {
+      expect(RemindersFile.safeParse({ ...r, regular: [r.regular[0]] }).success).toBe(false);
+      expect(RemindersFile.safeParse({ ...r, final: "No placeholder" }).success).toBe(false);
+      expect(RemindersFile.safeParse({ ...r, tag: "Reminder {number}" }).success).toBe(false);
+    });
+  });
+
+  it("uses only the 9-mood scale in scenario emotions", () => {
+    const s = loadScenarios();
+    const moods = new Set(["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"]);
+    const used = s.chats.flatMap((c) => c.steps.map((st) => (st.airis as { emotion?: string } | undefined)?.emotion)).filter(Boolean) as string[];
+    expect(used.length).toBeGreaterThan(0);
+    for (const m of used) expect(moods.has(m)).toBe(true);
   });
 });

@@ -22,10 +22,17 @@ export interface ChatState {
   openedCase: { ticketId: string; action: "new" | "reopen" | "follow_up"; linkedTicket: string | null } | null;
   /** Gold Cases: playbook items the agent confirmed, by "PB-022:v1" then item id. Never customer text. */
   playbook: Record<string, Record<string, { branch: number | null; at: string }>>;
-  close: { ticketId: string; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
+  /**
+   * Chat reminders (docs/inbox-reminders-moods.md section 3). `since` is the silence start the count belongs to: when the customer
+   * or the agent writes, the silence start moves and the count reads as 0. closesAt is set once the final reminder is sent.
+   */
+  reminders: { since: string; sent: number; closesAt: string | null } | null;
+  /** Demo control (Simulator mode): the simulator sends no customer replies while this is true. */
+  quiet: boolean;
+  close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
 }
 
-export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, close: null });
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, close: null });
 
 export function parseState(raw: string | null | undefined): ChatState {
   try {

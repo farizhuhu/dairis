@@ -3,6 +3,9 @@ import { schema } from "@dairis/db";
 import { ChatDetail, ChatSummary } from "@dairis/contracts";
 import type { z } from "zod";
 import type { AppContext, Db } from "../context.js";
+import { stateOf } from "../airis/state.js";
+import { readChatTiming } from "./timing.js";
+import { computeWait, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
 type Summary = z.infer<typeof ChatSummary>;
 type Detail = z.infer<typeof ChatDetail>;
@@ -50,11 +53,27 @@ function messagesOf(db: Db, chatId: string) {
   return db.select().from(schema.messages).where(eq(schema.messages.chatId, chatId)).orderBy(asc(schema.messages.sentAt), sql`rowid`).all();
 }
 
-function toSummary(db: Db, chat: typeof schema.chats.$inferSelect, customerName: string): Summary {
+type ChatRow = typeof schema.chats.$inferSelect;
+
+/** What the waiting fields need beyond the chat itself: the settings, the reminder tag and the clock. */
+interface ViewEnv {
+  timing: ReturnType<typeof readChatTiming>;
+  reminderTag: RegExp;
+  now: Date;
+}
+const viewEnv = (ctx: AppContext, now: Date): ViewEnv => ({ timing: readChatTiming(ctx), reminderTag: reminderTagPattern(ctx.scenarios.reminders.tag), now });
+
+function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): Summary {
   const msgs = messagesOf(db, chat.id);
   const last = msgs.at(-1);
   let unread = 0;
   for (let i = msgs.length - 1; i >= 0 && msgs[i].sender === "customer"; i--) unread++;
+  const wait = computeWait(chat, msgs, env.reminderTag);
+  const state = stateOf(chat);
+  const reminders =
+    wait.waitingOn === "customer" && wait.waitingSince && env.timing.remindersEnabled
+      ? (({ sent, of, nextAt, closesAt }) => ({ sent, of, nextAt, closesAt }))(reminderPlan(env.timing, state.quiet, wait.waitingSince, state.reminders))
+      : null;
   return ChatSummary.parse({
     id: chat.id,
     customerId: chat.customerId,
@@ -67,21 +86,35 @@ function toSummary(db: Db, chat: typeof schema.chats.$inferSelect, customerName:
     unread,
     lastMessage: last ? { sender: last.sender, text: last.text, sentAt: last.sentAt } : null,
     createdAt: chat.createdAt,
+    waitingOn: wait.waitingOn,
+    waitingSince: wait.waitingSince,
+    lastCustomerAt: wait.lastCustomerAt,
+    waitLevel: wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, env.now, env.timing) : null,
+    reminders,
   });
 }
 
-export function listChats(db: Db, agent?: string): Summary[] {
-  const rows = db
-    .select({ chat: schema.chats, name: schema.customers.nameMasked })
+/** Waiting on the agent first (most recent customer message on top), then waiting on the customer (longest-quiet last), then the rest newest first. */
+const group = (c: Summary) => (c.waitingOn === "agent" ? 0 : c.waitingOn === "customer" ? 1 : 2);
+
+export function listChats(ctx: AppContext, agent?: string, now: Date = new Date()): Summary[] {
+  const env = viewEnv(ctx, now);
+  const rows = ctx.db
+    .select({ chat: schema.chats, name: schema.customers.nameMasked, rowid: sql<number>`${schema.chats}.rowid` })
     .from(schema.chats)
     .innerJoin(schema.customers, eq(schema.customers.id, schema.chats.customerId))
     .where(agent ? eq(schema.chats.agentId, agent) : undefined)
-    .orderBy(desc(schema.chats.createdAt), sql`${schema.chats}.rowid desc`)
     .all();
-  return rows.map((r) => toSummary(db, r.chat, r.name));
+  const items = rows.map((r) => ({ rowid: r.rowid, summary: toSummary(ctx.db, r.chat, r.name, env) }));
+  const stamp = (c: Summary) => (group(c) === 0 ? c.lastCustomerAt : group(c) === 1 ? c.waitingSince : c.createdAt) ?? "";
+  // Newest first inside each group; a final rowid tie-break keeps the order stable.
+  items.sort((a, b) => group(a.summary) - group(b.summary) || stamp(b.summary).localeCompare(stamp(a.summary)) || b.rowid - a.rowid);
+  return items.map((i) => i.summary);
 }
 
-export function getChatDetail(db: Db, id: string, scenarios: AppContext["scenarios"]): Detail | null {
+export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date()): Detail | null {
+  const db = ctx.db;
+  const scenarios = ctx.scenarios;
   const row = db
     .select({ chat: schema.chats, c: schema.customers })
     .from(schema.chats)
@@ -90,10 +123,11 @@ export function getChatDetail(db: Db, id: string, scenarios: AppContext["scenari
     .get();
   if (!row) return null;
   return ChatDetail.parse({
-    ...toSummary(db, row.chat, row.c.nameMasked),
+    ...toSummary(db, row.chat, row.c.nameMasked, viewEnv(ctx, now)),
     verified: row.chat.verified,
     customer: { id: row.c.id, nameMasked: row.c.nameMasked, nricMasked: row.c.nricMasked, phoneMasked: row.c.phoneMasked, account: row.c.account },
     messages: messagesOf(db, id).map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text) })),
+    customerQuiet: stateOf(row.chat).quiet,
   });
 }
 

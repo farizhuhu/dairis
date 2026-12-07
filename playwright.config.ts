@@ -23,6 +23,7 @@ const env = {
   API_URL: `http://127.0.0.1:${API_PORT}`,
   DATABASE_PATH: DB,
   AI_PROVIDER: "mock",
+  CHAT_REMINDERS: "off",
   SIM_ARRIVAL_SECONDS: RECORD ? "6" : "2",
   SIM_REPLY_MIN_MS: RECORD ? "1500" : "300",
   SIM_REPLY_MAX_MS: RECORD ? "3000" : "600",

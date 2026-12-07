@@ -19,7 +19,7 @@ type Reason = z.infer<typeof CloseChat>["reason"];
  * creates the survey (sent when the case is resolved, held while it stays open), frees the slot and fills it
  * from the queue. Called with the chat's lock held (see Engine).
  */
-export async function closeChat(ctx: AppContext, chatId: string, reason: Reason, actor: string, trigger: "agent" | "abuse_policy"): Promise<z.infer<typeof CloseChatResponse>> {
+export async function closeChat(ctx: AppContext, chatId: string, reason: Reason, actor: string, trigger: "agent" | "abuse_policy" | "no_response"): Promise<z.infer<typeof CloseChatResponse>> {
   const db = ctx.db;
   const chat = db.select().from(schema.chats).where(eq(schema.chats.id, chatId)).get();
   if (!chat) throw new HttpError(404, `Chat ${chatId} not found`);
@@ -32,13 +32,21 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
   const draft = sc ? parseTicketDraft(sc) : null;
   const now = new Date().toISOString();
   const resolved = reason === "resolved";
+  const noResponse = reason === "no_response";
 
   // ---- case action ----
-  // A case opened earlier through POST /v1/chats/{id}/case is reused: no second ticket. Its status follows the close reason as before.
+  // No Response never resolves, opens or creates a case: an opened case stays as it is, a Reopen or Follow-Up attaches to its linked ticket,
+  // and a chat with no case gets no ticket (ticketId is empty).
   const opened = state.openedCase;
-  const applied = opened
-    ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket, ...setTicketStatus(ctx, opened.ticketId, resolved ? "resolved" : "open", now) }
-    : applyCaseAction(ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, resolved ? "resolved" : "open", now);
+  const applied = noResponse
+    ? opened
+      ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket }
+      : check.action === "new"
+        ? { ticketId: "", linkedTicket: null }
+        : applyCaseAction(ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, "unchanged", now)
+    : opened
+      ? { ticketId: opened.ticketId, linkedTicket: opened.linkedTicket, ...setTicketStatus(ctx, opened.ticketId, resolved ? "resolved" : "open", now) }
+      : applyCaseAction(ctx, { customerId: chat.customerId, agentId: chat.agentId }, check, draft, resolved ? "resolved" : "open", now);
   const { ticketId, linkedTicket } = applied;
 
   // ---- incident (abuse policy) ----
@@ -61,17 +69,17 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
   }
 
   // ---- survey ----
-  const scripted = ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today");
+  const scripted = ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined;
   const status = resolved ? "sent" : "held";
   let surveyId = scripted?.id ?? `S-${chatId}`;
   if (db.select().from(schema.surveys).where(eq(schema.surveys.id, surveyId)).get()) surveyId = `${surveyId}-${randomUUID().slice(0, 4)}`;
-  const heldReason = status === "held" ? (scripted?.heldReason ?? HELD_DEFAULT) : null;
+  const heldReason = status === "held" ? (noResponse ? ctx.scenarios.reminders.surveyHeldReason : (scripted?.heldReason ?? HELD_DEFAULT)) : null;
   db.insert(schema.surveys).values({ id: surveyId, ticketId, customerId: chat.customerId, status, heldReason, sentAt: status === "sent" ? now : null }).run();
 
   // ---- the chat ----
-  const step = sc ? Math.max(chat.step, ticketStepIndex(sc)) : chat.step;
+  const step = sc && !noResponse ? Math.max(chat.step, ticketStepIndex(sc)) : chat.step;
   db.update(schema.chats).set({ section: "ended", closeReason: reason, caseAction: check.action, step }).where(eq(schema.chats.id, chatId)).run();
-  patchState(db, chatId, { policyPending: false, suggestion: null, close: { ticketId, linkedTicket, incidentId, surveyStatus: status, surveyReason: heldReason } });
+  patchState(db, chatId, { policyPending: false, suggestion: null, close: { ticketId: ticketId || null, linkedTicket, incidentId, surveyStatus: status, surveyReason: heldReason } });
 
   ctx.bus.publish({ type: "chat.closed", chatId, reason, ...(incidentId ? { incidentId } : {}) });
   if (status === "sent") await sendSurveyEmail(ctx, surveyId, actor);

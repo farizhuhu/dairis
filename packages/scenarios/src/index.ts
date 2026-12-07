@@ -213,6 +213,24 @@ export const GoldFile = z.object({
 });
 export type GoldFile = z.infer<typeof GoldFile>;
 
+/** reminders.yaml: wording for the reminders Airis sends when the customer goes quiet, and for the auto-close. Never names the customer. */
+export const RemindersFile = z.object({
+  regular: z.array(z.string().min(1)).min(2),
+  final: z.string().refine((t) => t.includes("{closeIn}"), "final must contain {closeIn}"),
+  closed: z.string().min(1),
+  closeLabel: z.string().min(1),
+  surveyHeldReason: z.string().min(1),
+  tag: z.string().refine((t) => ["{number}", "{of}", "{agent}"].every((p) => t.includes(p)), "tag must contain {number}, {of} and {agent}"),
+});
+export type RemindersFile = z.infer<typeof RemindersFile>;
+
+/** The wording must not name a scenario customer (full name or any part of it). Returns the offending lines. */
+export function reminderNameLeaks(r: RemindersFile, chats: ChatScenario[]): string[] {
+  const names = chats.flatMap((c) => [c.customer.fullName, ...c.customer.fullName.split(/\s+/)]).filter((n) => n.length > 1).map((n) => n.toLowerCase());
+  const lines = [...r.regular, r.final, r.closed, r.closeLabel, r.surveyHeldReason, r.tag];
+  return lines.filter((l) => names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(l)));
+}
+
 const read = (f: string) => parse(readFileSync(join(DATA_DIR, f), "utf8"));
 
 export function loadScenarios() {
@@ -221,8 +239,12 @@ export function loadScenarios() {
     .sort()
     .map((f) => ChatScenario.parse(read(f)))
     .sort((a, b) => a.chatId.localeCompare(b.chatId));
+  const reminders = RemindersFile.parse(read("reminders.yaml"));
+  const leaks = reminderNameLeaks(reminders, chats);
+  if (leaks.length) throw new Error(`reminders.yaml must not name a customer: ${leaks.join(" | ")}`);
   return {
     chats,
+    reminders,
     surveys: SurveyFile.parse(read("surveys.yaml")),
     quality: QualityFile.parse(read("quality.yaml")),
     metrics: MetricsFile.parse(read("metrics.yaml")),

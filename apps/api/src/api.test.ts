@@ -98,7 +98,7 @@ describe("POST /v1/channels/whatsapp/webhook", () => {
     const chat = ChatDetail.parse((await app.inject("/v1/chats/C-1001")).json());
     expect(chat.section).toBe("pulse");
     expect(chat.messages).toHaveLength(1);
-    expect(chat.emotion).toBe("Calm");
+    expect(chat.emotion).toBe("Neutral");
     const a = audits().find((x) => x.action === "webhook.message_received")!;
     expect(a.target).toBe("C-1001");
     expect(a.payload).not.toContain("0123,");

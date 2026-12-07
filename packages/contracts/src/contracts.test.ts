@@ -370,7 +370,7 @@ describe("Existing schemas are unchanged in behaviour", () => {
     expect(c.ReviewOutcome.safeParse({ outcome: "maybe" }).success).toBe(false);
     expect(c.RevealField.safeParse({ field: "nric" }).success).toBe(true);
     expect(c.SendMessage.safeParse({ text: "" }).success).toBe(false);
-    expect(c.CloseChat.shape.reason.options).toEqual(["resolved", "pending_technician", "pending_delivery", "abuse_policy"]);
+    expect(c.CloseChat.shape.reason.options).toEqual(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]);
     expect(c.API_VERSION).toBe("v1");
   });
 

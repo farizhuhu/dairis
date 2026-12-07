@@ -12,6 +12,9 @@ type ChatRow = typeof schema.chats.$inferSelect;
 
 export const scenarioOf = (ctx: AppContext, chat: { scenarioId: string }) => ctx.scenarios.chats.find((s) => s.id === chat.scenarioId);
 
+/** No Response closes hold the survey: there is no case outcome to ask about. */
+const NO_RESPONSE_CARD = (reason: string) => ({ status: "Held · No Response", tone: "amber", explanation: `${reason}. Caira sends no survey for this chat.` });
+
 const SURVEY_FALLBACK = {
   sent: { status: "Sent by Email", tone: "ok", explanation: "Case resolved, so Caira emailed the survey to the customer. Caira reads the reply from the survey mailbox and links the score and comments to this case." },
   held: { status: "Held · Case Open", tone: "amber", explanation: "No survey yet: the case is still open. Caira sends the survey when the case is resolved." },
@@ -86,8 +89,8 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     abuse: abuse && abuse.length >= 3 ? { title: abuse[0], status: abuse[1], detail: abuse[2], warnings: state.warnings, incidentId: state.close?.incidentId ?? incidentFor(ctx, chat.id) } : null,
     support,
     ticketDraft: ticket,
-    closed: ended ? { label: sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
-    surveyOnClose: ended ? surveyCard(sc, state.close) : null,
+    closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
+    surveyOnClose: ended ? (chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason) : surveyCard(sc, state.close)) : null,
   };
   return withBrief(out);
 }

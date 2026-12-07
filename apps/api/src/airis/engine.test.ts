@@ -78,7 +78,7 @@ describe("Pulse Check", () => {
     await say(PHONES.nadia, "Yes, I’m here.");
     const p = await panel("C-1001");
     expect((await chat("C-1001")).section).toBe("active");
-    expect(p).toMatchObject({ step: 1, nextAgentAction: "Verify Identity", task: { title: "Verify Identity", detail: "Needed for: roaming activation" }, emotion: "Calm" });
+    expect(p).toMatchObject({ step: 1, nextAgentAction: "Verify Identity", task: { title: "Verify Identity", detail: "Needed for: roaming activation" }, emotion: "Neutral" });
     expect(p.handover).toMatchObject({ intent: "roaming_activation" });
   });
 
@@ -186,7 +186,7 @@ describe("message check", () => {
     const p5 = await panel("C-1001");
     expect(p5).toMatchObject({ step: 5, block: null });
     await say(PHONES.nadia, "Great, that’s clear. Please go ahead!");
-    expect(await panel("C-1001")).toMatchObject({ nextAgentAction: "Close Chat", emotion: "Positive", scenario: { name: "Roaming activation", confidence: 0.91 }, task: { title: "Schedule Asia Roam 7D" } });
+    expect(await panel("C-1001")).toMatchObject({ nextAgentAction: "Close Chat", emotion: "Pleased", scenario: { name: "Roaming activation", confidence: 0.91 }, task: { title: "Schedule Asia Roam 7D" } });
   });
 
   it("blocks a promise anywhere in the chat, not only at the scripted step", async () => {
