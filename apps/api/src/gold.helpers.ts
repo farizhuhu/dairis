@@ -27,7 +27,7 @@ export async function signIn(app: App, id: string): Promise<Signed> {
 /** The workbench harness plus the three demo people, signed in. */
 export function useGoldApp() {
   const wb = useWorkbenchApp();
-  const people = async () => ({ chiew: await signIn(wb.app, "chiew"), aisyah: await signIn(wb.app, "aisyah"), daniel: await signIn(wb.app, "daniel") });
+  const people = async () => ({ chiew: await signIn(wb.app, "chiew"), aisyah: await signIn(wb.app, "aisyah"), rina: await signIn(wb.app, "rina") });
   // The harness exposes app and events as getters (a new app per test), so they must stay getters here.
   const { app: _app, events: _events, ...rest } = wb;
   return {
@@ -70,7 +70,7 @@ export const pbBody = (o: Record<string, unknown> = {}) => ({
   categoryId: "broadband",
   scenarioId: "intermittent-connection",
   title: "Intermittent Connection Check",
-  goldCaseIds: ["GC-1003", "GC-1004"],
+  goldCaseIds: ["GC-013", "GC-015"],
   appliesWhen: "The connection drops on all devices.",
   verify: [{ id: "v1", text: "Identity verified", signal: { kind: "identity_verified" } }],
   steps: [
@@ -80,8 +80,8 @@ export const pbBody = (o: Record<string, unknown> = {}) => ({
       text: "Act on the line test result",
       kind: "decision",
       branches: [
-        { when: "The line test passes", then: "Reset the line remotely", goldCaseIds: ["GC-1003"] },
-        { when: "The line test shows a fault", then: "Book a technician", goldCaseIds: ["GC-1004"] },
+        { when: "The line test passes", then: "Reset the line remotely", goldCaseIds: ["GC-013"] },
+        { when: "The line test shows a fault", then: "Book a technician", goldCaseIds: ["GC-015"] },
       ],
       signal: { kind: "agent_confirms" },
       stpCandidate: false,

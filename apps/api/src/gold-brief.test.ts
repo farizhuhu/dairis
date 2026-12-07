@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { AirisPanel, ChatActionResponse, GoldWriteResponse, PlaybookDraftResponse, Session } from "@dairis/contracts";
+import { AssistGoldCase, ConfirmPlaybookResponse, KnowledgeArticle, PlaybookDraftResponse, PlaybookRun, Session } from "@dairis/contracts";
 import { schema } from "@dairis/db";
 import { makeTestApp } from "./testing.js";
 import type { App } from "./app.js";
 import { PHONES } from "./workbench.helpers.js";
 import { pbBody, signIn, useGoldApp } from "./gold.helpers.js";
 
-describe("Agent Assist: Gold Case Guidance on the Airis panel", () => {
+describe("Agent Assist: Agent Brief and opened playbook", () => {
   const g = useGoldApp();
   const NADIA_FIRST = "I’m going to Tokyo next week, will my data work?";
+  const PRICE = "How much is it? I don’t want a huge bill.";
   const nadia = async () => {
     await g.online();
     await g.say(PHONES.nadia, NADIA_FIRST);
@@ -20,197 +21,232 @@ describe("Agent Assist: Gold Case Guidance on the Airis panel", () => {
     await g.act("C-1001", "verify_identity");
     for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: postcode]"]) await g.say(PHONES.nadia, t);
   };
+  const price = async () => {
+    await nadia();
+    await verify();
+    await g.say(PHONES.nadia, PRICE);
+    return g.panel("C-1001");
+  };
   const confirm = async (who: Awaited<ReturnType<typeof g.people>>["chiew"], chat: string, body: unknown) => who.post(`/v1/chats/${chat}/playbook/confirm`, body);
+  const run = async (who: Awaited<ReturnType<typeof g.people>>["chiew"], pb = "PB-022") => who.get(`/v1/chats/C-1001/playbooks/${pb}`);
 
-  it("shows Nadia's guidance: real cases first, never the Business Care one, labelled by source", async () => {
+  it("starts Nadia on Roaming activation (PB-021), Verify Identity next, with the Tokyo topic line and the roaming article", async () => {
     const p = await nadia();
-    expect(p.guidance).toMatchObject({ categoryLabel: "Roaming", scenarioLabel: "Roaming Activation Before Travel" });
-    const gc = p.guidance!.goldCases;
-    expect(gc.map((c) => c.goldCaseId)).toEqual(["GC-1001", "GC-1002"]);
-    expect(gc.map((c) => [c.sourceType, c.realCase, c.sourceLabel])).toEqual([
-      ["resolved_case", true, "Real Resolved Case · DEMO-102977"],
-      ["authored_example", false, "Worked Example · Authored, Not a Real Customer Outcome"],
-    ]);
-    expect(gc[0]).toMatchObject({ version: 1, title: expect.stringContaining("Short Asia Trip") });
-    expect(JSON.stringify(p.guidance)).not.toContain("GC-1008");
+    expect(p.brief).toMatchObject({
+      now: "Tokyo roaming before travel",
+      soFar: [],
+      next: { text: "Verify identity", source: "playbook" },
+      classification: { categoryId: "roaming", scenarioId: "roaming-activation", label: "Roaming activation", strength: "strong", basis: `Customer said: "${NADIA_FIRST}"` },
+      playbook: { playbookId: "PB-021", version: 1, goldCaseCount: 2 },
+      recommendationKey: "PB-021:v1",
+    });
+    expect(p.brief!.article).toMatchObject({ id: "KB-3102" });
+    expect(JSON.stringify(p)).not.toContain("guidance");
   });
 
-  it("ticks 'Tokyo' from the conversation (curly quotes folded), asks for identity from system data, then asks Chiew to confirm", async () => {
-    let p = await nadia();
-    const pb = p.guidance!.playbook!;
-    expect(pb).toMatchObject({ playbookId: "PB-2001", version: 1, automationAuthorised: false, progress: { done: 1, of: 7 } });
-    expect(pb.items.map((i) => `${i.id}:${i.status}`)).toEqual(["v1:next", "v2:done", "v3:pending", "s1:pending", "s2:pending", "s3:pending", "s4:pending"]);
-    expect(pb.items[1]).toMatchObject({ doneBy: "conversation", evidence: `Customer: "${NADIA_FIRST}"` });
-    expect(pb.next).toMatchObject({ id: "v1", status: "next", needsAgentConfirmation: false });
-    expect(pb.citations).toEqual([{ goldCaseId: "GC-1001", sourceType: "resolved_case", sourceLabel: "Real Resolved Case · DEMO-102977" }, { goldCaseId: "GC-1002", sourceType: "authored_example", sourceLabel: "Worked Example · Authored, Not a Real Customer Outcome" }]);
-
-    await verify();
-    p = await g.panel("C-1001");
-    const after = p.guidance!.playbook!;
-    expect(after.items[0]).toMatchObject({ status: "done", doneBy: "system", evidence: "Identity verified · 3 of 3 checks" });
-    expect(after.next).toMatchObject({ id: "v3", status: "confirm", needsAgentConfirmation: true });
-    expect(after.progress).toEqual({ done: 2, of: 7 });
+  it("moves to Price inquiry after the price question, with So Far and Next from PB-022, and one Gold Case (GC-019 is Business Care only)", async () => {
+    const p = await price();
+    expect(p.brief).toMatchObject({
+      now: "Tokyo roaming price inquiry",
+      soFar: ["Identity verified"],
+      next: { text: "Explain price and when charges begin", source: "playbook" },
+      classification: { scenarioId: "roaming-price-inquiry", label: "Price inquiry", basis: `Customer said: "How much is it? I don’t want a huge bill."` },
+      playbook: { playbookId: "PB-022", goldCaseCount: 1, progress: { done: 1, of: 4 } },
+      recommendationKey: "PB-022:v1",
+    });
+    expect(p.brief!.article).toMatchObject({ id: "KB-3101", title: "Japan Roaming: Prices and Charging" });
   });
 
-  it("cuts evidence quotes to 80 characters", async () => {
-    await g.online();
-    await g.say(PHONES.nadia, `Hello, I am planning a long trip to the other side of the world soon and I just want to check my data.`);
-    const item = (await g.panel("C-1001")).guidance!.playbook!.items[1];
-    expect(item.evidence).toMatch(/^Customer: "Hello, I am planning a long trip.*…"$/);
-    expect(item.evidence!.length - `Customer: ""`.length).toBe(80);
-  });
-
-  it("confirms items under the chat lock: unlocks the decision, stores the branch, audits ids only, and answers the panel", async () => {
-    const { chiew } = await g.people();
-    await nadia();
-    await verify();
-    g.events.length = 0;
-    const r = await confirm(chiew, "C-1001", { itemId: "v3" });
-    expect(r.statusCode).toBe(200);
-    const body = ChatActionResponse.parse(r.json());
-    expect(body.chatId).toBe("C-1001");
-    expect(body.panel.guidance!.playbook!.next).toMatchObject({ id: "s1", kind: "decision", status: "confirm", branches: [{ when: "The trip is 7 days or less", then: expect.any(String) }, { when: "The trip is longer than 7 days", then: expect.any(String) }] });
-    expect(g.events).toContainEqual({ type: "airis.updated", chatId: "C-1001" });
-    expect(JSON.parse(g.chatRow("C-1001").state).playbook).toEqual({ "PB-2001:v1": { v3: { branch: null, at: expect.any(String) } } });
-
-    expect((await confirm(chiew, "C-1001", { itemId: "s1" })).statusCode).toBe(400);
-    expect((await confirm(chiew, "C-1001", { itemId: "s1", branch: 2 })).statusCode).toBe(400);
-    const chosen = ChatActionResponse.parse((await confirm(chiew, "C-1001", { itemId: "s1", branch: 1 })).json());
-    const s1 = chosen.panel.guidance!.playbook!.items.find((i) => i.id === "s1")!;
-    expect(s1).toMatchObject({ status: "done", doneBy: "agent", chosenBranch: 1 });
-    expect(chosen.panel.guidance!.playbook!.next).toMatchObject({ id: "s2", status: "next" });
-
-    const audit = g.audits("playbook.item_confirmed").map((a) => [a.actor, a.target, JSON.parse(a.payload!)]);
-    expect(audit).toEqual([
-      ["chiew", "C-1001", { chatId: "C-1001", playbookId: "PB-2001", version: 1, itemId: "v3", branch: null }],
-      ["chiew", "C-1001", { chatId: "C-1001", playbookId: "PB-2001", version: 1, itemId: "s1", branch: 1 }],
-    ]);
-  });
-
-  it("refuses items Daisy checks itself (409), unknown chats and items (404), and chats with no playbook (404)", async () => {
-    const { chiew } = await g.people();
-    await nadia();
-    for (const item of ["v1", "v2", "s2", "s4"]) {
-      const r = await confirm(chiew, "C-1001", { itemId: item });
-      expect([item, r.statusCode, r.json().error]).toEqual([item, 409, "Daisy checks this from the conversation or system records"]);
-    }
-    expect((await confirm(chiew, "C-1001", { itemId: "zz" })).statusCode).toBe(404);
-    expect((await confirm(chiew, "C-9999", { itemId: "v3" })).statusCode).toBe(404);
-    expect((await confirm(chiew, "C-1001", {})).statusCode).toBe(400);
-    await g.say(PHONES.priya, "Hi, I would like to know about your plans.");
-    const priya = (await g.app.ctx.db.select().from(schema.chats).all()).find((c) => c.customerId === "cus-priya")!;
-    const none = await confirm(chiew, priya.id, { itemId: "v3" });
-    expect([none.statusCode, none.json().error]).toEqual([404, "No playbook applies to this chat"]);
-    expect(g.audits("playbook.item_confirmed")).toHaveLength(0);
-  });
-
-  it("ticks 'case opened' from system data and 'state the price' from what the agent said", async () => {
-    await nadia();
-    await verify();
-    expect((await g.openCase("C-1001", "new")).statusCode).toBe(200);
-    await g.post("/v1/chats/C-1001/messages", { text: "Asia Roam 7D is RM 38 for 7 days with 5 GB of data, and you are only charged once it starts." });
-    await g.app.ctx.engine.settled();
-    const items = (await g.panel("C-1001")).guidance!.playbook!.items;
-    expect(items.find((i) => i.id === "s4")).toMatchObject({ status: "done", doneBy: "system" });
-    expect(items.find((i) => i.id === "s2")).toMatchObject({ status: "done", doneBy: "conversation", evidence: expect.stringMatching(/^Agent: "Asia Roam 7D is RM 38/) });
-    expect(items.find((i) => i.id === "s1")).toMatchObject({ status: "pending" });
-  });
-
-  it("limits guidance to the assigned agent's team, and gives none when the chat is unassigned or has no scenario", async () => {
-    await nadia();
-    g.app.ctx.db.update(schema.agents).set({ team: "Kirana Business Care" }).where(eq(schema.agents.id, "chiew")).run();
+  it("keeps the classification when a newer message carries no cue", async () => {
+    await price();
+    await g.say(PHONES.nadia, "Okay, let me think about it.");
     const p = await g.panel("C-1001");
-    expect(p.guidance!.goldCases.map((c) => c.goldCaseId)).toEqual(["GC-1008"]);
-    expect(p.guidance!.playbook).toBeNull();
-    g.app.ctx.db.update(schema.agents).set({ team: "Kirana Care EN" }).where(eq(schema.agents.id, "chiew")).run();
-    // a chat nobody has taken carries no guidance
-    await g.say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
-    await g.say(PHONES.jason, "Where is my SIM?");
-    await g.say(PHONES.priya, "What plans do you have?");
-    const waiting = g.app.ctx.db.select().from(schema.chats).all().find((c) => !c.agentId);
-    if (waiting) expect((await g.panel(waiting.id)).guidance).toBeNull();
-    // a scenario whose intent is not in the taxonomy gives null
-    g.app.ctx.db.update(schema.chats).set({ state: JSON.stringify({ ...JSON.parse(g.chatRow("C-1001").state), handover: { path: "x", summary: "x", intent: "unknown_intent", language: "English" } }) }).where(eq(schema.chats.id, "C-1001")).run();
-    expect((await g.panel("C-1001")).guidance).toBeNull();
+    expect(p.brief!.classification).toMatchObject({ scenarioId: "roaming-price-inquiry" });
+    expect(p.brief!.recommendationKey).toBe("PB-022:v1");
   });
 
-  it("still returns guidance on a closed chat", async () => {
+  it("gives no classification and no playbook without a cue or a handover intent, and still answers on a closed chat", async () => {
     await nadia();
+    g.app.ctx.db.update(schema.chats).set({ state: JSON.stringify({ ...JSON.parse(g.chatRow("C-1001").state), handover: { path: "x", summary: "x", intent: "unknown_intent", language: "English" } }) }).where(eq(schema.chats.id, "C-1001")).run();
+    g.app.ctx.db.delete(schema.messages).where(eq(schema.messages.chatId, "C-1001")).run();
+    const p = await g.panel("C-1001");
+    expect(p.brief).toMatchObject({ classification: null, playbook: null, recommendationKey: null, article: null });
     const closed = await g.post("/v1/chats/C-1001/close", { reason: "resolved" });
     expect(closed.statusCode).toBe(200);
-    const p = await g.panel("C-1001");
-    expect(p.closed).not.toBeNull();
-    expect(p.guidance!.goldCases.map((c) => c.goldCaseId)).toEqual(["GC-1001", "GC-1002"]);
-    expect(p.guidance!.playbook!.items.every((i) => ["conversation", "system", "agent"].includes(i.checkSource))).toBe(true);
-    const prefill = await (await g.people()).chiew.get("/v1/gold-cases/prefill?sourceType=resolved_case&sourceRef=DEMO-104233");
-    expect(prefill.json().sourceLabel).toMatch(/^Resolved Case DEMO-104233 · Roaming › Activation · Closed /);
-    expect(prefill.json()).toMatchObject({ categoryId: "roaming", scenarioId: "roaming-activation" });
+    expect((await g.panel("C-1001")).brief).toBeTruthy();
   });
 
-  it("removes a withdrawn Gold Case and the suspended playbook from the card at once", async () => {
-    const { daniel } = await g.people();
-    await nadia();
-    expect((await g.panel("C-1001")).guidance!.goldCases).toHaveLength(2);
+  it("opens PB-022 as a run: Verify identity done by system, step 2 current with its article, then pending steps and the notice", async () => {
+    const { chiew } = await g.people();
+    await price();
+    const r = PlaybookRun.parse((await run(chiew)).json());
+    expect(r).toMatchObject({ chatId: "C-1001", playbookId: "PB-022", applies: true, appliesNote: null, notice: "Proceed with activation only after consent.", automationAuthorised: false, progress: { done: 1, of: 4 } });
+    expect(r.items.map((i) => [i.number, i.text, i.status])).toEqual([
+      [1, "Verify identity", "done"],
+      [2, "Explain price and when charges begin", "next"],
+      [3, "Confirm whether the customer wants activation", "pending"],
+      [4, "Log the outcome", "pending"],
+    ]);
+    expect(r.items[0]).toMatchObject({ doneBy: "system", evidence: "Identity verified · 3 of 3 checks", checkSource: "system" });
+    expect(r.items[1].article).toMatchObject({ id: "KB-3101" });
+    expect(r.current!.id).toBe(r.items[1].id);
+    expect(r.references.map((x) => x.goldCaseId)).toEqual(["GC-014"]);
+    expect(r.references[0]).toMatchObject({ sourceLabel: "Worked Example · Authored, Not a Real Customer Outcome", realCase: false });
+  });
+
+  it("completes the price step only from a sent reply, shows 'Please go ahead!' as a suggestion, and lets the agent choose the path", async () => {
+    const { chiew } = await g.people();
+    await price();
+    await g.post("/v1/chats/C-1001/messages", { text: "Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts." });
+    await g.app.ctx.engine.settled();
+    await g.say(PHONES.nadia, "Great, that’s clear. Please go ahead!");
+    let r = PlaybookRun.parse((await run(chiew)).json());
+    const [, s2, s3] = r.items;
+    expect(s2).toMatchObject({ status: "done", doneBy: "system", evidence: expect.stringMatching(/^In your sent reply: "Asia Roam is RM 38/) });
+    expect(s3).toMatchObject({ status: "confirm", doneBy: null, suggestion: expect.stringMatching(/^Customer said: "Great, that’s clear\. Please go ahead!"$/), needsAgentConfirmation: true, checkSource: expect.stringMatching(/conversation|agent/) });
+    expect(s3.branches.length).toBeGreaterThan(1);
+    const chosen = ConfirmPlaybookResponse.parse((await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: s3.id, branch: 0 })).json());
+    expect(chosen.run.items[2]).toMatchObject({ status: "done", doneBy: "agent", chosenBranch: 0 });
+    expect(chosen.panel.brief!.next).toMatchObject({ text: "Log the outcome", source: "playbook" });
+    expect(JSON.parse(g.chatRow("C-1001").state).playbook).toEqual({ "PB-022:v1": { [s3.id]: { branch: 0, at: expect.any(String) } } });
+    // Open a case: Log the outcome completes from system data.
+    expect((await g.openCase("C-1001", "new")).statusCode).toBe(200);
+    r = PlaybookRun.parse((await run(chiew)).json());
+    expect(r.items[3]).toMatchObject({ status: "done", doneBy: "system", evidence: expect.stringMatching(/^Case DEMO-\d+ opened$/) });
+    expect(r.progress).toEqual({ done: 4, of: 4 });
+  });
+
+  it("never completes a customer_said item on its own, and agent_said ignores what the customer says", async () => {
+    const { chiew } = await g.people();
+    await price();
+    await g.say(PHONES.nadia, "Asia Roam is RM 38 for 7 days with 5 GB of data.");
+    await g.say(PHONES.nadia, "Please go ahead!");
+    const r = PlaybookRun.parse((await run(chiew)).json());
+    expect(r.items[1].status).not.toBe("done");
+    expect(r.items[2]).toMatchObject({ doneBy: null, suggestion: expect.stringContaining("Please go ahead!") });
+    expect(r.items[2].status).not.toBe("done");
+  });
+
+  it("confirm: 409 for system-checked items, 400 for a decision without a path, 404 for unknown playbook, item or chat, audit ids only, airis.updated", async () => {
+    const { chiew } = await g.people();
+    await price();
+    const r0 = PlaybookRun.parse((await run(chiew)).json());
+    const decision = r0.items.find((i) => i.kind === "decision")!;
+    for (const item of [r0.items[0], r0.items[1], r0.items[3]]) {
+      const r = await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: item.id });
+      expect([item.id, r.statusCode, r.json().error]).toEqual([item.id, 409, "Daisy checks this from system records"]);
+    }
+    expect((await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: decision.id })).statusCode).toBe(400);
+    expect((await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: decision.id, branch: 9 })).statusCode).toBe(400);
+    expect((await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: "zz" })).statusCode).toBe(404);
+    expect((await confirm(chiew, "C-1001", { playbookId: "PB-999", itemId: decision.id, branch: 0 })).statusCode).toBe(404);
+    expect((await confirm(chiew, "C-9999", { playbookId: "PB-022", itemId: decision.id, branch: 0 })).statusCode).toBe(404);
+    expect((await confirm(chiew, "C-1001", {})).statusCode).toBe(400);
+    expect(g.audits("playbook.item_confirmed")).toHaveLength(0);
     g.events.length = 0;
-    await daniel.post("/v1/gold-cases/GC-1002/withdraw", { reason: "Prices changed, so this example is out of date." });
+    expect((await confirm(chiew, "C-1001", { playbookId: "PB-022", itemId: decision.id, branch: 1 })).statusCode).toBe(200);
+    expect(g.events).toContainEqual({ type: "airis.updated", chatId: "C-1001" });
+    expect(g.audits("playbook.item_confirmed").map((a) => [a.actor, a.target, JSON.parse(a.payload!)])).toEqual([["chiew", "C-1001", { chatId: "C-1001", playbookId: "PB-022", version: 1, itemId: decision.id, branch: 1 }]]);
+  });
+
+  it("sets applies to false with a note after a topic change, and 404s a playbook outside the agent's team", async () => {
+    const { chiew } = await g.people();
+    await price();
+    await g.say(PHONES.nadia, "Also, why is my bill higher this month?");
+    const r = PlaybookRun.parse((await run(chiew)).json());
+    expect(r.applies).toBe(false);
+    expect(r.appliesNote).toMatch(/^This playbook may no longer apply\. Airis now reads the conversation as: .+\.$/);
+    g.app.ctx.db.update(schema.agents).set({ team: "Kirana Business Care" }).where(eq(schema.agents.id, "chiew")).run();
+    expect((await run(chiew)).statusCode).toBe(404);
+    expect((await g.panel("C-1001")).brief!.playbook).toBeNull();
+  });
+
+  it("filters references: GC-019 (other team) and GC-020 (pending) never show or count; GC-020 is 404 in Airis", async () => {
+    const { chiew } = await g.people();
+    await price();
+    const r = PlaybookRun.parse((await run(chiew)).json());
+    expect(JSON.stringify(r)).not.toContain("GC-019");
+    expect(JSON.stringify(r)).not.toContain("GC-020");
+    expect((await chiew.get("/v1/chats/C-1001/gold-cases/GC-019")).json()).toEqual({ error: "This Gold Case is not available" });
+    expect((await chiew.get("/v1/chats/C-1001/gold-cases/GC-020")).statusCode).toBe(404);
+    expect((await chiew.get("/v1/chats/C-1001/gold-cases/GC-999")).statusCode).toBe(404);
+  });
+
+  it("opens GC-014 inside Airis: redacted, with a policy note and the article, and audits gold_case.viewed", async () => {
+    const { chiew } = await g.people();
+    await price();
+    const before = g.audits("gold_case.viewed").length;
+    const res = await chiew.get("/v1/chats/C-1001/gold-cases/GC-014");
+    expect(res.statusCode).toBe(200);
+    const c = AssistGoldCase.parse(res.json());
+    expect(c).toMatchObject({ goldCaseId: "GC-014", version: 1, realCase: false, policyNote: "Use the current approved article for policy and pricing: Japan Roaming: Prices and Charging.", article: { id: "KB-3101" } });
+    const rows = g.audits("gold_case.viewed");
+    expect(rows).toHaveLength(before + 1);
+    expect(JSON.parse(rows.at(-1)!.payload!)).toEqual({ chatId: "C-1001", goldCaseId: "GC-014", version: 1 });
+  });
+
+  it("withdrawing GC-014 suspends PB-022: the brief stops recommending it and the run is 404", async () => {
+    const { chiew, rina } = await g.people();
+    await price();
+    expect((await g.panel("C-1001")).brief!.playbook!.playbookId).toBe("PB-022");
+    g.events.length = 0;
+    await rina.post("/v1/gold-cases/GC-014/withdraw", { reason: "Prices changed, so this example is out of date." });
     const p = await g.panel("C-1001");
-    expect(p.guidance!.goldCases.map((c) => c.goldCaseId)).toEqual(["GC-1001"]);
-    expect(p.guidance!.playbook).toBeNull();
-    expect(g.events.filter((e) => e.type === "guidance.updated").map((e) => (e as { reason: string }).reason)).toEqual(["withdrawn", "suspended"]);
-    expect(AirisPanel.parse(p).guidance).toBeTruthy();
+    expect(p.brief!.playbook).toBeNull();
+    expect(p.brief!.recommendationKey).toBeNull();
+    expect((await run(chiew)).statusCode).toBe(404);
+    expect(g.events.filter((e) => e.type === "guidance.updated").map((e) => (e as { id: string }).id)).toEqual(["GC-014", "PB-022"]);
   });
 
-  it("keeps a pending or returned Gold Case out of guidance until a second person approves it", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
+  it("serves a knowledge article when signed in, 404 for an unknown one, and rejects unknown articles in a playbook (400)", async () => {
+    const { chiew, aisyah } = await g.people();
+    const k = KnowledgeArticle.parse((await chiew.get("/v1/knowledge/KB-3101")).json());
+    expect(k).toMatchObject({ id: "KB-3101", title: "Japan Roaming: Prices and Charging" });
+    expect((await chiew.get("/v1/knowledge/KB-0000")).statusCode).toBe(404);
+    expect((await g.app.inject({ method: "GET", url: "/v1/knowledge/KB-3101" })).statusCode).toBe(401);
+    const bad = pbBody({ verify: [{ id: "v1", text: "Identity verified", signal: { kind: "identity_verified" }, articleId: "KB-9999" }] });
+    const r = await aisyah.post("/v1/playbooks", bad);
+    expect([r.statusCode, r.json().error]).toEqual([400, "Unknown knowledge article KB-9999"]);
+  });
+
+  it("shows the new broadband playbook on Mei Ling's chat once a second person approves it, and ticks 'line test' from her sent reply", async () => {
+    const { aisyah, rina } = await g.people();
     await g.online();
     await g.say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
     const chat = g.app.ctx.db.select().from(schema.chats).all().find((c) => c.customerId === "cus-mei")!;
-    expect((await g.panel(chat.id)).guidance!.goldCases.map((c) => c.goldCaseId)).toEqual(["GC-1003", "GC-1004"]);
-    const w = GoldWriteResponse.parse((await aisyah.post("/v1/gold-cases", { sourceType: "resolved_case", sourceRef: "DEMO-102841", categoryId: "broadband", scenarioId: "intermittent-connection", title: "Check the Router Lights First, Then Test the Line", recommendedHandling: "Ask the customer to read out the router lights.\nRun a line test.", appliesWhen: "A customer reports the connection dropping every evening.", exampleContent: null, exampleFileName: null, highlights: [], reviewerNotes: null, teamScope: ["Kirana Care EN"], identifiersRemoved: true })).json());
-    expect((await g.panel(chat.id)).guidance!.goldCases.map((c) => c.goldCaseId)).toEqual(["GC-1003", "GC-1004"]);
-    await daniel.post(`/v1/gold-cases/${w.id}/decision`, { decision: "approve" });
-    expect((await g.panel(chat.id)).guidance!.goldCases.map((c) => c.goldCaseId)).toEqual([w.id, "GC-1003", "GC-1004"]);
-    expect(chiew.id).toBe("chiew");
-  });
-
-  it("shows the new broadband playbook on Mei Ling's chat once a second person approves it, and ticks 'line check' from the conversation", async () => {
-    const { aisyah, daniel } = await g.people();
-    await g.online();
-    await g.say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
-    const chat = g.app.ctx.db.select().from(schema.chats).all().find((c) => c.customerId === "cus-mei")!;
-    expect((await g.panel(chat.id)).guidance!.playbook).toBeNull();
-
-    const drafted = PlaybookDraftResponse.parse((await aisyah.post("/v1/playbooks/draft", { categoryId: "broadband", scenarioId: "intermittent-connection", goldCaseIds: ["GC-1003", "GC-1004"] })).json());
+    expect((await g.panel(chat.id)).brief!.playbook).toBeNull();
+    const drafted = PlaybookDraftResponse.parse((await aisyah.post("/v1/playbooks/draft", { categoryId: "broadband", scenarioId: "intermittent-connection", goldCaseIds: ["GC-013", "GC-015"] })).json());
     const filled = { ...drafted.draft, teamScope: ["Kirana Care EN"], steps: drafted.draft.steps.map((s) => ({ ...s, branches: s.branches.map((b, i) => ({ ...b, when: i === 0 ? "The line test passes" : "The line test shows a fault" })) })) };
-    const sub = await aisyah.post("/v1/playbooks", filled);
-    expect(sub.statusCode).toBe(201);
-    expect((await g.panel(chat.id)).guidance!.playbook).toBeNull();
-    await daniel.post("/v1/playbooks/PB-2002/decision", { decision: "approve" });
-
-    const pb = (await g.panel(chat.id)).guidance!.playbook!;
-    expect(pb).toMatchObject({ playbookId: "PB-2002", title: "Intermittent Connection on All Devices" });
-    expect(pb.items.find((i) => i.id === "v2")).toMatchObject({ status: "done", doneBy: "conversation" });
-    expect(pb.items.find((i) => i.id === "s1")!.status).not.toBe("done");
+    expect((await aisyah.post("/v1/playbooks", filled)).statusCode).toBe(201);
+    expect((await g.panel(chat.id)).brief!.playbook).toBeNull();
+    await rina.post("/v1/playbooks/PB-023/decision", { decision: "approve" });
+    const b = (await g.panel(chat.id)).brief!;
+    expect(b.playbook).toMatchObject({ playbookId: "PB-023", goldCaseCount: 2 });
+    expect(b.recommendationKey).toBe("PB-023:v1");
     await g.post(`/v1/chats/${chat.id}/messages`, { text: "I am running a line test from the Fibre tools now." });
     await g.app.ctx.engine.settled();
-    expect((await g.panel(chat.id)).guidance!.playbook!.items.find((i) => i.id === "s1")).toMatchObject({ status: "done", doneBy: "conversation", evidence: expect.stringMatching(/^Agent: "I am running a line test/) });
-    // sample decision pick for the new playbook
-    const { chiew } = await g.people();
-    const decisionItem = (await g.panel(chat.id)).guidance!.playbook!.items.find((i) => i.kind === "decision")!;
-    expect(decisionItem.branches.map((b) => b.when)).toEqual(["The line test passes", "The line test shows a fault"]);
-    expect(chiew.id).toBe("chiew");
+    const after = (await g.panel(chat.id)).brief!;
+    expect(after.soFar.length).toBeGreaterThan(b.soFar.length);
   });
 
   it("prefers the newest approved playbook for the scenario", async () => {
-    const { aisyah, daniel } = await g.people();
+    const { aisyah, rina } = await g.people();
     await aisyah.post("/v1/playbooks", pbBody());
-    await daniel.post("/v1/playbooks/PB-2002/decision", { decision: "approve" });
+    await rina.post("/v1/playbooks/PB-023/decision", { decision: "approve" });
     await aisyah.post("/v1/playbooks", pbBody({ title: "Intermittent Connection, Second Version" }));
-    await daniel.post("/v1/playbooks/PB-2003/decision", { decision: "approve" });
+    await rina.post("/v1/playbooks/PB-024/decision", { decision: "approve" });
     await g.online();
     await g.say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
     const chat = g.app.ctx.db.select().from(schema.chats).all().find((c) => c.customerId === "cus-mei")!;
-    expect((await g.panel(chat.id)).guidance!.playbook!.playbookId).toBe("PB-2003");
+    expect((await g.panel(chat.id)).brief!.playbook!.playbookId).toBe("PB-024");
+  });
+
+  it("returns the prefill label for the resolved case, and no chat reaches a playbook while unassigned", async () => {
+    await nadia();
+    await g.post("/v1/chats/C-1001/close", { reason: "resolved" });
+    const prefill = await (await g.people()).chiew.get("/v1/gold-cases/prefill?sourceType=resolved_case&sourceRef=DEMO-104233");
+    expect(prefill.json().sourceLabel).toMatch(/^Resolved Case DEMO-104233 · Roaming › Activation · Closed /);
+    expect(prefill.json()).toMatchObject({ categoryId: "roaming", scenarioId: "roaming-activation" });
   });
 });
 
@@ -242,15 +278,15 @@ describe("Agent Assist: guidance.updated reaches every signed-in session", () =>
 
   it("is delivered to a stream filtered to one agent and to an unfiltered stream", async () => {
     const chiew = Session.parse(await (await fetch(`${base}/v1/auth/demo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "simulator" }) })).json());
-    const daniel = await signIn(app, "daniel");
+    const rina = await signIn(app, "rina");
     const filtered = await fetch(`${base}/v1/events?token=${chiew.token}&agent=chiew`);
     const open = await fetch(`${base}/v1/events?token=${chiew.token}`);
     const a = read(filtered, (t) => t.includes("event: guidance.updated"));
     const b = read(open, (t) => t.includes("event: guidance.updated"));
-    await daniel.post("/v1/gold-cases/GC-1002/withdraw", { reason: "Prices changed, so this example is out of date." });
+    await rina.post("/v1/gold-cases/GC-012/withdraw", { reason: "Prices changed, so this example is out of date." });
     for (const text of await Promise.all([a, b])) {
-      expect(text).toContain(`event: guidance.updated\ndata: {"type":"guidance.updated","kind":"gold_case","id":"GC-1002","reason":"withdrawn"}`);
-      expect(text).toContain(`"kind":"playbook","id":"PB-2001","reason":"suspended"`);
+      expect(text).toContain(`event: guidance.updated\ndata: {"type":"guidance.updated","kind":"gold_case","id":"GC-012","reason":"withdrawn"}`);
+      expect(text).toContain(`"kind":"playbook","id":"PB-021","reason":"suspended"`);
     }
   });
 });

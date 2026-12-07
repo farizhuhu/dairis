@@ -15,9 +15,9 @@ describe("Gold Cases: library, sources and prefill", () => {
   it("lists pending first, then approved newest approval first, then the rest", async () => {
     const { chiew } = await g.people();
     const list = GoldCaseList.parse((await chiew.get("/v1/gold-cases")).json());
-    expect(list.total).toBe(8);
-    expect(list.items.map((i) => `${i.id}:${i.status}`)).toEqual(["GC-1005:pending_review", "GC-1004:approved", "GC-1002:approved", "GC-1001:approved", "GC-1008:approved", "GC-1003:approved", "GC-1006:returned", "GC-1007:withdrawn"]);
-    expect(list.items[0].id).toBe("GC-1005");
+    expect(list.total).toBe(10);
+    expect(list.items.map((i) => `${i.id}:${i.status}`)).toEqual(["GC-016:pending_review", "GC-020:pending_review", "GC-014:approved", "GC-015:approved", "GC-012:approved", "GC-011:approved", "GC-019:approved", "GC-013:approved", "GC-017:returned", "GC-018:withdrawn"]);
+    expect(list.items[0].id).toBe("GC-016");
     const approved = list.items.filter((i) => i.status === "approved").map((i) => i.lastApprovedAt!);
     expect(approved).toEqual([...approved].sort().reverse());
     expect(list.items.slice(-2).map((i) => i.status)).toEqual(["returned", "withdrawn"]);
@@ -26,13 +26,13 @@ describe("Gold Cases: library, sources and prefill", () => {
   it("filters by q (id, title, handling, applies-when), category, source type and status", async () => {
     const { chiew } = await g.people();
     const ids = async (qs: string) => GoldCaseList.parse((await chiew.get(`/v1/gold-cases?${qs}`)).json()).items.map((i) => i.id).sort();
-    expect(await ids("q=gc-1003")).toEqual(["GC-1003"]);
-    expect(await ids("q=technician")).toEqual(["GC-1004"]);
-    expect(await ids("q=CORPORATE")).toEqual(["GC-1008"]);
-    expect(await ids("categoryId=roaming")).toEqual(["GC-1001", "GC-1002", "GC-1008"]);
-    expect(await ids("sourceType=authored_example")).toEqual(["GC-1002", "GC-1004", "GC-1007"]);
-    expect(await ids("status=withdrawn")).toEqual(["GC-1007"]);
-    expect(await ids("status=approved&categoryId=roaming&q=asia")).toEqual(["GC-1001", "GC-1002"]);
+    expect(await ids("q=gc-013")).toEqual(["GC-013"]);
+    expect(await ids("q=technician")).toEqual(["GC-015"]);
+    expect(await ids("q=CORPORATE")).toEqual(["GC-019"]);
+    expect(await ids("categoryId=roaming")).toEqual(["GC-011", "GC-012", "GC-014", "GC-019", "GC-020"]);
+    expect(await ids("sourceType=authored_example")).toEqual(["GC-012", "GC-014", "GC-015", "GC-018"]);
+    expect(await ids("status=withdrawn")).toEqual(["GC-018"]);
+    expect(await ids("status=approved&categoryId=roaming&q=asia")).toEqual(["GC-011", "GC-012"]);
   });
 
   it("lists resolved tickets newest first and the evaluations that have a QA result", async () => {
@@ -72,15 +72,15 @@ describe("Gold Cases: library, sources and prefill", () => {
 describe("Gold Cases: submit, routing and the two-person rule", () => {
   const g = useGoldApp();
 
-  it("submits as version 1, pending, routed to the first other reviewer (Chiew to Aisyah, Aisyah to Daniel, Daniel to Aisyah)", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
+  it("submits as version 1, pending, routed to the first other reviewer (Chiew to Aisyah, Aisyah to Rina, Rina to Aisyah)", async () => {
+    const { chiew, aisyah, rina } = await g.people();
     const a = GoldWriteResponse.parse((await chiew.post("/v1/gold-cases", goldBody())).json());
-    expect(a).toMatchObject({ id: "GC-1009", kind: "gold_case", status: "pending_review", version: 1, assignedReviewer: "Aisyah R." });
+    expect(a).toMatchObject({ id: "GC-021", kind: "gold_case", status: "pending_review", version: 1, assignedReviewer: "Aisyah R." });
     const b = GoldWriteResponse.parse((await aisyah.post("/v1/gold-cases", goldBody())).json());
-    expect([b.id, b.assignedReviewer]).toEqual(["GC-1010", "Daniel T."]);
-    const c = GoldWriteResponse.parse((await daniel.post("/v1/gold-cases", goldBody())).json());
-    expect([c.id, c.assignedReviewer]).toEqual(["GC-1011", "Aisyah R."]);
-    expect(g.audits("gold_case.submitted").map((r) => r.target)).toEqual(expect.arrayContaining(["GC-1009", "GC-1010", "GC-1011"]));
+    expect([b.id, b.assignedReviewer]).toEqual(["GC-022", "Rina K."]);
+    const c = GoldWriteResponse.parse((await rina.post("/v1/gold-cases", goldBody())).json());
+    expect([c.id, c.assignedReviewer]).toEqual(["GC-023", "Aisyah R."]);
+    expect(g.audits("gold_case.submitted").map((r) => r.target)).toEqual(expect.arrayContaining(["GC-021", "GC-022", "GC-023"]));
   });
 
   it("answers 201 and records the audit row named in the response", async () => {
@@ -128,7 +128,7 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
     const w = GoldWriteResponse.parse((await aisyah.post("/v1/gold-cases", goldBody())).json());
     const noReview = await chiew.post(`/v1/gold-cases/${w.id}/decision`, { decision: "approve" });
     expect([noReview.statusCode, noReview.json()]).toEqual([403, { error: "You do not have permission to review Gold Cases" }]);
-    const noWithdraw = await chiew.post("/v1/gold-cases/GC-1001/withdraw", { reason: "Outdated prices in this example" });
+    const noWithdraw = await chiew.post("/v1/gold-cases/GC-011/withdraw", { reason: "Outdated prices in this example" });
     expect(noWithdraw.statusCode).toBe(403);
     // an authenticated person with no submit permission cannot submit
     g.app.ctx.db.update((await import("@dairis/db")).schema.agents).set({ permissions: "[]" }).run();
@@ -137,9 +137,9 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
   });
 
   it("lets only the assigned reviewer decide, and never the submitter", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
+    const { chiew, aisyah, rina } = await g.people();
     const w = GoldWriteResponse.parse((await chiew.post("/v1/gold-cases", goldBody())).json());
-    const wrong = await daniel.post(`/v1/gold-cases/${w.id}/decision`, { decision: "approve" });
+    const wrong = await rina.post(`/v1/gold-cases/${w.id}/decision`, { decision: "approve" });
     expect([wrong.statusCode, wrong.json()]).toEqual([403, { error: "This is assigned to Aisyah R.. Only the assigned reviewer can decide it." }]);
     const mine = GoldWriteResponse.parse((await aisyah.post("/v1/gold-cases", goldBody())).json());
     const own = await aisyah.post(`/v1/gold-cases/${mine.id}/decision`, { decision: "approve" });
@@ -152,7 +152,7 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
   });
 
   it("walks the transitions: approve makes it live, a revision keeps the old one live until approved, then supersedes it", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
+    const { chiew, aisyah, rina } = await g.people();
     const w = GoldWriteResponse.parse((await chiew.post("/v1/gold-cases", goldBody())).json());
     const ok = GoldWriteResponse.parse((await aisyah.post(`/v1/gold-cases/${w.id}/decision`, { decision: "approve", note: "Clear and short." })).json());
     expect(ok).toMatchObject({ status: "approved", version: 1, assignedReviewer: null });
@@ -172,7 +172,7 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
     expect(d.versions.map((v) => `${v.version}:${v.status}`)).toEqual(["1:superseded", "2:approved"]);
     expect(d).toMatchObject({ liveVersion: 2, revisionPending: false });
     expect((await chiew.post(`/v1/gold-cases/${w.id}/revisions`, revisionBody({ title: "Router Restart First, Then Line Lights" }))).json().error).toBe("Nothing changed");
-    expect(daniel.id).toBe("daniel");
+    expect(rina.id).toBe("rina");
   });
 
   it("returns with a reason, keeps the reason, and a revision of a returned case goes back to the queue", async () => {
@@ -190,25 +190,25 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
   });
 
   it("withdraws only an approved case, with a reason, and any reviewer may do it", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
-    const r = await daniel.post("/v1/gold-cases/GC-1003/withdraw", { reason: "The remote reset step changed in the new tool." });
+    const { chiew, aisyah, rina } = await g.people();
+    const r = await rina.post("/v1/gold-cases/GC-013/withdraw", { reason: "The remote reset step changed in the new tool." });
     expect(GoldWriteResponse.parse(r.json())).toMatchObject({ status: "withdrawn", version: 1 });
-    const d = GoldCaseDetail.parse((await chiew.get("/v1/gold-cases/GC-1003")).json());
+    const d = GoldCaseDetail.parse((await chiew.get("/v1/gold-cases/GC-013")).json());
     expect(d).toMatchObject({ status: "withdrawn", liveVersion: null, reviewNotes: "The remote reset step changed in the new tool." });
-    const twice = await aisyah.post("/v1/gold-cases/GC-1003/withdraw", { reason: "Withdrawing again for no reason." });
+    const twice = await aisyah.post("/v1/gold-cases/GC-013/withdraw", { reason: "Withdrawing again for no reason." });
     expect(twice.statusCode).toBe(409);
-    expect((await aisyah.post("/v1/gold-cases/GC-1005/withdraw", { reason: "Not approved so not withdrawable." })).statusCode).toBe(409);
-    expect((await aisyah.post("/v1/gold-cases/GC-1001/withdraw", { reason: "short" })).statusCode).toBe(400);
+    expect((await aisyah.post("/v1/gold-cases/GC-016/withdraw", { reason: "Not approved so not withdrawable." })).statusCode).toBe(409);
+    expect((await aisyah.post("/v1/gold-cases/GC-011/withdraw", { reason: "short" })).statusCode).toBe(400);
   });
 
   it("queues pending Gold Cases and Playbooks oldest first with assignedToMe", async () => {
-    const { chiew, aisyah, daniel } = await g.people();
+    const { chiew, aisyah, rina } = await g.people();
     await chiew.post("/v1/gold-cases", goldBody());
     const q = GoldQueue.parse((await aisyah.get("/v1/gold-cases/queue")).json());
-    expect(q.items.map((i) => i.id)).toEqual(["GC-1005", "GC-1009"]);
+    expect(q.items.map((i) => i.id)).toEqual(["GC-020", "GC-016", "GC-021"]);
     expect(q.items.every((i) => i.kind === "gold_case" && i.assignedToMe)).toBe(true);
-    expect(q.items[0]).toMatchObject({ sourceType: "resolved_case", assignedReviewer: "Aisyah R.", isRevision: false, categoryLabel: "SIM" });
-    const d = GoldQueue.parse((await daniel.get("/v1/gold-cases/queue")).json());
+    expect(q.items[0]).toMatchObject({ sourceType: "resolved_case", assignedReviewer: "Aisyah R.", isRevision: false, categoryLabel: "Roaming" });
+    const d = GoldQueue.parse((await rina.get("/v1/gold-cases/queue")).json());
     expect(d.items.some((i) => i.assignedToMe)).toBe(false);
   });
 
@@ -216,25 +216,25 @@ describe("Gold Cases: submit, routing and the two-person rule", () => {
     const { chiew, aisyah } = await g.people();
     const w = GoldWriteResponse.parse((await chiew.post("/v1/gold-cases", goldBody({ sourceRef: "DEMO-102977", categoryId: "roaming", scenarioId: "roaming-activation", title: "Short Asia Trip: Schedule Asia Roam From Departure", recommendedHandling: "Verify identity with the three approved checks before discussing the account.\nConfirm the destination and the travel dates.\nFor a trip of 7 days or less, offer Asia Roam 7D.\nSchedule the add-on from the departure date and confirm the start date in the chat.", appliesWhen: "A verified customer travelling within Asia for 7 days or less asks whether their data will work abroad." }))).json());
     const d = GoldCaseDetail.parse((await aisyah.get(`/v1/gold-cases/${w.id}`)).json());
-    expect(d.sameCategory.map((s) => s.id)).toEqual(["GC-1001", "GC-1002", "GC-1008"]);
+    expect(d.sameCategory.map((s) => s.id)).toEqual(["GC-011", "GC-012", "GC-014", "GC-019"]);
     expect(d.sameCategory[0].hint).toBe("possible_duplicate");
     expect(d.sameCategory[0].similarity).toBeGreaterThanOrEqual(0.45);
     expect(d.sameCategory[0].similarity).toBeGreaterThan(d.sameCategory[1].similarity);
-    for (const s of d.sameCategory) expect(s.hint).toBe(s.similarity >= 0.45 ? "possible_duplicate" : "same_scenario");
-    expect(d.sameCategory[2]).toMatchObject({ id: "GC-1008", hint: "same_scenario" });
-    await aisyah.post(`/v1/gold-cases/${w.id}/decision`, { decision: "return", reason: "Duplicate of GC-1001: refine that one instead." });
+    for (const s of d.sameCategory) expect(s.hint).toBe(s.similarity >= 0.45 ? "possible_duplicate" : s.id === "GC-014" ? null : "same_scenario");
+    expect(d.sameCategory[3]).toMatchObject({ id: "GC-019", hint: "same_scenario" });
+    await aisyah.post(`/v1/gold-cases/${w.id}/decision`, { decision: "return", reason: "Duplicate of GC-011: refine that one instead." });
     const h = GoldCaseDetail.parse((await aisyah.get(`/v1/gold-cases/${w.id}`)).json()).history;
     expect(h.map((e) => e.summary)).toEqual(["Submitted version 1 · Chiew", "Returned version 1 · Aisyah R."]);
     expect(h.map((e) => e.actor)).toEqual(["chiew", "aisyah"]);
-    const seeded = GoldCaseDetail.parse((await aisyah.get("/v1/gold-cases/GC-1007")).json()).history.map((e) => e.summary);
-    expect(seeded).toEqual(["Submitted version 1 · Aisyah R.", "Approved version 1 · Daniel T.", "Withdrawn version 1 · Aisyah R."]);
+    const seeded = GoldCaseDetail.parse((await aisyah.get("/v1/gold-cases/GC-018")).json()).history.map((e) => e.summary);
+    expect(seeded).toEqual(["Submitted version 1 · Aisyah R.", "Approved version 1 · Rina K.", "Withdrawn version 1 · Aisyah R."]);
   });
 
   it("writes an audit row for every change and none for reads", async () => {
     const { chiew, aisyah } = await g.people();
     const base = g.app.ctx.db.select().from((await import("@dairis/db")).schema.auditEvents).all().length;
     await chiew.get("/v1/gold-cases");
-    await chiew.get("/v1/gold-cases/GC-1001");
+    await chiew.get("/v1/gold-cases/GC-011");
     await chiew.get("/v1/gold-cases/queue");
     expect(g.app.ctx.db.select().from((await import("@dairis/db")).schema.auditEvents).all().length).toBe(base);
     const w = GoldWriteResponse.parse((await chiew.post("/v1/gold-cases", goldBody())).json());
@@ -294,7 +294,7 @@ describe("Gold Cases: identifier scan", () => {
 
   it("scans revisions too", async () => {
     const { chiew, aisyah } = await g.people();
-    await aisyah.post("/v1/gold-cases/GC-1001/revisions", revisionBody({ title: "Short Asia Trip: Schedule Asia Roam", categoryId: "roaming", scenarioId: "roaming-activation", recommendedHandling: "Verify identity first.\nSend the receipt to siti@example.com afterwards.", appliesWhen: "A verified customer travelling in Asia asks about roaming." })).then((r) => expect(r.statusCode).toBe(422));
+    await aisyah.post("/v1/gold-cases/GC-011/revisions", revisionBody({ title: "Short Asia Trip: Schedule Asia Roam", categoryId: "roaming", scenarioId: "roaming-activation", recommendedHandling: "Verify identity first.\nSend the receipt to siti@example.com afterwards.", appliesWhen: "A verified customer travelling in Asia asks about roaming." })).then((r) => expect(r.statusCode).toBe(422));
     expect(chiew.id).toBe("chiew");
   });
 });
