@@ -28,7 +28,7 @@ export function UiKit() {
         </Card>
         <Card title="Tabs">
           <Tabs tabs={[{ id: "one", label: "WhatsApp" }, { id: "two", label: "Email" }, { id: "three", label: "Live Chat" }]} value={tab} onChange={setTab} />
-          <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: 13 }}>Selected tab · {tab}</p>
+          <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: 13 }}>Selected tab · {tab.charAt(0).toUpperCase() + tab.slice(1)}</p>
         </Card>
         <Card title="Display Settings">
           <Toggle label="Blinking Alerts" checked={blinkEnabled} onChange={setBlinkEnabled} />
@@ -39,7 +39,7 @@ export function UiKit() {
           <FieldValue label="Phone" value="+60 00•-••• ••••" masked />
           <FieldValue label="Channel" value="WhatsApp" />
         </Card>
-        <Card title="Banner And Avatar">
+        <Card title="Banner and Avatar">
           <Banner />
           <div style={{ display: "flex", gap: 8 }}><Avatar initials="CH" /><Avatar initials="AZ" size={48} /></div>
         </Card>

@@ -5,12 +5,12 @@ type Props = { last?: ApiCall | null };
 export function ApiBar({ last }: Props) {
   return (
     <footer aria-label="Airis API" style={{ background: "var(--grey-100)", borderTop: "1px solid var(--line)", padding: "8px 16px", display: "flex", gap: 12, alignItems: "baseline", fontSize: 13, fontFamily: "ui-monospace, Menlo, Consolas, monospace", color: "var(--ink)", overflow: "hidden" }}>
-      <strong style={{ fontFamily: "var(--font-sans)", color: "var(--purple)" }}>Airis API</strong>
+      <strong style={{ fontFamily: "var(--font-sans)", color: "var(--purple)", whiteSpace: "nowrap" }}>Airis API</strong>
       {last ? (
         <>
-          <span>{last.method} {last.path}</span>
-          {last.status !== undefined && <span>→ {last.status}</span>}
-          {last.body && <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--ink-muted)" }}>{last.body}</span>}
+          <span style={{ whiteSpace: "nowrap", flex: "none" }}>{last.method} {last.path}</span>
+          {last.status !== undefined && <span style={{ flex: "none" }}>→ {last.status}</span>}
+          {last.body && <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--ink-muted)", minWidth: 0 }}>{last.body}</span>}
         </>
       ) : (
         <span style={{ fontFamily: "var(--font-sans)", color: "var(--ink-muted)" }}>No calls yet</span>
