@@ -176,7 +176,7 @@ test("Abuse intervention: warning 1, warning 2, polite closure, incident, superv
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/This is a first reminder/)).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });
-  await expect(airis(page).getByText("Supervisor alerted", { exact: true })).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Supervisor Alerted", { exact: true })).toBeVisible({ timeout: T });
   await expect(airis(page).getByText("Agent Support Check")).toBeVisible();
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });

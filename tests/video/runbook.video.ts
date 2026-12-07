@@ -124,7 +124,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await beat(page, 5000);
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });
   await caption(page, "Warning 2 of 2, and the supervisor is alerted");
-  await expect(airis(page).getByText("Supervisor alerted", { exact: true })).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Supervisor Alerted", { exact: true })).toBeVisible({ timeout: T });
   await beat(page, 5000);
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });
