@@ -2,11 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, ConfirmPlaybookItem, ChatList, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
+import { assistGoldCase, playbookRun } from "../gold/brief.js";
+import { signedIn } from "../gold/people.js";
+import { scenarioOf } from "../airis/panel.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
 
 /** Channel family for counting, by keyword: "WhatsApp self-service" → whatsapp, "Survey reply by email" → email, "Facebook comment" → facebook. */
@@ -78,8 +81,27 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post<{ Params: { id: string } }>("/v1/chats/:id/playbook/confirm", async (req) => {
     const body = parseInput(ConfirmPlaybookItem, req.body);
     const chat = mustChat(req.params.id);
-    const panel = await ctx.engine.confirmPlaybookItem(chat.id, body, chat.agentId ?? "unassigned");
-    return ChatActionResponse.parse({ chatId: chat.id, panel });
+    const out = await ctx.engine.confirmPlaybookItem(chat.id, body, chat.agentId ?? "unassigned");
+    return ConfirmPlaybookResponse.parse({ chatId: chat.id, ...out });
+  });
+
+  const handoverOf = (chat: { scenarioId: string }) => scenarioOf(ctx, chat)?.handoverSummary ?? "";
+
+  app.get<{ Params: { id: string; playbookId: string } }>("/v1/chats/:id/playbooks/:playbookId", async (req) => {
+    const chat = mustChat(req.params.id);
+    return PlaybookRun.parse(playbookRun(ctx, chat, req.params.playbookId, handoverOf(chat)));
+  });
+
+  app.get<{ Params: { id: string; goldCaseId: string } }>("/v1/chats/:id/gold-cases/:goldCaseId", async (req) => {
+    const chat = mustChat(req.params.id);
+    return AssistGoldCase.parse(assistGoldCase(ctx, chat, req.params.goldCaseId, handoverOf(chat)));
+  });
+
+  app.get<{ Params: { id: string } }>("/v1/knowledge/:id", async (req) => {
+    signedIn(ctx, req);
+    const a = ctx.scenarios.gold.knowledgeArticles.find((k) => k.id === req.params.id);
+    if (!a) throw new HttpError(404, `Knowledge article ${req.params.id} not found`);
+    return KnowledgeArticle.parse(a);
   });
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/close", async (req) => {

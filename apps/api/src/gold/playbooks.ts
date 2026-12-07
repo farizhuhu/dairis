@@ -150,6 +150,12 @@ function scanOrBlock(ctx: AppContext, person: Person, c: Content) {
   if (findings.length) throw new HttpError(422, "Remove customer identifiers before submitting", blockedBody(ctx, person.id, findings, "playbook"));
 }
 
+/** 400 `Unknown knowledge article KB-…` for any check or step that cites an article the knowledge base does not hold. */
+function validateArticles(ctx: AppContext, c: { verify: Array<{ articleId?: string | null }>; steps: Array<{ articleId?: string | null }> }) {
+  const known = new Set(ctx.scenarios.gold.knowledgeArticles.map((k) => k.id));
+  for (const i of [...c.verify, ...c.steps]) if (i.articleId && !known.has(i.articleId)) throw new HttpError(400, `Unknown knowledge article ${i.articleId}`);
+}
+
 const withoutStp = (c: Content) => ({ ...c, steps: c.steps.map((s: StepRow) => ({ ...s, stpCandidate: false, stpNote: null })) });
 const strip = ({ resolvedDifferences: _d, ...c }: PlaybookSubmission): Content => c;
 
@@ -160,6 +166,7 @@ export function submitPlaybook(ctx: AppContext, person: Person, body: PlaybookSu
   const content = strip(body);
   validateScope(ctx, content.categoryId, content.scenarioId, content.teamScope);
   validateLinks(ctx, content);
+  validateArticles(ctx, content);
   scanOrBlock(ctx, person, content);
   const reviewer = reviewerFor(ctx, person.id);
   const id = nextId(ctx, "playbook");
@@ -180,6 +187,7 @@ export function revisePlaybook(ctx: AppContext, person: Person, id: string, body
   if (canon(withoutStp(content)) === canon(withoutStp(latest.content))) throw new HttpError(409, "No material change. Use the STP flag instead.");
   validateScope(ctx, content.categoryId, content.scenarioId, content.teamScope);
   validateLinks(ctx, content);
+  validateArticles(ctx, content);
   scanOrBlock(ctx, person, content);
   const reviewer = reviewerFor(ctx, person.id);
   const version = latest.version + 1;

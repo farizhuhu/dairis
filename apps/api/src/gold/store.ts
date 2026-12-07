@@ -71,8 +71,7 @@ export const shownOf = (h: Header, vs: Ver[]) => liveOf(h, vs) ?? latestOf(vs);
 
 export function nextId(ctx: AppContext, kind: Kind): string {
   const ids = (kind === "gold_case" ? ctx.db.select({ id: schema.goldCases.id }).from(schema.goldCases).all() : ctx.db.select({ id: schema.playbooks.id }).from(schema.playbooks).all()).map((r) => Number(r.id.slice(3)));
-  const base = kind === "gold_case" ? 1000 : 2000;
-  return `${kind === "gold_case" ? "GC" : "PB"}-${Math.max(base, ...ids) + 1}`;
+  return `${kind === "gold_case" ? "GC" : "PB"}-${String(Math.max(0, ...ids) + 1).padStart(3, "0")}`;
 }
 
 export interface NewVersion {

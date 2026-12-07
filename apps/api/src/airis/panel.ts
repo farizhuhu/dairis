@@ -6,7 +6,7 @@ import type { AppContext } from "../context.js";
 import { airisOf, DEFAULTS, expectedReplies, parseHandover, parseScen, splitPair, suggestedCloseReason } from "./scripts.js";
 import { ticketStatusOf } from "./cases.js";
 import { stateOf } from "./state.js";
-import { guidanceFor } from "../gold/guidance.js";
+import { buildBrief } from "../gold/brief.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 
@@ -45,10 +45,11 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     closed: null,
     surveyOnClose: null,
     suggestedCloseReason: sc ? suggestedCloseReason(sc) : null,
-    guidance: guidanceFor(ctx, chat, state, sc?.handoverSummary ?? ""),
+    brief: null,
     openedCase: state.openedCase ? { ticketId: state.openedCase.ticketId, action: state.openedCase.action, status: ticketStatusOf(ctx, state.openedCase.ticketId) ?? "open" } : null,
   };
-  if (!sc) return AirisPanel.parse(base);
+  const withBrief = (p: AirisPanel): AirisPanel => AirisPanel.parse({ ...p, brief: buildBrief(ctx, chat, state, { handoverText: sc?.handoverSummary ?? "", briefTopics: sc?.briefTopics, airisNext: p.task?.title ?? p.nextAgentAction }) });
+  if (!sc) return withBrief(base);
 
   const live = sc.steps[chat.step];
   const replied = state.replies >= expectedReplies(sc, chat.step);
@@ -88,7 +89,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     closed: ended ? { label: sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
     surveyOnClose: ended ? surveyCard(sc, state.close) : null,
   };
-  return AirisPanel.parse(out);
+  return withBrief(out);
 }
 
 const incidentFor = (ctx: AppContext, chatId: string) => ctx.db.select({ id: schema.incidents.id }).from(schema.incidents).where(eq(schema.incidents.chatId, chatId)).get()?.id ?? null;

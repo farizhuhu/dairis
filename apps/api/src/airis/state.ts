@@ -20,7 +20,7 @@ export interface ChatState {
   lastBlock: { original: string; reason: string; rewrite: string } | null;
   /** Workbench Option 1: the case opened through POST /v1/chats/{id}/case. Closing reuses it. */
   openedCase: { ticketId: string; action: "new" | "reopen" | "follow_up"; linkedTicket: string | null } | null;
-  /** Gold Cases: playbook items the agent confirmed, by "PB-2001:v3" then item id. Never customer text. */
+  /** Gold Cases: playbook items the agent confirmed, by "PB-022:v1" then item id. Never customer text. */
   playbook: Record<string, Record<string, { branch: number | null; at: string }>>;
   close: { ticketId: string; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
 }
