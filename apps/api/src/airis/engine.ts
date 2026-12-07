@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type RevealField } from "@dairis/contracts";
+import { CheckDraftResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import { AbuseOut, CaseCheckOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
@@ -362,6 +362,19 @@ export class Engine {
       }
       this.audit(actor, check.result === "blocked" ? "chat.message_blocked" : "chat.message_sent", chatId, { messageId: message?.id ?? null, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
       return SendMessageResponse.parse({ message, check });
+    });
+  }
+
+  /**
+   * POST /v1/chats/:id/messages/check: the same Airis check that send() runs, on a draft. Read-only: no message,
+   * no step change, no block state, no chat event. It audits the result, never the text. The AI service meters the call.
+   */
+  checkDraft(chatId: string, text: string, actor: string) {
+    return this.lock(chatId, async () => {
+      const chat = this.live(chatId);
+      const { confidence: _confidence, ...check } = await checkMessage(this.ctx, chat, text);
+      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length });
+      return CheckDraftResponse.parse({ chatId, text, check });
     });
   }
 
