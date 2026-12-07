@@ -136,7 +136,8 @@ test("FR2, FR4, FR6, LM5: the demo walk on Nadia (greeting warning, held waiting
   expect(merged.parts).toHaveLength(2);
   await expect(held).toContainText(merged.mergedText.split("\n")[0].slice(0, 30));
   expect(merged.mergedText).not.toContain("Let me check");
-  const tagged = thread(page).getByText("Chiew · 2 Replies Sent as 1");
+  // The warned "Hi Nadia!" folds in too, so three replies go out as one.
+  const tagged = thread(page).getByText("Chiew · 3 Replies Sent as 1");
   await expect(tagged, "the hold delivers by itself after its timer").toBeVisible({ timeout: 20_000 });
   await expect(held).toHaveCount(0);
   await expect(thread(page).getByText(merged.mergedText.split("\n")[0].slice(0, 30)).first()).toBeVisible();

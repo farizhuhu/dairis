@@ -12,7 +12,7 @@ export const PAGE_SIZE = 50;
 const ROI_TASKS = ["context_analysis", "suggest_reply"];
 
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
-const rm = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const rm = (n: number) => `${n < 0 ? "-" : ""}RM ${Math.abs(n).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const all = <T>(ctx: AppContext, q: ReturnType<typeof sql>) => ctx.db.all(q) as T[];
 
 // Seeded history never changes (the tables are append-only and the seed runs once), so its totals are worked out once per database.
@@ -222,13 +222,13 @@ export function roi(ctx: AppContext): z.infer<typeof WaRoi> {
     lines: [
       { key: "messages_avoided", label: "Messages Avoided", value: avoided, valueLabel: avoided.toLocaleString("en-MY"), drill: { log: "interventions", query: { kind: "merged_sent" } } },
       { key: "meta_saving", label: "Meta Saving", value: saving, valueLabel: rm(saving), drill: { log: "interventions", query: { kind: "merged_sent" } } },
-      { key: "llm_spend", label: "LLM Spend", value: llmSpend, valueLabel: `RM ${llmSpend.toFixed(4)}`, drill: { log: "llm-calls", query: { task: "context_analysis" } } },
+      { key: "llm_spend", label: "LLM Spend", value: llmSpend, valueLabel: rm(llmSpend), drill: { log: "llm-calls", query: { task: "context_analysis" } } },
       { key: "running_cost", label: "Running Cost", value: running, valueLabel: rm(running), drill: null },
       { key: "net_monthly", label: "Net per Month", value: netMonthly, valueLabel: rm(netMonthly), drill: null },
       { key: "dev_cost", label: "Development Cost", value: s.devCostRm, valueLabel: rm(s.devCostRm), drill: null },
-      { key: "net_benefit", label: "Net Benefit", value: benefit, valueLabel: rm(benefit), drill: null },
+      { key: "net_benefit", label: "Net Benefit to Date", value: benefit, valueLabel: rm(benefit), drill: null },
       { key: "payback", label: "Payback", value: paybackMonths ?? 0, valueLabel: paybackMonths === null ? "Not Reached" : `${paybackMonths.toFixed(1)} months`, drill: null },
-      { key: "break_even", label: "Break-Even Volume", value: breakEven ?? 0, valueLabel: breakEven === null ? "Not Reached" : `${breakEven.toLocaleString("en-MY")} Messages a Month`, drill: null },
+      { key: "break_even", label: "Break-Even Volume", value: breakEven ?? 0, valueLabel: breakEven === null ? "Not Reached" : `${breakEven.toLocaleString("en-MY")} messages a month`, drill: null },
     ],
     monthly,
     paybackMonths,

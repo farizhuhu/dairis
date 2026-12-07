@@ -136,6 +136,10 @@ describe("ROI report", () => {
     expect(line("net_monthly").value).toBeGreaterThan(500);
     expect(r.paybackMonths).toBeCloseTo(8000 / line("net_monthly").value, 1);
     expect(line("net_benefit").value).toBeCloseTo(r.monthly.reduce((a, m) => a + m.netRm, 0) - 8000, 1);
+    // still paying back the development cost: the sign goes before the currency, and money lines use 2 decimals
+    expect(line("net_benefit").label).toBe("Net Benefit to Date");
+    expect(line("net_benefit").valueLabel).toMatch(/^-RM \d{1,3}(,\d{3})*\.\d{2}$/);
+    expect(line("llm_spend").valueLabel).toMatch(/^RM \d+\.\d{2}$/);
     // the avoided share stays plausible: no more than about a quarter of the replies sent
     const o = WaOverview.parse(await get("/v1/whatsapp-cost/overview"));
     expect(o.months[3].messagesAvoided / o.months[3].serviceMessages).toBeLessThan(0.26);
@@ -148,7 +152,7 @@ describe("ROI report", () => {
     expect(be.label).toBe("Break-Even Volume");
     expect(r.breakEvenMessagesPerMonth).toBeGreaterThan(0);
     expect(be.value).toBe(r.breakEvenMessagesPerMonth);
-    expect(be.valueLabel).toBe(`${r.breakEvenMessagesPerMonth!.toLocaleString("en-MY")} Messages a Month`);
+    expect(be.valueLabel).toBe(`${r.breakEvenMessagesPerMonth!.toLocaleString("en-MY")} messages a month`);
     // December sends more than the break-even volume, which is why it pays back
     const o = WaOverview.parse(await get("/v1/whatsapp-cost/overview"));
     expect(o.months[3].serviceMessages / (6 / 31)).toBeGreaterThan(r.breakEvenMessagesPerMonth!);

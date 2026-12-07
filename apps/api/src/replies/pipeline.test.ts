@@ -177,6 +177,7 @@ describe("hold, merge and delivery", () => {
     const sent = rows.interventions().find((i) => i.kind === "merged_sent")!;
     expect(sent).toMatchObject({ rule: "greeting_only", messagesAvoided: 1 });
     expect(JSON.parse(sent.originals)).toEqual(["Hi Nadia!", "Hi Nadia, Asia Roam is RM 38 for 7 days."]);
+    expect(rows.agentMsgs()[0].tag, "the tag counts the folded greeting too").toBe("Chiew · 2 Replies Sent as 1");
   });
 
   it("debounces the same text within 2 s: nothing changes and no AI call is made", async () => {

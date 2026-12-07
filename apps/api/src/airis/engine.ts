@@ -485,8 +485,10 @@ export class Engine {
     const wa = this.ctx.scenarios.waCost;
     const folded = state.holdMeta?.greetings ?? [];
     const agent = this.agentName(chat.agentId);
-    const tag = hold.parts.length >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(hold.parts.length)) : wa.tags.afterHold.replace("{agent}", agent);
-    const avoided = hold.parts.length - 1 + folded.length;
+    // A warned greeting that folded into this message counts as one of the replies, so the tag and Messages Avoided agree.
+    const count = hold.parts.length + folded.length;
+    const tag = count >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(count)) : wa.tags.afterHold.replace("{agent}", agent);
+    const avoided = count - 1;
     patchState(this.ctx.db, chatId, { hold: null, holdMeta: null });
     const m = await this.postAgent(chatId, hold.mergedText, tag, now);
     const texts = hold.parts.map((p) => p.text);
