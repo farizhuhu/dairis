@@ -7,6 +7,8 @@ function caseWord(w: string, first: boolean): string {
   if (!core) return w;
   const up = core.toUpperCase();
   if (ACRONYMS.has(up)) return pre + up + post;
+  // Camel case ("WhatsApp", "eKYC") and codes ("DEMO-104240", "EV-2041") already carry their own casing.
+  if (/[A-Z]/.test(core.slice(1))) return w;
   const lower = core.toLowerCase();
   if (!first && SMALL.has(lower)) return pre + lower + post;
   const cap = (part: string) => part.charAt(0).toUpperCase() + part.slice(1);

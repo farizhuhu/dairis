@@ -19,6 +19,12 @@ describe("titleCase", () => {
   it("capitalises after a colon", () => {
     expect(titleCase("step one: the plan")).toBe("Step One: The Plan");
   });
+  it("leaves camel-case words and codes unchanged", () => {
+    expect(titleCase("WhatsApp")).toBe("WhatsApp");
+    expect(titleCase("DEMO-104240")).toBe("DEMO-104240");
+    expect(titleCase("EV-2041")).toBe("EV-2041");
+    expect(titleCase("sent by email")).toBe("Sent by Email");
+  });
   it("never leaves all-lowercase text", () => {
     expect(titleCase("sign in to daisy")).toBe("Sign in to Daisy");
   });
