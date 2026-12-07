@@ -24,6 +24,7 @@ Open http://localhost:5173.
 | `packages/scenarios/data/` | Chat, survey, quality and metrics scripts (YAML) |
 | `packages/contracts/` | API requests, responses and events (zod) |
 | `packages/db/` | Schema, seed and reset |
+| `tools/extract-scenarios.mjs` | Rebuilds the scenario YAML from the reference screens after a canvas change |
 | `apps/api`, `apps/web`, `apps/simulator` | The three processes |
 
 ## Status
