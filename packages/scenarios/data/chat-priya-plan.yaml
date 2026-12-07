@@ -25,6 +25,9 @@ handoverSummary: |-
   Summary: Wants to compare Postpaid 69 and Postpaid 89 before upgrading
   Intent: plan_information
   Language: English
+handoverContext:
+  openTickets: []
+  lastConversation: "No earlier contact in the last 90 days"
 journey:
   headline: 1 contact · 1 channel · Today
   contacts:

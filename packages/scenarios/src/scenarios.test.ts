@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadScenarios, reminderNameLeaks, RemindersFile } from "./index";
+import { airisTextIssues, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -98,5 +98,47 @@ describe("gold-cases.yaml", () => {
     const used = s.chats.flatMap((c) => c.steps.map((st) => (st.airis as { emotion?: string } | undefined)?.emotion)).filter(Boolean) as string[];
     expect(used.length).toBeGreaterThan(0);
     for (const m of used) expect(moods.has(m)).toBe(true);
+  });
+});
+
+describe("whatsapp-cost.yaml and the Airis text rules (FR7)", () => {
+  const s = loadScenarios();
+  const lists = replyListsOf(s.waCost);
+
+  it("loads rates, two numbers, three queues and four periods", () => {
+    expect(s.waCost.rateRm).toBe(0.0564);
+    expect(s.waCost.businessNumbers.map((n) => n.id)).toEqual(["KM-CARE", "KM-BIZ"]);
+    expect(s.waCost.periods.map((p) => p.month)).toEqual(["2026-09", "2026-10", "2026-11", "2026-12"]);
+  });
+
+  it("gives Mei Ling and Jason 2 to 3 bundled questions on a step where the agent speaks", () => {
+    for (const id of ["mei-ling-wifi", "jason-sim-abuse"]) {
+      const sc = s.chats.find((c) => c.id === id)!;
+      const withQ = sc.steps.filter((st) => st.bundledQuestions);
+      expect(withQ).toHaveLength(1);
+      expect(withQ[0].bundledQuestions!.length).toBeGreaterThanOrEqual(2);
+      expect(withQ[0].nextAgentAction).toBeTruthy();
+    }
+  });
+
+  it("gives every scenario open tickets and a last conversation line (FR1)", () => {
+    expect(s.chats.map((c) => c.handoverContext.openTickets.map((t) => t.id))).toEqual([[], ["DEMO-103655"], ["DEMO-103402"], []]);
+    for (const c of s.chats) expect(c.handoverContext.lastConversation.length).toBeGreaterThan(5);
+  });
+
+  it("accepts the shipped Airis texts", () => {
+    expect(airisTextIssues(s.chats, s.reminders, lists, s.waCost.exceptions)).toEqual([]);
+  });
+
+  it("rejects a greeting-only Airis text and a back-to-back Airis pair, but not a pair that carries a link", () => {
+    const base = structuredClone(s.chats[0]);
+    const step = base.steps.find((st) => (st.messages ?? []).some((m) => m.from === "airis"))!;
+    const own = step.messages!.find((m) => m.from === "airis")!;
+    step.messages = [{ from: "airis", text: "Hi Nadia, thanks for waiting!" }, own];
+    const issues = airisTextIssues([base], s.reminders, lists, s.waCost.exceptions);
+    expect(issues.some((i) => i.includes("greeting-only"))).toBe(true);
+    expect(issues.some((i) => i.includes("would be merged"))).toBe(true);
+    step.messages = [{ from: "airis", text: "Here is the form: https://example.test/form" }, own];
+    expect(airisTextIssues([base], s.reminders, lists, s.waCost.exceptions)).toEqual([]);
   });
 });

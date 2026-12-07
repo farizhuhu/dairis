@@ -3,6 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { z } from "zod";
+import { detectException, isGreetingOnly, nameWords, wouldMerge, type ExceptionRule, type ReplyLists } from "./replyRules.js";
+
+export * from "./replyRules.js";
+export * from "./pricing.js";
 
 /** Scenario content for the simulator, the seed and the tests. One source: packages/scenarios/data/*.yaml. */
 export const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
@@ -28,6 +32,10 @@ export const ChatScenario = z.object({
   arrivesAt: z.string(),
   closeLabel: z.string(),
   handoverSummary: z.string(),
+  /** FR1: the open tickets and the last conversation line the Agent Brief's handover block shows (docs/reply-consolidation.md section 4). */
+  handoverContext: z.object({ openTickets: z.array(z.object({ id: z.string(), label: z.string() })), lastConversation: z.string().min(1) }),
+  /** The queue (team) the chat is routed to; one of the businessNumbers queues in whatsapp-cost.yaml. */
+  queue: z.string().default("Kirana Care EN"),
   journey: z.object({ headline: z.string(), contacts: z.array(z.object({ date: z.string(), channel: z.string(), summary: z.string() })) }),
   caseCheck: z.object({ verdict: z.string(), tone: z.string(), explanation: z.string() }),
   surveyOnClose: z.object({ status: z.string(), tone: z.string(), explanation: z.string() }),
@@ -37,6 +45,8 @@ export const ChatScenario = z.object({
       trigger: z.enum(["chat_assigned", "agent_action", "airis_auto"]),
       nextAgentAction: z.string().optional(),
       agentDraft: z.string().optional(),
+      /** FR5: 2 to 3 short questions this agent turn can ask in one message. */
+      bundledQuestions: z.array(z.string().min(1)).min(2).max(3).optional(),
       messages: z.array(Msg).optional(),
       customerReplies: z.array(Msg).optional(),
       airis: z.record(z.unknown()).optional(),
@@ -231,6 +241,81 @@ export function reminderNameLeaks(r: RemindersFile, chats: ChatScenario[]): stri
   return lines.filter((l) => names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(l)));
 }
 
+// ---------- WhatsApp reply consolidation (whatsapp-cost.yaml). Shapes match packages/contracts (Reply consolidation block). ----------
+
+const Weights = z.object({ greetingOnlyOpener: z.number().min(0).max(1), waitingNoteThenAnswer: z.number().min(0).max(1), splitWithin10s: z.number().min(0).max(1), botGreetingThenMenu: z.number().min(0).max(1) });
+const ExceptionKindEnum = z.enum(["link", "document", "payment", "legal", "topic_change"]);
+
+export const WaCostFile = z.object({
+  rateRm: z.number().positive(),
+  freeAllowance: z.number().int().positive(),
+  chargingStarts: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  currency: z.string(),
+  businessNumbers: z.array(z.object({ id: z.string(), name: z.string(), number: z.string().regex(/-000\d? \d{4}$/, "simulated business numbers use the 000 block"), queues: z.array(z.string()).min(1) })).min(1),
+  periods: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), label: z.string(), period: z.enum(["baseline", "pilot", "live"]), pilotQueues: z.array(z.string()).optional(), mode: z.enum(["warn", "block"]).optional(), historyUntil: z.string().optional() })).min(1),
+  baselineLock: z.object({ lockedAt: z.string(), lockedBy: z.string(), definition: z.string() }),
+  greetingPhrases: z.array(z.string().min(1)).min(1),
+  greetingFillerWords: z.array(z.string().min(1)),
+  waitingNotePhrases: z.array(z.string().min(1)).min(1),
+  exceptions: z.array(z.object({ kind: ExceptionKindEnum, label: z.string(), enabled: z.boolean(), patterns: z.array(z.string()) })).length(5),
+  notices: z.object({
+    greetingWarning: z.object({ title: z.string(), text: z.string() }),
+    greetingBlocked: z.object({ title: z.string(), text: z.string() }),
+    waitingNote: z.object({ title: z.string(), text: z.string() }),
+    bundledQuestions: z.object({ title: z.string() }),
+    held: z.object({ title: z.string() }),
+    exceptionSent: z.object({ title: z.string() }),
+    suggestionLabel: z.string(),
+  }),
+  tags: z.object({ merged: z.string(), afterHold: z.string(), exception: z.string() }),
+  generator: z.object({
+    seed: z.number().int(),
+    conversations: z.record(z.record(z.number().int().nonnegative())),
+    patterns: Weights,
+    effect: z.object({ warnMode: Weights, blockMode: Weights }),
+    templates: z.object({ agentGreeting: z.array(z.string()).min(1), waitingNote: z.array(z.string()).min(1), answer: z.array(z.string()).min(1), followUp: z.array(z.string()).min(1), botGreeting: z.array(z.string()).min(1), botMenu: z.array(z.string()).min(1) }),
+    llm: z.object({ model: z.string(), contextAnalysisPerCustomerMessage: z.number().int().min(1), avgTokensIn: z.number().int(), avgTokensOut: z.number().int(), avgTokensCached: z.number().int(), avgFullHistoryTokens: z.number().int() }),
+  }),
+  bspInvoices: z.array(z.object({ month: z.string(), numberId: z.string(), invoiceNo: z.string().regex(/^ADA-SIM-/), billed: z.number().int().nonnegative().nullable(), amountRm: z.number().nonnegative().nullable(), variance: z.number().int().optional(), note: z.string().nullable() })),
+  settingsDefaults: z.object({ greetingMode: z.enum(["warn", "block"]), holdSeconds: z.number().int(), waitingNoteMaxHoldSeconds: z.number().int(), debounceSeconds: z.number().int(), retentionDays: z.number().int(), devCostRm: z.number(), runningCostRmPerMonth: z.number() }),
+});
+export type WaCostFile = z.infer<typeof WaCostFile>;
+
+export const replyListsOf = (w: Pick<WaCostFile, "greetingPhrases" | "greetingFillerWords" | "waitingNotePhrases">): ReplyLists => ({ greetingPhrases: w.greetingPhrases, greetingFillerWords: w.greetingFillerWords, waitingNotePhrases: w.waitingNotePhrases });
+
+/**
+ * FR7. Airis-to-customer texts (scenario steps, reminders) must not be greeting-only, and no two Airis messages that go out back to back
+ * may be ones the merge rule would join (unless one carries a link, document, payment or legal text). Returns one line per offence.
+ */
+export function airisTextIssues(chats: ChatScenario[], reminders: RemindersFile, lists: ReplyLists, exceptions: ExceptionRule[]): string[] {
+  const issues: string[] = [];
+  const names = (c: ChatScenario) => nameWords(c.customer.fullName);
+  for (const c of chats) {
+    let carry: { text: string; where: string } | null = null;
+    for (const st of c.steps) {
+      const airis = (st.messages ?? []).filter((m) => m.from === "airis");
+      (st.messages ?? []).forEach((m, i) => {
+        const where = `${c.id} step ${st.step} message ${i + 1}`;
+        if (m.from !== "airis") {
+          carry = null;
+          return;
+        }
+        if (isGreetingOnly(m.text, names(c), lists)) issues.push(`${where} is greeting-only: "${m.text}"`);
+        if (carry && wouldMerge(carry.text, m.text, exceptions)) issues.push(`${where} would be merged with ${carry.where}`);
+        carry = { text: m.text, where };
+      });
+      // A step with no customer reply leaves its last Airis message back to back with the next automatic step's first one.
+      if (!airis.length) carry = null;
+      else if ((st.customerReplies ?? []).length) carry = null;
+    }
+  }
+  for (const [k, t] of Object.entries({ final: reminders.final, closed: reminders.closed, ...Object.fromEntries(reminders.regular.map((r, i) => [`regular ${i + 1}`, r])) }))
+    if (isGreetingOnly(t, [], lists)) issues.push(`reminders.yaml ${k} is greeting-only: "${t}"`);
+  return issues;
+}
+
+const WA_COST_STAFF_TEXT = "whatsapp-cost.yaml";
+
 const read = (f: string) => parse(readFileSync(join(DATA_DIR, f), "utf8"));
 
 export function loadScenarios() {
@@ -242,9 +327,17 @@ export function loadScenarios() {
   const reminders = RemindersFile.parse(read("reminders.yaml"));
   const leaks = reminderNameLeaks(reminders, chats);
   if (leaks.length) throw new Error(`reminders.yaml must not name a customer: ${leaks.join(" | ")}`);
+  const waCost = WaCostFile.parse(read("whatsapp-cost.yaml"));
+  const queues = new Set(waCost.businessNumbers.flatMap((n) => n.queues));
+  for (const c of chats) if (!queues.has(c.queue)) throw new Error(`${c.id}: queue "${c.queue}" is not a business number queue in ${WA_COST_STAFF_TEXT}`);
+  for (const p of waCost.periods) for (const q of p.pilotQueues ?? []) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: pilot queue "${q}" is unknown`);
+  for (const q of Object.values(waCost.generator.conversations).flatMap((m) => Object.keys(m))) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: generator queue "${q}" is unknown`);
+  const issues = airisTextIssues(chats, reminders, replyListsOf(waCost), waCost.exceptions);
+  if (issues.length) throw new Error(`Airis texts break the reply rules (FR7): ${issues.join(" | ")}`);
   return {
     chats,
     reminders,
+    waCost,
     surveys: SurveyFile.parse(read("surveys.yaml")),
     quality: QualityFile.parse(read("quality.yaml")),
     metrics: MetricsFile.parse(read("metrics.yaml")),

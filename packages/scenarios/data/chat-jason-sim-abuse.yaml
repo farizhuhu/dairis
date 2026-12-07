@@ -24,6 +24,10 @@ handoverSummary: |-
   Summary: Waiting five days for a replacement SIM
   Intent: sim_delivery_status
   Language: English
+handoverContext:
+  openTickets:
+    - { id: DEMO-103402, label: "SIM · Replacement Delivery (open)" }
+  lastConversation: "4 Dec · WhatsApp self-service: checked delivery status, no agent needed"
 journey:
   headline: 3 contacts · 2 channels · 6 days
   contacts:
@@ -76,6 +80,10 @@ steps:
   - step: 2
     trigger: airis_auto
     nextAgentAction: Send
+    bundledQuestions:
+      - Is your delivery address still the one on your account?
+      - Will someone be home to receive the parcel?
+      - Would you like the tracking link here on WhatsApp?
     agentDraft: Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.
     messages:
       - from: airis

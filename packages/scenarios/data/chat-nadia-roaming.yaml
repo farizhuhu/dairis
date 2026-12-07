@@ -26,6 +26,9 @@ handoverSummary: |-
   Summary: Asked about roaming for Tokyo trip; bill RM 89.00 checked
   Intent: roaming_activation
   Language: English
+handoverContext:
+  openTickets: []
+  lastConversation: "2 Dec · Email: asked why the bill was RM 89.00; resolved (DEMO-103871)"
 journey:
   headline: 2 contacts · 2 channels · 8 days
   contacts:

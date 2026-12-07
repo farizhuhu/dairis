@@ -24,6 +24,10 @@ handoverSummary: |-
   Summary: Home WiFi drops every evening; restart already tried
   Intent: connection_fault
   Language: English
+handoverContext:
+  openTickets:
+    - { id: DEMO-103655, label: "Broadband · Intermittent Connection (disputed)" }
+  lastConversation: "5 Dec · Facebook comment: public complaint about the WiFi, redirected to WhatsApp"
 journey:
   headline: 5 contacts · 4 channels · 6 days
   contacts:
@@ -81,6 +85,9 @@ steps:
   - step: 2
     trigger: agent_action
     nextAgentAction: Send
+    bundledQuestions:
+      - Will someone be home between 10 am and 12 pm tomorrow?
+      - Is this the best number for the technician to call?
     agentDraft: The line check shows the signal dipping every evening, so a restart won’t fix it. I’ve booked a technician for tomorrow, 10 am to 12 pm.
     messages:
       - from: agent

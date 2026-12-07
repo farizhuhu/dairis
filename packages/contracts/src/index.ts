@@ -248,6 +248,11 @@ export const DraftAdvisories = z.object({
   cacheHit: z.boolean(),
 });
 export type DraftAdvisories = z.infer<typeof DraftAdvisories>;
+/**
+ * POST /v1/chats/{id}/messages/advise (body: CheckDraft): the rule-based advisories only, for the composer while the agent types.
+ * Never calls a model (LM4: typing must not cost tokens). Read-only, not audited. The full check stays POST .../messages/check.
+ */
+export const AdviseDraftResponse = z.object({ chatId: z.string(), text: z.string(), advisories: z.lazy(() => DraftAdvisories) });
 
 /** consolidation is null only when the Airis message check blocked the draft. */
 export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck, consolidation: ConsolidationOutcome.nullable().default(null) });
@@ -310,7 +315,17 @@ export const Intervention = z.object({ type: z.literal("abuse_warning"), number:
 export const AirisPanel = z.object({
   chatId: z.string(),
   step: z.number().int().nonnegative(),
-  handover: z.object({ path: z.string(), summary: z.string(), intent: z.string(), language: z.string() }).nullable(),
+  handover: z
+    .object({
+      path: z.string(),
+      summary: z.string(),
+      intent: z.string(),
+      language: z.string(),
+      /** Reply consolidation FR1 (from the scenario YAML): the customer's open tickets and a one-line summary of the last conversation. */
+      openTickets: z.array(z.object({ id: z.string(), title: z.string(), status: z.string() })).default([]),
+      lastConversation: z.string().nullable().default(null),
+    })
+    .nullable(),
   emotion: Emotion.nullable(),
   /** Title Case label of the next agent action, e.g. "Verify Identity", "Use Suggested Reply", "Send", "Use Rewrite", "Close Chat". */
   nextAgentAction: z.string().nullable(),
@@ -1636,6 +1651,8 @@ export const WaLlmCall = z.object({
   id: z.string(), at: z.string(), chatId: z.string().nullable(), task: z.string(), model: z.string(),
   tokensIn: z.number().int(), tokensOut: z.number().int(), tokensCached: z.number().int(), fullHistoryTokensEst: z.number().int().nullable(),
   cacheHit: z.boolean(), costRm: z.number(),
+  /** true for calls made in this demo run; false for the seeded pilot and December history (id prefix use-wa-). */
+  live: z.boolean().default(false),
 });
 export const WaLlmCallList = z.object({ total: z.number().int(), page: z.number().int(), pageSize: z.number().int(), items: z.array(WaLlmCall) });
 
