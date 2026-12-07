@@ -18,7 +18,7 @@ describe("demo database", () => {
   });
 
   it("seeds the expected start state", () => {
-    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 1, customers: 6, contacts: 8, tickets: 6, surveys: 4, evaluations: 6, chats: 0 });
+    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 1, customers: 7, contacts: 8, tickets: 6, surveys: 4, evaluations: 6, chats: 0 });
   });
 
   it("starts with three cases waiting for a human reviewer", () => {

@@ -56,6 +56,8 @@ export const chats = sqliteTable("chats", {
   emotion: text("emotion"),
   closeReason: text("close_reason"),
   caseAction: text("case_action"),
+  /** Step-engine bookkeeping as JSON (replies seen, verification progress, warnings, cached suggestion). Written only by the API's step engine. */
+  state: text("state").notNull().default("{}"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -93,6 +95,7 @@ export const surveys = sqliteTable("surveys", {
   ticketId: text("ticket_id").notNull(),
   customerId: text("customer_id").notNull().references(() => customers.id),
   status: text("status", { enum: ["held", "sent", "replied"] }).notNull(),
+  heldReason: text("held_reason"),
   sentAt: text("sent_at"),
   score: integer("score"),
   replyText: text("reply_text"),
@@ -151,4 +154,10 @@ export const auditEvents = sqliteTable("audit_events", {
   target: text("target"),
   payload: text("payload"),
   at: text("at").notNull(),
+});
+
+/** Display settings the administrator can change (key/value). Seeded with blinkEnabled = true. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });

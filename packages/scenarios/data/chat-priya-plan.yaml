@@ -1,0 +1,90 @@
+# Scenario C-1004: Priya Nair. Fictional customer, simulated data only.
+# Written for the concurrency test: Priya arrives while all 3 slots are busy, waits, then is assigned when a chat closes.
+id: priya-plan
+chatId: C-1004
+customer:
+  fullName: Priya Nair
+  maskedName: P•••• N.
+  initials: PN
+  phoneMasked: +60 17-••• 2290
+  phoneFull: +60 17-000 2290
+  nricMasked: 950718-20-••••
+  nricFull: 950718-20-5418
+  account:
+    Account: Kirana Postpaid 69
+    Billing Postcode: 40150 Shah Alam
+    Plan: "Postpaid 69 · 40 GB"
+needsVerify: false
+arrivesAt: 9:48
+closeLabel: Chat Closed · Resolved
+handoverSummary: |-
+  Path: Language › Main menu › Plans › Compare plans › Agent
+  Summary: Wants to compare Postpaid 69 and Postpaid 89 before upgrading
+  Intent: plan_information
+  Language: English
+journey:
+  headline: 1 contact · 1 channel · Today
+  contacts:
+    - date: Today
+      channel: WhatsApp
+      summary: Plan comparison before upgrading
+caseCheck:
+  verdict: New Case
+  tone: ok
+  explanation: |-
+    Verdict: new case.
+    Why: no earlier tickets or contacts for this customer in the last 90 days. Today’s intent is plan information only.
+    Action: open a new ticket.
+    Confidence: 97%
+surveyOnClose:
+  status: Sent by Email
+  tone: ok
+  explanation: Case resolved, so Caira emailed the survey to the customer. Caira reads the reply from the survey mailbox and links the score and comments to this case.
+steps:
+  - step: 0
+    trigger: chat_assigned
+    customerReplies:
+      - from: customer
+        text: Hi, what’s the difference between Postpaid 69 and Postpaid 89?
+    airis:
+      emotion: Calm
+    api: 'event chat.assigned { chat: "C-1004", channel: "whatsapp", waited: true } · GET /v1/customers/cus-priya/journey → airis.case_check: "new"'
+  - step: 1
+    trigger: airis_auto
+    nextAgentAction: Use Suggested Reply
+    messages:
+      - from: airis
+        text: Hi, I’m Chiew from Kirana Mobile. Thanks for waiting. I can see you’d like to compare Postpaid 69 and Postpaid 89. Are you still there?
+        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+    customerReplies:
+      - from: customer
+        text: Yes, still here.
+    airis:
+      sug: Postpaid 89 gives you 80 GB instead of 40 GB, plus 5 GB of roaming data each month. It costs RM 20 more a month.
+    api: 'POST /v1/chats/C-1004/actions { type: "pulse_check", auto: true } → 200 sent_for: "chiew"'
+  - step: 2
+    trigger: agent_action
+    nextAgentAction: Close Chat
+    messages:
+      - from: agent
+        text: Postpaid 89 gives you 80 GB instead of 40 GB, plus 5 GB of roaming data each month. It costs RM 20 more a month.
+        tag: Articulator AI · Passed By Airis
+    customerReplies:
+      - from: customer
+        text: Thanks, that’s clear. I’ll think about it.
+    airis:
+      emotion: Positive
+      scen: Plan information|96
+    api: 'POST /v1/chats/C-1004/messages → airis.check: "passed"'
+  - step: 3
+    trigger: agent_action
+    airis:
+      ticket: |-
+        Channel: WhatsApp
+        Case: New ticket DEMO-104240
+        Customer: Priya N.
+        Category: Plans › Information
+        Summary: Compared Postpaid 69 and Postpaid 89. Price and data difference explained. No change made.
+        Interaction: 5 messages attached · IMR path attached
+        Close reason: Resolved
+    api: 'POST /v1/chats/C-1004/close { reason: "resolved" } → case: { action: "new", ticket: "DEMO-104240" } · POST /v1/surveys { channel: "email" } → 202'

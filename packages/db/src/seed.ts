@@ -80,5 +80,7 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
     db.insert(s.evaluations).values({ id: q.id, source: q.ch === "Voice" ? "post_call" : "live", agentName: q.agent, channel: q.ch, finding: q.finding, rationale: q.finding, evidence: q.ev, rubricVersion: q.ch === "Voice" ? "QA-Voice v2.7" : "QA-Digital v3.2", modelVersion: "airis-reference v2.1", confidence: Number(q.conf), route: "human_reviewer", risk: "low", createdAt: DEMO_TODAY }).run();
   }
 
+  db.insert(s.settings).values({ key: "blinkEnabled", value: "true" }).run();
+
   db.insert(s.auditEvents).values({ id: "aud-seed", actor: "system", action: "db.seeded", target: "all", payload: JSON.stringify({ today: DEMO_TODAY }), at: now }).run();
 }

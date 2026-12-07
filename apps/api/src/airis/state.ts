@@ -1,0 +1,42 @@
+import { eq } from "drizzle-orm";
+import { schema } from "@dairis/db";
+import type { CaseCheckOut, HandoverOut } from "../ai/types.js";
+import type { Db } from "../context.js";
+
+/** Step-engine bookkeeping for one chat, stored as JSON in chats.state. Only the engine writes it. Tokens, never real answers. */
+export interface ChatState {
+  /** Customer replies received for the current step. */
+  replies: number;
+  verifyRequested: boolean;
+  verifyPassed: number;
+  /** Abuse warnings sent so far (0, 1 or 2). */
+  warnings: number;
+  /** An abuse-policy action is scheduled and has not run yet. */
+  policyPending: boolean;
+  supervisorAlerted: boolean;
+  suggestion: string | null;
+  handover: HandoverOut | null;
+  caseCheck: CaseCheckOut | null;
+  lastBlock: { original: string; reason: string; rewrite: string } | null;
+  close: { ticketId: string; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held"; surveyReason: string | null } | null;
+}
+
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, close: null });
+
+export function parseState(raw: string | null | undefined): ChatState {
+  try {
+    return { ...emptyState(), ...(JSON.parse(raw || "{}") as Partial<ChatState>) };
+  } catch {
+    return emptyState();
+  }
+}
+
+export const stateOf = (chat: { state: string }) => parseState(chat.state);
+
+/** Read-modify-write in one synchronous step (better-sqlite3 is synchronous, so no other write can interleave). */
+export function patchState(db: Db, chatId: string, patch: Partial<ChatState>): ChatState {
+  const row = db.select({ state: schema.chats.state }).from(schema.chats).where(eq(schema.chats.id, chatId)).get();
+  const next = { ...parseState(row?.state), ...patch };
+  db.update(schema.chats).set({ state: JSON.stringify(next) }).where(eq(schema.chats.id, chatId)).run();
+  return next;
+}

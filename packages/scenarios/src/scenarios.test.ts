@@ -4,12 +4,12 @@ import { loadScenarios } from "./index";
 describe("scenarios", () => {
   const s = loadScenarios();
 
-  it("loads the three chat scenarios in arrival order", () => {
-    expect(s.chats.map((c) => c.customer.fullName)).toEqual(["Nadia Aziz", "Tan Mei Ling", "Jason Lim"]);
+  it("loads the four chat scenarios in arrival order", () => {
+    expect(s.chats.map((c) => c.customer.fullName)).toEqual(["Nadia Aziz", "Tan Mei Ling", "Jason Lim", "Priya Nair"]);
   });
 
   it("covers new, reopened and follow-up case verdicts", () => {
-    expect(s.chats.map((c) => c.caseCheck.verdict)).toEqual(["New Case", "Reopened Case", "Follow-Up on Open Case"]);
+    expect(s.chats.map((c) => c.caseCheck.verdict)).toEqual(["New Case", "Reopened Case", "Follow-Up on Open Case", "New Case"]);
   });
 
   it("includes the two-warning abuse closure", () => {
@@ -27,7 +27,7 @@ describe("scenarios", () => {
 
   it("names every Pulse Check greeting after the signed-in agent, Chiew", () => {
     const greetings = s.chats.flatMap((c) => c.steps.flatMap((st) => st.messages ?? [])).filter((m) => m.tag?.includes("Pulse Check"));
-    expect(greetings).toHaveLength(3);
+    expect(greetings).toHaveLength(4);
     for (const g of greetings) expect(g.text).toContain("I’m Chiew");
   });
 });

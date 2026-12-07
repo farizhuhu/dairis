@@ -65,6 +65,7 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("airis.verified"), chatId: z.string(), passed: z.number(), of: z.number() }),
   z.object({ type: z.literal("airis.check"), chatId: z.string(), check: MessageCheck }),
   z.object({ type: z.literal("airis.abuse_warning"), chatId: z.string(), number: z.union([z.literal(1), z.literal(2)]) }),
+  z.object({ type: z.literal("airis.supervisor_alerted"), chatId: z.string(), reason: z.string() }),
   z.object({ type: z.literal("airis.updated"), chatId: z.string(), emotion: Emotion.optional(), caseCheck: CaseCheck.optional() }),
   z.object({ type: z.literal("chat.closed"), chatId: z.string(), reason: CloseChat.shape.reason, incidentId: z.string().optional() }),
   z.object({ type: z.literal("survey.sent"), surveyId: z.string(), ticketId: z.string() }),
@@ -181,6 +182,8 @@ export const AirisPanel = z.object({
     .object({ label: z.string(), reason: CloseChat.shape.reason, caseAction: CaseAction.nullable(), ticketId: z.string().nullable(), linkedTicket: z.string().nullable(), incidentId: z.string().nullable() })
     .nullable(),
   surveyOnClose: z.object({ status: z.string(), tone: z.string(), explanation: z.string() }).nullable(),
+  /** Added in Phase 4 (optional): the close reason the scenario's ticket draft names, so Close Chat can pre-select it. */
+  suggestedCloseReason: CloseChat.shape.reason.nullable().optional(),
 });
 export type AirisPanel = z.infer<typeof AirisPanel>;
 
