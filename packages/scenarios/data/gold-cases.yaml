@@ -16,8 +16,8 @@ staff:
     role: QA Reviewer
     team: Kirana Care EN
     permissions: [gold_case.submit, gold_case.review]
-  - id: daniel
-    name: Daniel T.
+  - id: rina
+    name: Rina K.
     role: Team Lead
     team: Kirana Care EN
     permissions: [gold_case.submit, gold_case.review]
@@ -25,47 +25,74 @@ staff:
 # Teams a Gold Case or Playbook can be scoped to. An agent sees guidance only for their own team.
 teams: [Kirana Care EN, Kirana Care BM, Kirana Business Care]
 
-# Issue categories and the scenarios within them. A chat maps to a scenario by its handover intent;
-# a ticket maps by its category.
+# Issue categories and the scenarios within them. classification is the sentence-case label the Agent Brief shows.
+# A chat is classified by the newest customer message carrying one of a scenario's cues (case-insensitive, curly quotes
+# folded; most cue hits wins, ties go to the handover intent's category, then this order); with no cue, by its handover
+# intent. A ticket maps by its category. articleId is the recommended knowledge article.
 taxonomy:
   - id: roaming
     label: Roaming
     scenarios:
       - id: roaming-activation
         label: Roaming Activation Before Travel
+        classification: Roaming activation
         intents: [roaming_activation]
+        cues: [will my data work, roaming, data abroad, overseas, add roaming]
+        articleId: KB-3102
         ticketCategories: ["Roaming › Activation"]
+      - id: roaming-price-inquiry
+        label: Roaming Price Inquiry
+        classification: Price inquiry
+        intents: [roaming_price_inquiry]
+        cues: [how much, price, cost, huge bill, big bill, expensive]
+        articleId: KB-3101
+        ticketCategories: ["Roaming › Price Inquiry"]
   - id: broadband
     label: Broadband
     scenarios:
       - id: intermittent-connection
         label: Intermittent Connection
+        classification: Intermittent connection
         intents: [connection_fault]
+        cues: [keeps dropping, dropping, disconnects, cuts out, wifi]
+        articleId: KB-3201
         ticketCategories: ["Broadband › Intermittent Connection"]
       - id: area-outage
         label: Area Outage
+        classification: Area outage
         intents: [area_outage]
+        cues: [internet is down, internet's been down, internet’s been down, outage, no connection at all]
+        articleId: KB-3202
         ticketCategories: ["Service › Outage"]
   - id: sim
     label: SIM
     scenarios:
       - id: sim-replacement-delivery
         label: SIM Replacement Delivery
+        classification: SIM delivery status
         intents: [sim_delivery_status]
+        cues: [where is my sim, my sim, courier, delivery]
+        articleId: KB-3301
         ticketCategories: ["SIM › Replacement Delivery"]
   - id: billing
     label: Billing
     scenarios:
       - id: bill-amount-query
         label: Bill Amount Query
+        classification: Bill query
         intents: [bill_query]
+        cues: [my bill was, why is my bill, bill amount, charged on my bill]
+        articleId: KB-3401
         ticketCategories: ["Billing › Bill Query", "Billing › Dispute"]
   - id: plans
     label: Plans
     scenarios:
       - id: plan-information
         label: Plan Information
+        classification: Plan information
         intents: [plan_information]
+        cues: [difference between, which plan, postpaid, plan]
+        articleId: KB-3501
         ticketCategories: ["Plans › Information", "Plan › Upgrade"]
 
 # Earlier resolved cases that seeded Gold Cases cite. Customers are the existing fictional ones.
@@ -74,9 +101,10 @@ historicalTickets:
   - { id: DEMO-102841, customerId: cus-kumar, category: "Broadband › Intermittent Connection", opened: 2026-10-03, closed: 2026-10-04 }
   - { id: DEMO-102760, customerId: cus-farid, category: "SIM › Replacement Delivery", opened: 2026-09-24, closed: 2026-09-26 }
   - { id: DEMO-102655, customerId: cus-siti, category: "Roaming › Activation", opened: 2026-09-15, closed: 2026-09-15 }
+  - { id: DEMO-102912, customerId: cus-kumar, category: "Roaming › Price Inquiry", opened: 2026-10-08, closed: 2026-10-08 }
 
 goldCases:
-  - id: GC-1001
+  - id: GC-011
     sourceType: resolved_case
     sourceRef: DEMO-102977
     versions:
@@ -104,7 +132,7 @@ goldCases:
         decidedAt: 2026-11-20T15:40:00+08:00
         decisionNote: Clear steps and a confirmed price. The customer accepted the first offer.
 
-  - id: GC-1002
+  - id: GC-012
     sourceType: authored_example
     sourceRef: null
     versions:
@@ -131,12 +159,12 @@ goldCases:
         teamScope: [Kirana Care EN, Kirana Care BM]
         submittedBy: aisyah
         submittedAt: 2026-11-22T09:30:00+08:00
-        assignedReviewer: daniel
-        decidedBy: daniel
+        assignedReviewer: rina
+        decidedBy: rina
         decidedAt: 2026-11-24T14:05:00+08:00
         decisionNote: Authored to cover longer trips. Prices checked against the December roaming sheet.
 
-  - id: GC-1003
+  - id: GC-013
     sourceType: resolved_case
     sourceRef: DEMO-102841
     versions:
@@ -164,7 +192,39 @@ goldCases:
         decidedAt: 2026-11-12T10:00:00+08:00
         decisionNote: Good diagnosis order, and the call-back closed the loop.
 
-  - id: GC-1004
+  - id: GC-014
+    sourceType: authored_example
+    sourceRef: null
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-price-inquiry
+        title: Explaining Roaming Charges
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Quote the price from the current roaming article: what it costs, for how many days and how much data.
+          Say that charging starts only when the add-on starts. Never promise there will be no extra charges.
+          Ask whether the customer wants to activate. Activate only after a clear yes.
+          If the customer declines or is unsure, do not activate. Log that the price was explained and offer to send it by email.
+        appliesWhen: A verified customer asks how much roaming costs, or worries about a large bill abroad.
+        exampleContent: |-
+          Customer: How much is it? I don't want a huge bill.
+          Agent: Asia Roam is RM 38 for 7 days with 5 GB of data. You're only charged once it starts.
+          Customer: I'll think about it first.
+          Agent: No problem. Nothing has been added to your line. I've noted that I explained the price, and I can email it to you.
+        exampleFileName: explaining-roaming-charges.md
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: aisyah
+        submittedAt: 2026-11-27T10:30:00+08:00
+        assignedReviewer: rina
+        decidedBy: rina
+        decidedAt: 2026-11-29T09:20:00+08:00
+        decisionNote: A clear worked example for price worries. Prices must still come from the current roaming article.
+
+  - id: GC-015
     sourceType: authored_example
     sourceRef: null
     versions:
@@ -189,14 +249,14 @@ goldCases:
         highlights: []
         reviewerNotes: null
         teamScope: [Kirana Care EN, Kirana Care BM]
-        submittedBy: daniel
+        submittedBy: rina
         submittedAt: 2026-11-25T11:45:00+08:00
         assignedReviewer: aisyah
         decidedBy: aisyah
         decidedAt: 2026-11-26T09:15:00+08:00
-        decisionNote: Written from the repair policy. Complements GC-1003 for when the line test fails.
+        decisionNote: Written from the repair policy. Complements GC-013 for when the line test fails.
 
-  - id: GC-1005
+  - id: GC-016
     sourceType: resolved_case
     sourceRef: DEMO-102760
     versions:
@@ -223,7 +283,7 @@ goldCases:
         decidedAt: null
         decisionNote: null
 
-  - id: GC-1006
+  - id: GC-017
     sourceType: resolved_case
     sourceRef: DEMO-103388
     versions:
@@ -244,12 +304,12 @@ goldCases:
         teamScope: [Kirana Care EN]
         submittedBy: aisyah
         submittedAt: 2026-12-01T13:30:00+08:00
-        assignedReviewer: daniel
-        decidedBy: daniel
+        assignedReviewer: rina
+        decidedBy: rina
         decidedAt: 2026-12-02T10:20:00+08:00
         decisionNote: "\"Waive the charge\" does not say who can approve a waiver or up to what amount. Add the approval limit, then resubmit."
 
-  - id: GC-1007
+  - id: GC-018
     sourceType: authored_example
     sourceRef: null
     versions:
@@ -272,8 +332,8 @@ goldCases:
         teamScope: [Kirana Care EN, Kirana Care BM]
         submittedBy: aisyah
         submittedAt: 2026-10-18T10:00:00+08:00
-        assignedReviewer: daniel
-        decidedBy: daniel
+        assignedReviewer: rina
+        decidedBy: rina
         decidedAt: 2026-10-20T16:30:00+08:00
         decisionNote: Approved for the October price sheet.
     withdrawal:
@@ -281,7 +341,7 @@ goldCases:
       at: 2026-12-02T09:00:00+08:00
       reason: Plan prices changed on 1 Dec. The example quotes the old Kirana Postpaid 69 price.
 
-  - id: GC-1008
+  - id: GC-019
     sourceType: resolved_case
     sourceRef: DEMO-102655
     versions:
@@ -302,61 +362,110 @@ goldCases:
         teamScope: [Kirana Business Care]
         submittedBy: aisyah
         submittedAt: 2026-11-13T15:00:00+08:00
-        assignedReviewer: daniel
-        decidedBy: daniel
+        assignedReviewer: rina
+        decidedBy: rina
         decidedAt: 2026-11-15T09:40:00+08:00
         decisionNote: Business Care only. Consumer agents must not apply corporate bundle rules.
 
+  - id: GC-020
+    sourceType: resolved_case
+    sourceRef: DEMO-102912
+    versions:
+      - version: 1
+        status: pending_review
+        categoryId: roaming
+        scenarioId: roaming-price-inquiry
+        title: "Bill Worry Before a Work Trip: Compare 7D and 30D Costs"
+        recommendedHandling: |-
+          Verify identity with the three approved checks before discussing the account.
+          Ask how long the trip is, then compare the cost of Asia Roam 7D and Asia Roam 30D for that length.
+          Say that charging starts only when the add-on starts.
+          Activate only after the customer clearly agrees.
+        appliesWhen: A customer travelling for work asks which roaming add-on costs less for their trip.
+        exampleContent: null
+        exampleFileName: null
+        highlights: []
+        reviewerNotes: null
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        submittedBy: chiew
+        submittedAt: 2026-12-05T15:40:00+08:00
+        assignedReviewer: aisyah
+        decidedBy: null
+        decidedAt: null
+        decisionNote: null
+
 playbooks:
-  - id: PB-2001
+  - id: PB-021
     versions:
       - version: 1
         status: approved
         categoryId: roaming
         scenarioId: roaming-activation
         title: Roaming Activation Before Travel
-        goldCaseIds: [GC-1001, GC-1002]
+        goldCaseIds: [GC-011, GC-012]
         appliesWhen: A customer travelling within Asia asks whether their data will work abroad, or asks to add roaming.
+        notice: Activate only after the customer clearly agrees.
         verify:
           - id: v1
-            text: Identity verified with the three approved checks
+            text: Verify identity
+            doneLabel: Identity verified
+            detail: Use the three approved checks before discussing the account.
+            articleId: null
             signal: { kind: identity_verified }
           - id: v2
-            text: Destination and travel dates confirmed
+            text: Confirm the destination and travel dates
+            doneLabel: Travel dates confirmed
+            detail: Ask where the customer is going and when they leave and return.
+            articleId: null
             signal: { kind: customer_said, any: [tokyo, japan, bangkok, travel, trip, next week] }
           - id: v3
-            text: No roaming add-on is already active on the line
+            text: Check that no roaming add-on is already active
+            doneLabel: No add-on active
+            detail: Look at the line's add-ons in Daisy before offering a new one.
+            articleId: null
             signal: { kind: agent_confirms }
         steps:
           - id: s1
-            text: Ask how long the trip is and offer the matching add-on
+            text: Offer the add-on that matches the trip length
+            doneLabel: Add-on offered
+            detail: Use the current roaming article for the add-ons and their prices.
+            articleId: KB-3102
             kind: decision
             branches:
               - when: The trip is 7 days or less
-                then: Offer Asia Roam 7D, RM 38 for 7 days with 5 GB of data
-                goldCaseIds: [GC-1001]
+                then: Offer Asia Roam 7D
+                goldCaseIds: [GC-011]
               - when: The trip is longer than 7 days
-                then: Offer Asia Roam 30D, RM 98 for 30 days with 20 GB of data
-                goldCaseIds: [GC-1002]
+                then: Offer Asia Roam 30D
+                goldCaseIds: [GC-012]
             signal: { kind: agent_confirms }
             stpCandidate: false
             stpNote: null
           - id: s2
-            text: State the price and that charging starts only when the add-on starts
+            text: Explain price and when charges begin
+            doneLabel: Price explained
+            detail: Check the current Japan roaming article. Say that charging starts only when the add-on starts.
+            articleId: KB-3101
             kind: step
             branches: []
-            signal: { kind: agent_said, any: [RM 38, RM 98, charged once] }
+            signal: { kind: agent_said, any: [RM 38 for 7 days, RM 98 for 30 days] }
             stpCandidate: false
             stpNote: null
           - id: s3
-            text: Schedule the add-on from the departure date and confirm the start date in the chat
+            text: Schedule the add-on from the departure date once the customer agrees
+            doneLabel: Add-on scheduled
+            detail: Schedule it in Daisy yourself, then confirm the start date in the chat.
+            articleId: null
             kind: step
             branches: []
             signal: { kind: agent_confirms }
             stpCandidate: true
             stpNote: Test against the provisioning sandbox before any automation is considered.
           - id: s4
-            text: Open the case and record the add-on and its start date
+            text: Log the outcome
+            doneLabel: Outcome logged
+            detail: Open the case and record the add-on and its start date.
+            articleId: null
             kind: step
             branches: []
             signal: { kind: case_opened }
@@ -370,39 +479,111 @@ playbooks:
             topic: Which roaming add-on to offer
             stepId: s1
             options:
-              - { goldCaseId: GC-1001, sourceType: resolved_case, action: "Offer Asia Roam 7D" }
-              - { goldCaseId: GC-1002, sourceType: authored_example, action: "Offer Asia Roam 30D" }
+              - { goldCaseId: GC-011, sourceType: resolved_case, action: "Offer Asia Roam 7D" }
+              - { goldCaseId: GC-012, sourceType: authored_example, action: "Offer Asia Roam 30D" }
         submittedBy: aisyah
         submittedAt: 2026-11-26T15:10:00+08:00
-        assignedReviewer: daniel
-        decidedBy: daniel
+        assignedReviewer: rina
+        decidedBy: rina
         decidedAt: 2026-11-28T11:05:00+08:00
         decisionNote: Both trip lengths are covered, and each path cites its Gold Case.
+
+  # Recommended for Nadia once she asks the price. GC-019 is Business Care only, so Chiew's view hides it (1 approved Gold Case).
+  - id: PB-022
+    versions:
+      - version: 1
+        status: approved
+        categoryId: roaming
+        scenarioId: roaming-price-inquiry
+        title: Roaming Price Inquiry
+        goldCaseIds: [GC-014, GC-019]
+        appliesWhen: A customer asks how much roaming costs, or worries about a large bill abroad.
+        notice: Proceed with activation only after consent.
+        verify:
+          - id: v1
+            text: Verify identity
+            doneLabel: Identity verified
+            detail: Use the three approved checks before discussing the account.
+            articleId: null
+            signal: { kind: identity_verified }
+        steps:
+          - id: s1
+            text: Explain price and when charges begin
+            doneLabel: Price explained
+            detail: Check the current Japan roaming article. Quote the price from it, and never promise there will be no extra charges.
+            articleId: KB-3101
+            kind: step
+            branches: []
+            signal: { kind: agent_said, any: [RM 38 for 7 days, RM 98 for 30 days] }
+            stpCandidate: false
+            stpNote: null
+          - id: s2
+            text: Confirm whether the customer wants activation
+            doneLabel: Activation decision recorded
+            detail: Ask the customer directly. Activate only after a clear yes.
+            articleId: null
+            kind: decision
+            branches:
+              - when: The customer clearly agrees
+                then: Activate Asia Roam in Daisy from the departure date, then confirm the start date in the chat
+                goldCaseIds: [GC-014]
+              - when: The customer declines or is not sure
+                then: Do not activate. Tell the customer nothing has been added, and offer to send the price by email
+                goldCaseIds: [GC-014]
+            signal: { kind: customer_said, any: [go ahead, yes please, please add, sign me up, no thanks, not now, maybe later, think about it] }
+            stpCandidate: true
+            stpNote: Activation after consent could be tested for straight-through processing later. It is not automated.
+          - id: s3
+            text: Log the outcome
+            doneLabel: Outcome logged
+            detail: Open the case and record the price given and whether the customer agreed to activation.
+            articleId: null
+            kind: step
+            branches: []
+            signal: { kind: case_opened }
+            stpCandidate: false
+            stpNote: null
+        escalateWhen: Escalate to the Billing team if the customer disputes an earlier roaming charge.
+        closeWhen: Close as Resolved once the customer has the price and the outcome is logged.
+        teamScope: [Kirana Care EN, Kirana Care BM]
+        resolvedDifferences: []
+        submittedBy: aisyah
+        submittedAt: 2026-11-29T14:00:00+08:00
+        assignedReviewer: rina
+        decidedBy: rina
+        decidedAt: 2026-12-01T10:30:00+08:00
+        decisionNote: Consent comes before activation, and the decline path logs the outcome.
 
 # Mock provider answers for task playbook_draft. Matched on the set of linked Gold Case ids (order ignored).
 # Any other set gets the fallback built from playbookDraftDefaults (see docs/gold-cases.md).
 playbookDrafts:
-  - goldCaseIds: [GC-1003, GC-1004]
+  - goldCaseIds: [GC-013, GC-015]
     confidence: 0.86
     draft:
       categoryId: broadband
       scenarioId: intermittent-connection
       title: Intermittent Connection on All Devices
-      goldCaseIds: [GC-1003, GC-1004]
+      goldCaseIds: [GC-013, GC-015]
       appliesWhen: The connection drops several times a day on all devices and no area outage is reported.
       verify:
         - id: v1
-          text: Identity verified with the three approved checks
+          text: Verify identity
+          doneLabel: Identity verified
           signal: { kind: identity_verified }
         - id: v2
-          text: When the drops happen and whether all devices are affected
+          text: Ask when the drops happen and whether all devices are affected
+          doneLabel: Drop pattern noted
           signal: { kind: customer_said, any: [keeps dropping, every evening, every night, all devices, drops] }
         - id: v3
-          text: No area outage is reported for the customer's area
+          text: Check that no area outage is reported for the customer's area
+          doneLabel: No area outage
+          articleId: KB-3202
           signal: { kind: agent_confirms }
       steps:
         - id: s1
           text: Run a line test from the Fibre tools while the customer waits
+          doneLabel: Line test run
+          articleId: KB-3201
           kind: step
           branches: []
           signal: { kind: agent_said, any: [line test, line check] }
@@ -410,26 +591,31 @@ playbookDrafts:
           stpNote: null
         - id: s2
           text: Act on the line test result
+          doneLabel: Line test result acted on
+          articleId: KB-3201
           kind: decision
           branches:
             - when: ""
               then: Reset the line remotely and ask the customer to restart the router, then monitor for 24 hours
-              goldCaseIds: [GC-1003]
+              goldCaseIds: [GC-013]
             - when: ""
               then: Do not reset the line. Book a technician within 48 hours and give the time window
-              goldCaseIds: [GC-1004]
+              goldCaseIds: [GC-015]
           signal: { kind: agent_confirms }
           stpCandidate: false
           stpNote: null
         - id: s3
           text: Tell the customer what happens next, a call-back time or the technician's time window
+          doneLabel: Next contact agreed
           kind: step
           branches: []
           signal: { kind: agent_said, any: [call you back, booked a technician] }
           stpCandidate: false
           stpNote: null
         - id: s4
-          text: Open the case and record the line test result
+          text: Log the outcome
+          doneLabel: Outcome logged
+          detail: Open the case and record the line test result.
           kind: step
           branches: []
           signal: { kind: case_opened }
@@ -442,10 +628,92 @@ playbookDrafts:
         topic: What to do after the line test
         stepId: s2
         options:
-          - { goldCaseId: GC-1003, sourceType: resolved_case, action: "Reset the line remotely, then monitor for 24 hours" }
-          - { goldCaseId: GC-1004, sourceType: authored_example, action: "Book a technician within 48 hours" }
+          - { goldCaseId: GC-013, sourceType: resolved_case, action: "Reset the line remotely, then monitor for 24 hours" }
+          - { goldCaseId: GC-015, sourceType: authored_example, action: "Book a technician within 48 hours" }
 
 playbookDraftDefaults:
   verifyIdentity: Identity verified with the three approved checks
   escalateWhen: Escalate to a team lead if the customer disputes the outcome, or if these steps do not resolve the issue.
   closeWhen: Close as Resolved once the customer confirms the issue is fixed.
+
+# Approved knowledge articles: the source for policy and pricing. Read only in the demo; the current approved version is served.
+knowledgeArticles:
+  - id: KB-3101
+    title: "Japan Roaming: Prices and Charging"
+    version: 4
+    approvedAt: 2026-12-01T09:00:00+08:00
+    owner: Roaming Product Team
+    scenarioIds: [roaming-price-inquiry, roaming-activation]
+    summary: Current Asia Roam prices for Japan, and when charging starts.
+    points:
+      - "Asia Roam 7D: RM 38 for 7 days with 5 GB of data."
+      - "Asia Roam 30D: RM 98 for 30 days with 20 GB of data."
+      - Charging starts only when the add-on starts on the chosen date. Nothing is charged when it is booked.
+      - Calls and SMS are not included and are charged at Japan roaming rates.
+      - Activate only after the customer clearly agrees.
+  - id: KB-3102
+    title: Activating Roaming Before Travel
+    version: 2
+    approvedAt: 2026-11-20T09:00:00+08:00
+    owner: Roaming Product Team
+    scenarioIds: [roaming-activation]
+    summary: How to choose and schedule a roaming add-on before the customer travels.
+    points:
+      - Verify identity before discussing the account.
+      - Check that no roaming add-on is already active on the line.
+      - Asia Roam 7D suits trips of 7 days or less. Asia Roam 30D suits longer trips.
+      - Schedule the add-on from the departure date. Activate only after the customer clearly agrees.
+  - id: KB-3201
+    title: Fibre Line Tests and Technician Visits
+    version: 3
+    approvedAt: 2026-11-15T09:00:00+08:00
+    owner: Fibre Operations
+    scenarioIds: [intermittent-connection]
+    summary: How to run a line test and when to book a technician.
+    points:
+      - Run the line test from the Fibre tools while the customer waits.
+      - If the line test passes, reset the line remotely and ask the customer to restart the router.
+      - If the line test shows a fault, do not reset the line. Book a technician within 48 hours.
+      - Line repairs are free. A service rebate applies automatically after 48 hours.
+  - id: KB-3202
+    title: "Area Outages: What to Tell Customers"
+    version: 2
+    approvedAt: 2026-11-10T09:00:00+08:00
+    owner: Network Operations
+    scenarioIds: [area-outage]
+    summary: How to confirm an outage and keep the customer informed.
+    points:
+      - Check the outage map for the customer's area before troubleshooting.
+      - Share the expected restoration time from the outage record, not a guess.
+      - Offer a call-back once the service is restored.
+  - id: KB-3301
+    title: Replacement SIM Delivery Times
+    version: 2
+    approvedAt: 2026-11-18T09:00:00+08:00
+    owner: Logistics
+    scenarioIds: [sim-replacement-delivery]
+    summary: Delivery times for replacement SIMs and what to do when one is late.
+    points:
+      - Standard delivery takes 2 to 3 working days.
+      - Share the courier tracking link from the order record.
+      - If delivery is late, offer a store pickup.
+  - id: KB-3401
+    title: Reading the Monthly Bill
+    version: 5
+    approvedAt: 2026-11-25T09:00:00+08:00
+    owner: Billing Operations
+    scenarioIds: [bill-amount-query]
+    summary: How to explain each line item on the monthly bill.
+    points:
+      - Open the bill and explain each line item in plain words.
+      - Waivers need a team lead's approval.
+  - id: KB-3501
+    title: "Postpaid Plans: December Price Sheet"
+    version: 1
+    approvedAt: 2026-12-01T09:00:00+08:00
+    owner: Plans Product Team
+    scenarioIds: [plan-information]
+    summary: Current postpaid plans and prices from 1 Dec.
+    points:
+      - Compare at most two plans, starting with the one that fits the customer's data use.
+      - Quote the monthly price and the contract length together.

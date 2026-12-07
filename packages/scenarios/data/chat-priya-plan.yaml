@@ -17,6 +17,9 @@ customer:
 needsVerify: false
 arrivesAt: 9:48
 closeLabel: Chat Closed · Resolved
+# Agent Brief "Now" line for each Gold Case scenario this chat can be classified as (packages/scenarios/data/gold-cases.yaml).
+briefTopics:
+  plan-information: Comparing postpaid plans
 handoverSummary: |-
   Path: Language › Main menu › Plans › Compare plans › Agent
   Summary: Wants to compare Postpaid 69 and Postpaid 89 before upgrading

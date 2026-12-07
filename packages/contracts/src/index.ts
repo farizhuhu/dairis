@@ -238,8 +238,8 @@ export const AirisPanel = z.object({
   suggestedCloseReason: CloseChat.shape.reason.nullable().optional(),
   /** Workbench Option 1: the case opened for this chat through POST /v1/chats/{id}/case, if any. Closing reuses it. */
   openedCase: z.object({ ticketId: z.string(), action: CaseAction, status: TicketStatus }).nullable().optional(),
-  /** Gold Cases: approved guidance for this chat's scenario within the agent's team scope. See AgentGuidance below. */
-  guidance: z.lazy(() => AgentGuidance).nullable().optional(),
+  /** Proactive playbook guidance: the Agent Brief at the top of the Airis column. See AgentBrief below. */
+  brief: z.lazy(() => AgentBrief).nullable().optional(),
 });
 export type AirisPanel = z.infer<typeof AirisPanel>;
 
@@ -1126,8 +1126,11 @@ export type GoldQueueItem = z.infer<typeof GoldQueueItem>;
 // ---------- Playbooks ----------
 
 /**
- * How Daisy can tell an item is done. identity_verified and case_opened come from trusted system data; customer_said and agent_said
- * from the conversation (any keyword, case-insensitive); agent_confirms means Daisy cannot verify it, so the agent is asked to confirm.
+ * How Daisy can tell an item is done. Only verified system data or the agent's confirmation completes an item:
+ * - identity_verified, case_opened: trusted system data.
+ * - agent_said: any keyword in a reply the agent SENT (it passed the Airis check and is on record), so it counts as system data.
+ * - customer_said: never completes an item on its own. Daisy shows the matching customer line as a suggestion and the agent confirms.
+ * - agent_confirms: Daisy cannot verify it, so the agent is asked to confirm. Decision steps always need the agent to choose a path.
  */
 export const PlaybookSignal = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("identity_verified") }),
@@ -1138,7 +1141,13 @@ export const PlaybookSignal = z.discriminatedUnion("kind", [
 ]);
 export type PlaybookSignal = z.infer<typeof PlaybookSignal>;
 
-export const PlaybookCheck = z.object({ id: z.string(), text: z.string().trim().min(3).max(200), signal: PlaybookSignal });
+/** Shared by checks and steps. doneLabel is the short "So far" wording ("Identity verified"); detail is the instruction shown on the current step; articleId names the knowledge article for policy and pricing. */
+const ItemExtras = {
+  doneLabel: z.string().trim().max(80).nullable().default(null),
+  detail: z.string().trim().max(400).nullable().default(null),
+  articleId: z.string().nullable().default(null),
+};
+export const PlaybookCheck = z.object({ id: z.string(), text: z.string().trim().min(3).max(200), signal: PlaybookSignal, ...ItemExtras });
 export const PlaybookBranch = z.object({ when: z.string().trim().min(3, "Say when this path applies").max(200), then: z.string().trim().min(3).max(300), goldCaseIds: z.array(z.string()) });
 export const PlaybookStep = z.object({
   id: z.string(),
@@ -1150,6 +1159,7 @@ export const PlaybookStep = z.object({
   /** Flagged by a reviewer for later straight-through-processing tests. Never authorises automated execution. */
   stpCandidate: z.boolean(),
   stpNote: z.string().max(300).nullable(),
+  ...ItemExtras,
 });
 export type PlaybookStep = z.infer<typeof PlaybookStep>;
 
@@ -1171,6 +1181,8 @@ export const PlaybookContent = z.object({
     .refine((steps) => steps.every((s) => (s.kind === "decision" ? s.branches.length >= 2 : s.branches.length === 0)), { message: "A decision point needs two or more paths; a step has none" }),
   escalateWhen: z.string().trim().min(10).max(600),
   closeWhen: z.string().trim().min(10).max(600),
+  /** One short guardrail shown under the checklist, e.g. "Proceed with activation only after consent." */
+  notice: z.string().trim().max(200).nullable().default(null),
   teamScope: z.array(z.string()).min(1),
 });
 export type PlaybookContent = z.infer<typeof PlaybookContent>;
@@ -1258,10 +1270,17 @@ export const PlaybookDetail = PlaybookSummary.extend({
 });
 export type PlaybookDetail = z.infer<typeof PlaybookDetail>;
 
-// ---------- Agent Assist ----------
+// ---------- Agent Assist: Agent Brief, opened playbook, Gold Case references, knowledge ----------
 
-/** A citation in the guidance card. A real case is labelled as such; an authored example never implies a real customer outcome. */
-export const GuidanceCitation = z.object({
+/** An approved knowledge article (the source for policy and pricing). Seeded in gold-cases.yaml; read only. */
+export const KnowledgeArticleRef = z.object({ id: z.string(), title: z.string(), version: z.number().int(), approvedAt: z.string() });
+export type KnowledgeArticleRef = z.infer<typeof KnowledgeArticleRef>;
+/** GET /v1/knowledge/{id} (signed in). Only the current approved version is served. */
+export const KnowledgeArticle = KnowledgeArticleRef.extend({ owner: z.string(), summary: z.string(), points: z.array(z.string()), scenarioIds: z.array(z.string()) });
+export type KnowledgeArticle = z.infer<typeof KnowledgeArticle>;
+
+/** A Gold Case reference under an opened playbook. Only approved cases inside the agent's team scope are ever listed. */
+export const GoldReference = z.object({
   goldCaseId: z.string(),
   version: z.number().int(),
   title: z.string(),
@@ -1269,60 +1288,123 @@ export const GuidanceCitation = z.object({
   /** "Real Resolved Case · DEMO-102977", "Real QA Reviewed Call · EV-88067" or "Worked Example · Authored, Not a Real Customer Outcome". */
   sourceLabel: z.string(),
   realCase: z.boolean(),
-  recommendedHandling: z.string(),
-  appliesWhen: z.string(),
 });
-export type GuidanceCitation = z.infer<typeof GuidanceCitation>;
+export type GoldReference = z.infer<typeof GoldReference>;
 
 export const ChecklistItemState = z.object({
   id: z.string(),
+  /** 1, 2, 3 ... across checks then steps, as shown. */
+  number: z.number().int().positive(),
   section: z.enum(["verify", "step"]),
-  order: z.number().int(),
   text: z.string(),
   kind: z.enum(["check", "step", "decision"]),
+  /** The instruction shown when this is the current step. */
+  detail: z.string().nullable(),
+  article: KnowledgeArticleRef.nullable(),
   branches: z.array(z.object({ when: z.string(), then: z.string() })),
-  /** next: the first item not done. confirm: next, and Daisy cannot verify it, so the agent is asked to confirm. */
+  /** done shows as Completed; next and confirm as Current Step (confirm: the agent must confirm or choose a path); pending as Pending. */
   status: z.enum(["done", "next", "confirm", "pending"]),
-  /** How it was satisfied: from the conversation, from trusted system data, or confirmed by the agent. */
-  doneBy: z.enum(["conversation", "system", "agent"]).nullable(),
-  /** e.g. 'Customer: "I'm going to Tokyo next week"' or "Identity verified · 3 of 3 checks". */
+  /** Only system data or the agent completes an item. */
+  doneBy: z.enum(["system", "agent"]).nullable(),
+  /** e.g. "Identity verified · 3 of 3 checks" or 'In your sent reply: "Asia Roam is RM 38 ..."'. */
   evidence: z.string().nullable(),
-  /** The branch the agent chose at a decision point. */
+  /** customer_said only: what Daisy saw, for the agent to confirm, e.g. 'Customer said: "Please go ahead!"'. Never completes the item. */
+  suggestion: z.string().nullable(),
   chosenBranch: z.number().int().nullable(),
-  /** True when the signal is agent_confirms (Daisy cannot check it). */
   needsAgentConfirmation: z.boolean(),
-  /** Where Daisy will look, done or not: conversation (customer_said, agent_said), system (identity_verified, case_opened) or agent (agent_confirms, decisions). */
+  /** Where Daisy looks: system (identity_verified, case_opened, agent_said), conversation (customer_said: suggestion, the agent confirms), agent (agent_confirms, decisions). */
   checkSource: z.enum(["conversation", "system", "agent"]),
   stpCandidate: z.boolean(),
 });
 export type ChecklistItemState = z.infer<typeof ChecklistItemState>;
 
-export const PlaybookGuidance = z.object({
+/**
+ * AirisPanel.brief: the Agent Brief. Now / So far / Next, the recommended knowledge article and at most one recommended playbook.
+ * Classification: the newest customer message that carries a scenario cue decides; otherwise the handover intent; otherwise none.
+ * The recommendation changes only when a newer customer message points to a different scenario, so it does not resurface on every message.
+ */
+export const AgentBrief = z.object({
+  /** e.g. "Tokyo roaming price inquiry": the chat's briefTopics line for the scenario, else the classification label. */
+  now: z.string(),
+  /** Short done items, e.g. ["Identity verified"]. Empty when nothing is done yet. */
+  soFar: z.array(z.string()),
+  /** The recommended playbook's current step when one matches; else Airis's next action. */
+  next: z.object({ text: z.string(), source: z.enum(["playbook", "airis"]) }).nullable(),
+  classification: z
+    .object({
+      categoryId: z.string(),
+      scenarioId: z.string(),
+      /** Sentence case, e.g. "Price inquiry". */
+      label: z.string(),
+      /** strong: a customer message cue or the handover intent. Only strong matches recommend a playbook. */
+      strength: z.enum(["strong", "weak"]),
+      /** e.g. 'Customer said: "How much is it? I don't want a huge bill."' */
+      basis: z.string().nullable(),
+    })
+    .nullable(),
+  article: KnowledgeArticleRef.nullable(),
+  /** At most one. null when there is no strong match or no approved, live playbook in the agent's scope. */
+  playbook: z
+    .object({
+      playbookId: z.string(),
+      version: z.number().int(),
+      title: z.string(),
+      /** Approved linked Gold Cases the agent can access. */
+      goldCaseCount: z.number().int().nonnegative(),
+      progress: z.object({ done: z.number().int(), of: z.number().int() }),
+    })
+    .nullable(),
+  /** "PB-022:v1" while the recommendation stands; the web app marks the row as new only when this changes. */
+  recommendationKey: z.string().nullable(),
+});
+export type AgentBrief = z.infer<typeof AgentBrief>;
+
+/**
+ * GET /v1/chats/{id}/playbooks/{playbookId}: the opened playbook for this chat (progress is per chat). 404 when the playbook is not
+ * approved, is suspended or is outside the assigned agent's team scope. applies is false when the conversation has moved to another scenario.
+ */
+export const PlaybookRun = z.object({
+  chatId: z.string(),
   playbookId: z.string(),
   version: z.number().int(),
   title: z.string(),
+  categoryLabel: z.string(),
+  scenarioLabel: z.string(),
   appliesWhen: z.string(),
-  /** The next applicable item (verify checks first, then steps in order). null when all are done. */
-  next: ChecklistItemState.nullable(),
-  /** The full checklist, for Expand. */
+  applies: z.boolean(),
+  /** e.g. "This playbook may no longer apply. Airis now reads the conversation as: Billing question." */
+  appliesNote: z.string().nullable(),
+  notice: z.string().nullable(),
   items: z.array(ChecklistItemState),
+  current: ChecklistItemState.nullable(),
   progress: z.object({ done: z.number().int(), of: z.number().int() }),
   escalateWhen: z.string(),
   closeWhen: z.string(),
-  citations: z.array(z.object({ goldCaseId: z.string(), sourceType: GoldCaseSource, sourceLabel: z.string() })),
-  /** Always false. */
+  references: z.array(GoldReference),
+  /** Always false: playbooks are advisory. */
   automationAuthorised: z.literal(false),
 });
-export type PlaybookGuidance = z.infer<typeof PlaybookGuidance>;
+export type PlaybookRun = z.infer<typeof PlaybookRun>;
 
-/** AirisPanel.guidance: approved, live guidance for the chat's scenario within the signed-in agent's team scope. Withdrawn or suspended items never appear. */
-export const AgentGuidance = z.object({
+/**
+ * GET /v1/chats/{id}/gold-cases/{goldCaseId}: the approved, redacted Gold Case shown inside Airis. 404 "This Gold Case is not available"
+ * when it is not approved or not in the assigned agent's team scope. Audited gold_case.viewed.
+ */
+export const AssistGoldCase = GoldReference.extend({
   categoryLabel: z.string(),
   scenarioLabel: z.string(),
-  goldCases: z.array(GuidanceCitation),
-  playbook: PlaybookGuidance.nullable(),
+  appliesWhen: z.string(),
+  recommendedHandling: z.string(),
+  exampleContent: z.string().nullable(),
+  highlightedTurns: z.array(GoldTurn),
+  approvedBy: z.string(),
+  approvedAt: z.string(),
+  /** "Use the current approved article for policy and pricing: Japan Roaming: Prices and Charging." */
+  policyNote: z.string(),
+  article: KnowledgeArticleRef.nullable(),
 });
-export type AgentGuidance = z.infer<typeof AgentGuidance>;
+export type AssistGoldCase = z.infer<typeof AssistGoldCase>;
 
-/** POST /v1/chats/{id}/playbook/confirm: the agent confirms an item Daisy cannot verify, or picks the path at a decision point. Returns the panel. Audited playbook.item_confirmed. */
-export const ConfirmPlaybookItem = z.object({ itemId: z.string(), branch: z.number().int().nonnegative().optional() });
+/** POST /v1/chats/{id}/playbook/confirm: the agent confirms an item or picks the path at a decision point. Audited playbook.item_confirmed. */
+export const ConfirmPlaybookItem = z.object({ playbookId: z.string(), itemId: z.string(), branch: z.number().int().nonnegative().optional() });
+export const ConfirmPlaybookResponse = z.object({ chatId: z.string(), panel: z.lazy(() => AirisPanel), run: PlaybookRun });

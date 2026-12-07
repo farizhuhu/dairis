@@ -16,6 +16,9 @@ customer:
 needsVerify: false
 arrivesAt: 9:46
 closeLabel: Chat Closed by Airis · Abuse Policy
+# Agent Brief "Now" line for each Gold Case scenario this chat can be classified as (packages/scenarios/data/gold-cases.yaml).
+briefTopics:
+  sim-replacement-delivery: Late replacement SIM delivery
 handoverSummary: |-
   Path: Language › Main menu › SIM › Replacement status › Agent
   Summary: Waiting five days for a replacement SIM

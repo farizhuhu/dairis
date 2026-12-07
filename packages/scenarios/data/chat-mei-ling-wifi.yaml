@@ -16,6 +16,9 @@ customer:
 needsVerify: false
 arrivesAt: 9:44
 closeLabel: Chat Closed · Case Open, Technician Booked
+# Agent Brief "Now" line for each Gold Case scenario this chat can be classified as (packages/scenarios/data/gold-cases.yaml).
+briefTopics:
+  intermittent-connection: Evening WiFi drops, third contact this week
 handoverSummary: |-
   Path: Language › Main menu › Broadband › Connection help › Agent
   Summary: Home WiFi drops every evening; restart already tried

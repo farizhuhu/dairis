@@ -13,7 +13,7 @@ authorised person, managed in one library and shown to agents in Agent Assist. S
 |---|---|---|---|---|
 | chiew | Chiew | Agent | gold_case.submit | yes (maxSlots 3, as today) |
 | aisyah | Aisyah R. | QA Reviewer | gold_case.submit, gold_case.review | no (maxSlots 0, offline) |
-| daniel | Daniel T. | Team Lead | gold_case.submit, gold_case.review | no (maxSlots 0, offline) |
+| rina | Rina K. | Team Lead | gold_case.submit, gold_case.review | no (maxSlots 0, offline) |
 
 - `agents` gains `role TEXT NOT NULL DEFAULT 'Agent'` and `permissions TEXT NOT NULL DEFAULT '[]'` (JSON array). The seed reads `staff:` from YAML.
 - `POST /v1/auth/demo { mode, agentId? }` signs in as that person (default chiew; 404 unknown). Audited `auth.demo_signed_in` with `{ mode, agentId }`.
@@ -24,13 +24,13 @@ authorised person, managed in one library and shown to agents in Agent Assist. S
 - 403 messages, word for word:
   - no submit permission: `You do not have permission to submit Gold Cases`
   - no review permission: `You do not have permission to review Gold Cases`
-  - deciding someone else's assignment: `This is assigned to <Name>. Only the assigned reviewer can decide it.`
+  - deciding someone else's assignment: `This is assigned to <Name> for review. Only the assigned reviewer can decide it.`
   - deciding your own submission: `You submitted this. A different authorised reviewer must approve it.`
 
 ## 2. Routing and the two-person rule
 
 - Every submission, revision and playbook version is assigned to the **first person in `staff:` order who holds `gold_case.review` and did not submit that version**.
-  Chiew's go to Aisyah. Aisyah's go to Daniel. Daniel's go to Aisyah. If nobody qualifies: 409 `No other authorised reviewer is available`.
+  Chiew's go to Aisyah. Aisyah's go to Rina. Rina's go to Aisyah. If nobody qualifies: 409 `No other authorised reviewer is available`.
 - Only the assigned reviewer may approve or return. The submitter can never decide their own version (checked even if routing changes).
 - A QA score, however high, never creates or approves anything. Nomination is always a person's action, and approval is always a second person's.
 - Withdrawal: any `gold_case.review` holder may withdraw an approved item, with a reason. Withdrawal only removes guidance, so it needs no second approver.
@@ -40,12 +40,12 @@ authorised person, managed in one library and shown to agents in Agent Assist. S
 Tables (both `schema.ts` and `ddl.ts`):
 
 ```
-gold_cases          (id PK 'GC-1001', source_type CHECK qa_interaction|resolved_case|authored_example, source_ref TEXT NULL,
+gold_cases          (id PK 'GC-011', source_type CHECK qa_interaction|resolved_case|authored_example, source_ref TEXT NULL,
                      status CHECK pending_review|approved|returned|withdrawn, live_version INTEGER NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL)
 gold_case_versions  (id PK, gold_case_id FK, version INTEGER, status CHECK pending_review|approved|returned|superseded|withdrawn,
                      content TEXT JSON (GoldCaseContent minus identifiersRemoved), highlighted_turns TEXT JSON DEFAULT '[]', evidence TEXT JSON,
                      submitted_by, submitted_at, assigned_reviewer, decided_by NULL, decided_at NULL, decision_note NULL, UNIQUE (gold_case_id, version))
-playbooks           (id PK 'PB-2001', status CHECK as gold_cases, live_version INTEGER NULL, created_by, created_at)
+playbooks           (id PK 'PB-021', status CHECK as gold_cases, live_version INTEGER NULL, created_by, created_at)
 playbook_versions   (id PK, playbook_id FK, version, status CHECK as versions, content TEXT JSON (PlaybookContent),
                      resolved_differences TEXT JSON DEFAULT '[]', submitted_by, submitted_at, assigned_reviewer, decided_by, decided_at, decision_note,
                      UNIQUE (playbook_id, version))
@@ -75,11 +75,11 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
 - **STP flag.** `POST /v1/playbooks/{id}/stp { stepId, candidate, note }` (review permission) changes the flag in place on the live and pending versions.
   Audit `playbook.stp_flagged`. Approval never authorises automated execution: `automationAuthorised` is always the literal `false`.
 - **Suspended.** An approved playbook is suspended while any linked Gold Case is not approved (withdrawn, for example).
-  - `suspendedReason` reads `Linked Gold Case GC-1002 was withdrawn`.
+  - `suspendedReason` reads `Linked Gold Case GC-012 was withdrawn`.
   - Withdrawing the Gold Case writes `playbook.suspended` for each affected playbook and publishes `guidance.updated` (reason suspended).
   - A suspended playbook never reaches Agent Assist. Approving a revision that no longer cites the withdrawn case lifts the suspension.
 - **Body.** `POST /v1/playbooks` and `/revisions` take `PlaybookSubmission` (`PlaybookContent` plus `resolvedDifferences` from the Airis draft, default `[]`), stored in `resolved_differences`.
-- **Submitting a playbook** needs every linked Gold Case to be approved and in the playbook's category. 409 otherwise: `GC-1007 is not approved`.
+- **Submitting a playbook** needs every linked Gold Case to be approved and in the playbook's category. 409 otherwise: `GC-018 is not approved`.
 
 ## 4. Submission paths (one form, one queue)
 
@@ -115,7 +115,7 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
   - `sameCategory`: approved cases in the same category, excluding itself, with `similarity` (word overlap: Jaccard of lower-case words of 3+ letters, handling + applies-when) and `hint`.
   - `history`: `audit_events` where `target` = id, oldest first, each with a plain summary, e.g. `Approved version 1 · Aisyah R.`
 - `GET /v1/gold-cases/queue`: pending versions of Gold Cases **and** Playbooks, oldest first, with `assignedToMe`.
-- Names shown are display names (`Aisyah R.`). Audit `actor` is the person id (`aisyah`).
+- Names shown are display names (`Aisyah R.`). Audit `actor` is the person id (`aisyah`). Ids: `GC-` and `PB-` plus three digits (`GC-014`); new ones take the next free number.
 - Every route that changes data writes `audit_events`.
 
 ## 6. Playbook drafting
@@ -132,38 +132,65 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
 - **Real providers** get a prompt that asks for `{ draft, differences }`. The output is validated against `PlaybookDraft` and `PlaybookDifference`.
 - Where linked cases disagree, the draft holds a decision step with one branch per option, each with an empty `when`. The web app shows **Where the Linked Cases Differ** and does not let the reviewer submit until every branch has its `when`. `PlaybookContent` also rejects an empty `when` (400).
 
-## 7. Agent Assist (live guidance)
+## 7. Agent Assist: Agent Brief and opened playbook
 
-`AirisPanel.guidance` is computed on the server for every panel the API returns:
+This replaces the earlier single guidance card. The visual reference is the two mockups in the user's request: Agent Brief state and opened Playbook state. The live chat and composer stay in the centre; both states render inside the Airis column.
 
-- **Scenario.** The chat's scenario is found from its handover intent through `taxonomy[].scenarios[].intents`. Nadia (`roaming_activation`) maps to Roaming Activation Before Travel. Mei Ling (`connection_fault`) maps to Intermittent Connection. No match gives `guidance: null`.
-- **Scope.** The scope is the team of the agent the chat is assigned to (`agents.team`). Unassigned gives `null`.
-- **goldCases.** Approved live versions for that scenario whose `teamScope` includes the team. Real cases come first, at most 3.
-  - `sourceLabel`:
-    - `Real Resolved Case · DEMO-102977`
-    - `Real QA Reviewed Call · EV-88067`
-    - `Worked Example · Authored, Not a Real Customer Outcome`
-  - GC-1008 (Business Care only) never shows for Chiew.
-- **playbook.** The newest approved, not suspended playbook for that scenario and team. Its items are the verify checks first, then the steps, in order.
-  - An item is **done** when its signal is met:
+**Classification** (server, deterministic, works offline):
+- Scan the chat's customer messages, newest first. The first message holding any scenario `cues` decides; the scenario with the most cue hits in it wins. Ties go to the handover intent's category, then taxonomy order.
+  - Matching is case-insensitive, with curly quotes folded.
+  - `basis` reads `Customer said: "How much is it? I don't want a huge bill."` (cut to 80 characters).
+- If no message has a cue, the handover intent's scenario applies.
+- Both of those are `strong`. With neither, `classification` is null and no playbook is recommended.
+- The result changes only when a newer customer message points elsewhere, so the recommendation does not resurface on every message.
+- Nadia:
+  - "will my data work" gives Roaming activation (PB-021).
+  - "How much is it? I don't want a huge bill." gives Price inquiry (PB-022).
 
-    | Signal | Met when | doneBy |
-    |---|---|---|
-    | `identity_verified` | `chats.verified` | system; evidence `Identity verified · 3 of 3 checks` |
-    | `case_opened` | an opened case, or a ticket on close | system |
-    | `customer_said` / `agent_said` | any keyword appears in that sender's messages (case-insensitive, curly quotes folded) | conversation; evidence is the first matching message, quoted and cut to 80 characters |
-    | `agent_confirms`, or any decision | the agent confirms it | agent |
+**AirisPanel.brief** (`AgentBrief`), for every panel the API returns, closed chats included:
+- **now:** the chat YAML's `briefTopics[scenarioId]`, else the classification label. Nadia after the price question: `Tokyo roaming price inquiry`.
+- **playbook:** the newest approved, not suspended playbook for the classified scenario within the assigned agent's team. At most one; null without a strong match.
+  - `goldCaseCount` counts its linked Gold Cases that are approved and in that team. For PB-022 it is 1: GC-014 counts, GC-019 is Business Care only.
+- **soFar:** the `doneLabel` of each done item of that playbook in order. Without a playbook, `Identity verified` once verified. Otherwise empty.
+- **next:** the playbook's current item text (`playbook`), else the panel's task title or next agent action (`airis`).
+- **article:** the scenario's `articleId` from `knowledgeArticles`.
+- **recommendationKey:** `PB-022:v1`, or null.
 
-  - Every item carries `checkSource` (conversation, system or agent), so the card can say where Daisy will look before it is done.
-  - `next` is the first item not done. Its status is `confirm` when `needsAgentConfirmation` is true (`agent_confirms` or decision), else `next`.
-  - Later items can already be done; they show as done.
-- **Confirming.** `POST /v1/chats/{id}/playbook/confirm { itemId, branch? }` runs under the chat lock.
-  - It stores `state.playbook["PB-2001:v3"] = { branch, at }` in `chats.state`.
-  - It writes audit `playbook.item_confirmed` with `{ chatId, playbookId, version, itemId, branch }`, publishes `airis.updated`, and returns `ChatActionResponse`.
-  - 409 `Daisy checks this from the conversation or system records` for an item whose signal is not `agent_confirms` and is not a decision.
-  - 400 when a decision has no valid `branch`.
-  - 404 when no live playbook applies.
-- **Events.** On `guidance.updated` the web app refetches the panel for the selected chat. Withdrawing a Gold Case removes it from the card at once.
+**Item states** (per chat; confirmations in `chats.state.playbook["PB-022:v1"][itemId]`; a new version starts clean). Only verified system data or the agent completes an item:
+
+| Signal | Completes when | doneBy · evidence |
+|---|---|---|
+| `identity_verified` | the chat is verified | system · `Identity verified · 3 of 3 checks` |
+| `case_opened` | a case is opened or a ticket exists on close | system · `Case DEMO-104233 opened` |
+| `agent_said` | a keyword is in a reply the agent sent (passed the Airis check, on record) | system · `In your sent reply: "…"` |
+| `customer_said` | never on its own. Sets `suggestion` `Customer said: "…"`; the agent confirms | agent |
+| `agent_confirms`, decisions | the agent confirms or chooses a path | agent |
+
+- `next` / `confirm` is the first item not done; it is the **Current Step**. `confirm` is used when the agent must act (`agent_confirms`, `customer_said`, decisions).
+- Items are numbered `1…n`: checks first, then steps.
+
+**Routes:**
+- `GET /v1/chats/{id}/playbooks/{playbookId}` returns `PlaybookRun`.
+  - 404 when the playbook is not approved, is suspended or is outside scope.
+  - `applies` is false when the classification's scenario differs from the playbook's. `appliesNote` then reads `This playbook may no longer apply. Airis now reads the conversation as: <label>.`
+  - `references` holds only approved linked Gold Cases in scope. Unapproved, withdrawn and out-of-scope ones are left out.
+- `POST /v1/chats/{id}/playbook/confirm { playbookId, itemId, branch? }` runs under the chat lock.
+  - It writes audit `playbook.item_confirmed`, publishes `airis.updated`, and returns `ConfirmPlaybookResponse { chatId, panel, run }`.
+  - 409 `Daisy checks this from system records` for `identity_verified`, `case_opened` and `agent_said` items.
+  - 400 for a decision without a valid branch. 404 for an unknown playbook or item.
+- `GET /v1/chats/{id}/gold-cases/{goldCaseId}` returns `AssistGoldCase`: the approved live version, passed through the audit `redact()` again.
+  - `policyNote` reads `Use the current approved article for policy and pricing: <article title>.`, using the playbook scenario's article, else the case scenario's.
+  - 404 `This Gold Case is not available` when it is not approved or not in scope.
+  - Audit `gold_case.viewed` with `{ chatId, goldCaseId, version }`.
+- `GET /v1/knowledge/{id}` returns `KnowledgeArticle` (signed in).
+- `guidance.updated` (approve, withdraw, suspend, STP) makes the web app refetch the panel and any opened playbook.
+
+**Governance.** Playbooks are advisory.
+- Nothing in Agent Assist sends a reply, opens a case or changes a service.
+  - Replies go through the composer and the Airis check.
+  - The case goes through Case Check's own button.
+  - Activation is done by the agent in Daisy and then confirmed.
+- `automationAuthorised` is always `false`. STP flags never execute anything.
 
 ## 8. Web (copy and layout)
 
@@ -173,6 +200,7 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
   - **Playbooks**.
 - **Routes**
   - `/gold-cases`
+  - `/gold-cases/queue`
   - `/gold-cases/new?sourceType=&sourceRef=`
   - `/gold-cases/{id}`
   - `/gold-cases/playbooks`
@@ -181,8 +209,6 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
 - **Source chips must never be confused.**
   - Real cases: a solid chip with a check icon, `Real Case · Resolved` or `Real Case · QA Reviewed`.
   - Authored examples: a dashed lavender chip with a pencil icon, `Authored Example`.
-
-  Use the same chips in the library, the detail page and Agent Assist.
 - **Status pills** (pastel, with text):
   - `Pending Review`
   - `Approved`
@@ -194,45 +220,74 @@ Playbooks use the same routes under `/v1/playbooks`, the same rules and the audi
   - Submit page: `A high QA score does not publish a Gold Case. A different authorised reviewer must approve it.`
   - Playbook pages: `Approval publishes agent guidance only. It does not authorise automated execution.`
   - STP chip: `STP Candidate · Not Automated`
-- **Agent Assist card.** **Gold Case Guidance** sits in the Airis column under the recommendation card.
-  - The playbook's **Next Step** is always visible: the item text, how Daisy knows (`From Conversation`, `From System Data`, `Confirmed by You`), and a **Confirm** button or one button per branch.
-  - Then **Show Full Checklist (3 of 7 Done)** and the citations.
-  - An authored example reads as a worked example and never says "resolved" or "customer".
-- **Identity.** The header's person chip shows the name and role, with **Switch Demo User**.
-- **Permissions.** Buttons follow the session's permissions:
-  - Hide **Nominate as Gold Case** without submit permission.
-  - Show **Approve** and **Return With Reason** only to the assigned reviewer.
-  - Show **Withdraw** only to reviewers.
-  - The server checks all of these again.
-- **Copy rules.** Title Case for titles, buttons, tabs and table headers; sentence case for body text. Red `#C8102E` is at most one accent per screen and is never used for errors.
+- **Playbook editor** shows and edits each item's `doneLabel` ("Shown in So Far As"), `detail` ("Instruction"), `articleId` ("Knowledge Article", select) and the playbook `notice`.
+- **Header person chip:** `Chiew · Kirana Care EN` (name · team), with role and **Switch Demo User** in the menu.
+- **Airis column, Agent Brief state** (mockup 2), top to bottom:
+  1. **Agent Brief** card:
+     - `Now · …`, `So Far · …` (items joined with " · ", or `Nothing yet`) and `Next · …`, each with an icon.
+     - A divider.
+     - **Recommended Knowledge Article** row: title and **Open Article**.
+     - **Recommended Playbook** row: title, `1 Approved Gold Case`, and **Open Playbook** (solid purple). The row is hidden when `brief.playbook` is null. Mark it `Updated` once, only when `recommendationKey` changes for that chat.
+     - **Handover Summary** inside the brief (path, summary, intent, language).
+     - **View Full Timeline** directly below it. It expands Customer Journey downward inside the Airis column and collapses again.
+  2. **Case Check** with its applicable case button (**Open a New Case**, etc.), below the brief.
+  3. The remaining cards as today.
+- **Airis column, Playbook state** (mockup 1):
+  - The column header reads `PLAYBOOK` beside the Airis logo, with **← Back to Agent Brief** and then the playbook title.
+  - Numbered step cards: `Completed` (green tick, pastel green), `Current Step` (purple outline), `Pending`.
+  - The current step expands to show its instruction, any decision paths (one button per path), the suggestion or Confirm button, and the article with **Open Article**.
+  - The `notice` appears as an info line under the steps.
+  - The **Gold Case Reference** card lists each reference: ID · title, source chip, `Approved`, and **View Gold Case**.
+  - A not-applicable banner shows when `applies` is false.
+- **Article and Gold Case views.** Open Article and View Gold Case open inside the Airis column too, each with a back control to where the agent came from.
+  - The Gold Case view shows the policy note, and labels an authored example as a worked example.
+- **Preserved state.** Switching between Brief, Playbook, Article and Gold Case views never touches the selected chat or the unsent draft. The opened view is remembered per chat.
+- **Copy rules.** Title Case for titles, buttons, tabs, step names and table headers; sentence case for body text. The mockups use sentence-case buttons; the user's Title Case rule wins. Red `#C8102E` is at most one accent per screen and is never used for errors.
 
 ## 9. Demo walk (also the e2e and video order)
 
 1. Chiew opens Nadia's chat.
-   - Gold Case Guidance shows GC-1001 (Real Case) and GC-1002 (Authored Example), never GC-1008.
-   - The Playbook card shows the next step. Verification and "Tokyo" tick themselves. "No add-on already active" asks Chiew to confirm.
-   - The trip-length decision offers two paths.
-2. Chiew closes Nadia's chat as Resolved and selects **Nominate as Gold Case**. The form is prefilled with DEMO-104233. Chiew submits; the result reads `Sent to Aisyah R. for review`.
-3. Chiew switches to Aisyah. In Quality › Post-Call Voice Evaluation, Aisyah selects **Nominate as Gold Case**, highlights turns, sees QA 83/100 as evidence and submits. It goes to Daniel.
-4. In the Review Queue, Aisyah opens Chiew's submission.
-   - **Same Category** shows GC-1001 as a possible duplicate and GC-1002 and GC-1008 as same scenario.
+   - The Agent Brief shows `Now · Tokyo roaming before travel` and recommends Roaming Activation Before Travel.
+2. Chiew verifies Nadia, and she asks "How much is it? I don't want a huge bill."
+   - The brief changes to `Now · Tokyo roaming price inquiry`, `So Far · Identity verified` and `Next · Explain price and when charges begin`.
+   - It recommends **Roaming Price Inquiry** (`1 Approved Gold Case`) and the article **Japan Roaming: Prices and Charging**.
+3. Chiew opens the playbook.
+   - It shows `1. Verify identity` as Completed, `2. Explain price and when charges begin` as the Current Step (with Open Article), then steps 3 and 4 as Pending, and the notice `Proceed with activation only after consent.`
+   - The reference GC-014 opens inside Airis. GC-019 never shows.
+4. Chiew goes Back to Agent Brief.
+   - The chat and the unsent draft are unchanged.
+   - View Full Timeline expands Customer Journey, and Open a New Case is still there.
+5. Chiew sends the rewrite: step 2 becomes Completed from the sent reply.
+   - Nadia says "Please go ahead!", shown as a suggestion. Chiew chooses "The customer clearly agrees".
+   - Open a New Case completes Log the Outcome.
+6. Chiew closes as Resolved and selects **Nominate as Gold Case**. The form is prefilled with DEMO-104233; the result reads `Sent to Aisyah R. for review`.
+7. Chiew switches to Aisyah. In Quality › Post-Call Voice Evaluation, Aisyah selects **Nominate as Gold Case**, highlights turns and sees QA 83/100. It goes to Rina.
+8. In the Review Queue, Aisyah opens Chiew's submission.
+   - **Same Category** shows GC-011 as a possible duplicate.
    - Aisyah returns it with a reason.
-5. Aisyah authors an example by uploading a `.md` file. It goes to Daniel.
-6. Aisyah creates a playbook: Broadband › Intermittent Connection, linked to GC-1003 and GC-1004.
-   - **Draft With Airis** shows `What to do after the line test` differing between the cases.
-   - Aisyah fills in when each path applies and submits. It goes to Daniel.
-7. Aisyah switches to Daniel.
-   - Daniel approves the playbook and the QA nomination, and flags step s1 as an STP candidate.
-   - Daniel withdraws GC-1002. PB-2001 is suspended, and Nadia's card loses GC-1002 and the roaming playbook.
-8. Daniel switches back to Chiew. Mei Ling's chat shows the new broadband playbook. "Line check" ticks itself from the conversation.
+9. Aisyah authors an example from an uploaded `.md` file. It goes to Rina.
+10. Aisyah creates a playbook: Broadband › Intermittent Connection, linked to GC-013 and GC-015.
+    - **Draft With Airis** shows where the cases differ. Aisyah fills in when each path applies and submits; it becomes PB-023 and goes to Rina.
+11. Aisyah switches to Rina.
+    - Rina approves PB-023 and the QA nomination, and flags an STP candidate.
+    - Rina withdraws GC-014. PB-022 is suspended, so Nadia's brief no longer recommends it.
+12. Rina switches back to Chiew. Mei Ling's brief recommends the new broadband playbook; "Line test run" ticks from Chiew's sent reply.
 
 ## 10. Tests
 
-- **API** (`apps/api/src/gold-*.test.ts`): the transitions table, the two-person rule (both 403s), routing order, the identifier scan (each kind), material versus STP-only revision, suspension on withdraw, scope filtering (GC-1008), Agent Assist signals for Nadia, confirm route codes, an audit row per write, and the mock draft (fixture and fallback).
-- **e2e** (`tests/e2e/07-gold-cases.spec.ts`), one test per acceptance check:
+- **API** (`apps/api/src/gold-*.test.ts`): the transitions table, the two-person rule, routing, the identifier scan, material versus STP-only, suspension, scope (GC-019), and the mock draft. Plus:
+  - classification and its stickiness (Nadia's two scenarios; a message without a cue does not change it)
+  - brief fields at each Nadia step
+  - signal rules (customer_said never completes alone; agent_said only from sent replies)
+  - the PlaybookRun `applies` flag after a topic change
+  - references filtering (GC-019 hidden, GC-020 pending never counted)
+  - the AssistGoldCase 404 and audit
+  - the confirm route's codes
+  - knowledge route
+- **e2e** (`tests/e2e/07-gold-cases.spec.ts`): the user's Tokyo checks in section 9 steps 1 to 5 (both states at 1366×768), plus one test per Gold Case acceptance check:
   - three paths reach one queue
   - a second person must approve before Agent Assist shows the item
   - compare and return with a reason
   - real versus authored labels
-  - the playbook draft differences gate, plus next step and confirm in the Workbench
-  - withdrawal removes the guidance
+  - the playbook draft differences gate
+  - withdrawal removes the recommendation

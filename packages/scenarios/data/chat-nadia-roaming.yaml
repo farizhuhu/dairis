@@ -17,6 +17,10 @@ customer:
 needsVerify: true
 arrivesAt: 9:42
 closeLabel: Chat Closed · Resolved
+# Agent Brief "Now" line for each Gold Case scenario this chat can be classified as (packages/scenarios/data/gold-cases.yaml).
+briefTopics:
+  roaming-activation: Tokyo roaming before travel
+  roaming-price-inquiry: Tokyo roaming price inquiry
 handoverSummary: |-
   Path: Language › Main menu › Bill › Roaming help › Agent
   Summary: Asked about roaming for Tokyo trip; bill RM 89.00 checked
