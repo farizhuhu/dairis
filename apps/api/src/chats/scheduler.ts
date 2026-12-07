@@ -28,6 +28,14 @@ export async function tick(ctx: AppContext, now: Date): Promise<void> {
       seen.set(chat.id, key);
       ctx.bus.publish({ type: "chat.waiting_changed", chatId: chat.id, waitingOn: wait.waitingOn, waitLevel });
     }
+    // Reply consolidation: a held reply that is due goes out as one message (FR3 to FR6).
+    if (chat.agentId && chat.section !== "ended" && chat.state.includes('"hold":{')) {
+      try {
+        await ctx.engine.deliverDue(chat.id, now);
+      } catch (err) {
+        console.error(`[scheduler] ${chat.id}: ${(err as Error).message}`);
+      }
+    }
     if (wait.waitingOn !== "customer" || !timing.remindersEnabled) continue;
     const due = dueAction(ctx, chat.id, now);
     if (!due) continue;

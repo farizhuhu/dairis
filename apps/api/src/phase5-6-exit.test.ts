@@ -207,7 +207,7 @@ describe("Phase 6 exit check: evidence and approval, calibration, spend, voice e
     // the chats and the evaluation above already made live calls: AI cost is the 14,990 baseline plus those
     expect(a.totalAiCostRm).toBeGreaterThan(14990);
     expect(a.aiUsage.rows).toBeGreaterThan(0);
-    const total = app.ctx.sqlite!.prepare("SELECT SUM(cost_rm) AS c FROM ai_usage WHERE id NOT LIKE 'use-EV-%'").get() as { c: number };
+    const total = app.ctx.sqlite!.prepare("SELECT SUM(cost_rm) AS c FROM ai_usage WHERE id NOT LIKE 'use-EV-%' AND id NOT LIKE 'use-wa-%'").get() as { c: number };
     expect(a.totalAiCostRm).toBeCloseTo(total.c, 4);
     const before = a.totalAiCostRm;
     await app.ctx.ai.run("emotion", { scenarioId: "jason-sim-abuse", step: 1 }, (await import("./ai/types.js")).EmotionOut, { chatId: "C-1003" });

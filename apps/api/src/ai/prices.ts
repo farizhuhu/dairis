@@ -1,8 +1,7 @@
-/** Simulated price table: RM per 1,000 tokens. Illustrative figures for the demo, not vendor prices. */
-export const PRICES_RM_PER_1K: Record<string, { in: number; out: number }> = {
-  "mock-airis-1": { in: 0.0008, out: 0.0032 },
-  "mock-airis-ref-1": { in: 0.012, out: 0.048 },
-};
+import { CACHED_INPUT_FRACTION, SIMULATED_PRICES_RM_PER_1K } from "@dairis/scenarios";
+
+/** Simulated price table: RM per 1,000 tokens. Illustrative figures for the demo, not vendor prices. Shared with the seed (packages/scenarios). */
+export const PRICES_RM_PER_1K: Record<string, { in: number; out: number }> = SIMULATED_PRICES_RM_PER_1K;
 
 /**
  * Real models: USD per million tokens. Claude prices are from the Claude API model table (checked 2026-11-03);
@@ -39,8 +38,10 @@ export function priceRmPer1K(model: string): { in: number; out: number } | undef
   return usd ? { in: (usd.in / 1000) * usdToMyr, out: (usd.out / 1000) * usdToMyr } : undefined;
 }
 
-export function costRm(model: string, tokensIn: number, tokensOut: number): number {
+/** tokensIn includes tokensCached; cached input tokens cost 10% of the input rate (LM6). */
+export function costRm(model: string, tokensIn: number, tokensOut: number, tokensCached = 0): number {
   const p = priceRmPer1K(model);
   if (!p) throw new Error(`No price for model "${model}"`);
-  return Math.round(((tokensIn / 1000) * p.in + (tokensOut / 1000) * p.out) * 1e6) / 1e6;
+  const cached = Math.min(Math.max(tokensCached, 0), tokensIn);
+  return Math.round((((tokensIn - cached) / 1000) * p.in + (cached / 1000) * p.in * CACHED_INPUT_FRACTION + (tokensOut / 1000) * p.out) * 1e6) / 1e6;
 }

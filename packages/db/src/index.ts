@@ -18,3 +18,4 @@ export function openDb(path = databasePath()) {
   return { sqlite, db: drizzle(sqlite, { schema }) };
 }
 export { seed, DEMO_TODAY, HISTORICAL_REVIEW_PREFIX, SIMULATED_USAGE_PREFIX } from "./seed";
+export { generateWaHistory, chargedCounts, WA_SEED_SERVICE_PREFIX, WA_SEED_INTERVENTION_PREFIX, WA_USAGE_PREFIX } from "./waHistory";

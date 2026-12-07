@@ -33,7 +33,7 @@ export const ChatScenario = z.object({
   closeLabel: z.string(),
   handoverSummary: z.string(),
   /** FR1: the open tickets and the last conversation line the Agent Brief's handover block shows (docs/reply-consolidation.md section 4). */
-  handoverContext: z.object({ openTickets: z.array(z.object({ id: z.string(), label: z.string() })), lastConversation: z.string().min(1) }),
+  handoverContext: z.object({ openTickets: z.array(z.object({ id: z.string(), title: z.string() })), lastConversation: z.string().min(1) }),
   /** The queue (team) the chat is routed to; one of the businessNumbers queues in whatsapp-cost.yaml. */
   queue: z.string().default("Kirana Care EN"),
   journey: z.object({ headline: z.string(), contacts: z.array(z.object({ date: z.string(), channel: z.string(), summary: z.string() })) }),

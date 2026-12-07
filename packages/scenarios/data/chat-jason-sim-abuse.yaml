@@ -26,7 +26,7 @@ handoverSummary: |-
   Language: English
 handoverContext:
   openTickets:
-    - { id: DEMO-103402, label: "SIM · Replacement Delivery (open)" }
+    - { id: DEMO-103402, title: "SIM · Replacement Delivery (open)" }
   lastConversation: "4 Dec · WhatsApp self-service: checked delivery status, no agent needed"
 journey:
   headline: 3 contacts · 2 channels · 6 days

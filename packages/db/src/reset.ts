@@ -15,7 +15,7 @@ sqlite.exec(DDL);
 sqlite.transaction(() => seed(db))();
 
 const counts = Object.fromEntries(
-  ["agents", "customers", "contacts", "tickets", "surveys", "evaluations", "reviews", "ai_usage", "audit_events"].map((t) => [t, (sqlite.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n]),
+  ["agents", "customers", "contacts", "tickets", "surveys", "evaluations", "reviews", "ai_usage", "audit_events", "wa_service_messages", "reply_interventions"].map((t) => [t, (sqlite.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n]),
 );
 sqlite.close();
 console.log(`Demo database reset in ${Math.round(performance.now() - started)} ms at ${path}`);

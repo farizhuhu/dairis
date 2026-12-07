@@ -1,5 +1,7 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
+import type { HeldReply, MessageCheck } from "@dairis/contracts";
+import type { z } from "zod";
 import type { CaseCheckOut, HandoverOut } from "../ai/types.js";
 import type { Db } from "../context.js";
 
@@ -29,10 +31,22 @@ export interface ChatState {
   reminders: { since: string; sent: number; closesAt: string | null } | null;
   /** Demo control (Simulator mode): the simulator sends no customer replies while this is true. */
   quiet: boolean;
+  /** Reply consolidation (docs/reply-consolidation.md): the agent's held reply, its bookkeeping, the rolling analysis and the caches. */
+  hold: HeldReply | null;
+  /** Per held part, the classification when it was added (for the topic-change exception), and greetings folded into the held answer. */
+  holdMeta: { topics: Array<string | null>; greetings: string[] } | null;
+  /** A greeting-only reply that was warned or blocked and is not yet sent; the answer that follows folds it (messages avoided). */
+  pendingGreeting: string | null;
+  /** LM1/LM2: version is the number of customer messages the summary covers. */
+  analysis: { version: number; summary: string; intent: string; language: string } | null;
+  /** LM4: message_check results by "version:hash". */
+  checkCache: Record<string, z.infer<typeof MessageCheck>>;
+  /** LM5: the last accepted send, for the debounce. */
+  lastSend: { text: string; sendAnyway: boolean; at: string; check: z.infer<typeof MessageCheck> } | null;
   close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held" | "not_sent"; surveyReason: string | null } | null;
 }
 
-export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, close: null });
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, close: null });
 
 export function parseState(raw: string | null | undefined): ChatState {
   try {

@@ -1,6 +1,7 @@
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { loadScenarios, stageConfidences } from "@dairis/scenarios";
 import * as s from "./schema";
+import { generateWaHistory } from "./waHistory";
 
 /** The demo's fixed "now": the scenario dates (1 Dec, 2 Dec, Today) are relative to this. */
 export const DEMO_TODAY = "2026-12-07";
@@ -125,6 +126,8 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
   month("voice", "voice_transcription", { transcriptionMin: volume(voiceLine.volume) }, voiceLine.costRm);
   month("infra", "infrastructure", {}, infraLine.costRm);
 
+  seedWaHistory(db, sc.waCost);
+
   db.insert(s.settings).values({ key: "blinkEnabled", value: "true" }).run();
 
   db.insert(s.auditEvents).values({ id: "aud-seed", actor: "system", action: "db.seeded", target: "all", payload: JSON.stringify({ today: DEMO_TODAY }), at: now }).run();
@@ -207,4 +210,15 @@ function seedGold(db: BetterSQLite3Database<typeof s>, gold: Gold) {
       history("playbook", p.id, v);
     }
   }
+}
+
+type WaCost = ReturnType<typeof loadScenarios>["waCost"];
+
+/** Simulated WhatsApp service messages, intervention log and LLM calls for Sep to 6 Dec (docs/reply-consolidation.md section 6). */
+function seedWaHistory(db: BetterSQLite3Database<typeof s>, wa: WaCost) {
+  const h = generateWaHistory(wa);
+  const chunk = <T,>(rows: T[], n: number) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, (i + 1) * n));
+  for (const c of chunk(h.messages, 400)) db.insert(s.waServiceMessages).values(c).run();
+  for (const c of chunk(h.interventions, 400)) db.insert(s.replyInterventions).values(c).run();
+  for (const c of chunk(h.usage, 400)) db.insert(s.aiUsage).values(c.map((u) => ({ id: u.id, evaluationId: null, task: u.task, provider: "mock", model: u.model, tokensIn: u.tokensIn, tokensOut: u.tokensOut, transcriptionMin: 0, costRm: u.costRm, at: u.at, chatId: u.chatId, tokensCached: u.tokensCached, fullHistoryTokensEst: u.fullHistoryTokensEst, cacheHit: u.cacheHit }))).run();
 }

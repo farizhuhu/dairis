@@ -22,6 +22,8 @@ export interface RawReply {
   text: string;
   tokensIn: number;
   tokensOut: number;
+  /** Cached input tokens (included in tokensIn). */
+  tokensCached?: number;
   /** Set when the provider declined or cut the answer off (so there is no usable JSON). */
   stopped?: "refusal" | "max_tokens";
 }
@@ -38,6 +40,7 @@ const FALLBACK_OUTPUT: Record<AirisTask, unknown> = {
   evaluate: { finding: "Needs Human Review", rationale: "The model did not give a usable answer.", evidence: [], recommendation: "Send to a human reviewer.", risk: "low" },
   play_customer: { text: "Sorry, could you say that again?" },
   // No usable draft: the route sees zero steps and tells the reviewer to write it by hand.
+  context_analysis: { summary: "", intent: "unknown", language: "English" },
   playbook_draft: { draft: { categoryId: "", scenarioId: "", title: "Draft Unavailable", goldCaseIds: [], appliesWhen: "", verify: [], steps: [], escalateWhen: "", closeWhen: "" }, differences: [] },
 };
 
@@ -76,18 +79,20 @@ export abstract class RealAirisModel implements AirisModel {
   }
 
   /** The URL, headers (this is where the key goes) and JSON body of one request. */
-  protected abstract buildRequest(system: string, user: string, jsonSchema: Record<string, unknown>): { url: string; headers: Record<string, string>; body: unknown };
+  protected abstract buildRequest(system: string, user: string, jsonSchema: Record<string, unknown>, summary?: string): { url: string; headers: Record<string, string>; body: unknown };
   protected abstract readReply(json: unknown): RawReply;
 
   async run<T>(task: AirisTask, input: unknown, schema: z.ZodType<T>): Promise<AirisRunResult<T>> {
     const started = Date.now();
+    let cachedTokens = 0;
     const done = (output: unknown, confidence: number, tokensIn: number, tokensOut: number, note?: string): AirisRunResult<T> => ({
       output: output as T,
       confidence,
       model: this.model,
       tokensIn,
       tokensOut,
-      costRm: costRm(this.model, tokensIn, tokensOut),
+      tokensCached: cachedTokens,
+      costRm: costRm(this.model, tokensIn, tokensOut, cachedTokens),
       latencyMs: Date.now() - started,
       ...(note ? { note } : {}),
     });
@@ -98,6 +103,7 @@ export abstract class RealAirisModel implements AirisModel {
     } catch (e) {
       return done(FALLBACK_OUTPUT[task], 0, 0, 0, e instanceof ProviderError ? e.code : "provider_error");
     }
+    cachedTokens = Math.min(raw.tokensCached ?? 0, raw.tokensIn);
     if (raw.stopped) return done(FALLBACK_OUTPUT[task], 0, raw.tokensIn, raw.tokensOut, raw.stopped);
 
     let envelope: { output?: unknown; confidence?: unknown };
@@ -122,7 +128,9 @@ export abstract class RealAirisModel implements AirisModel {
   }
 
   private async callOnce(task: AirisTask, input: unknown): Promise<RawReply> {
-    const req = this.buildRequest(SYSTEM_PROMPTS[task], JSON.stringify({ task, input }), envelopeSchema(task));
+    // LM6: the stable part (system prompt plus the conversation summary) goes first so the provider can cache it.
+    const summary = typeof (input as { summary?: unknown } | null)?.summary === "string" ? (input as { summary: string }).summary : undefined;
+    const req = this.buildRequest(SYSTEM_PROMPTS[task], JSON.stringify({ task, input }), envelopeSchema(task), summary);
     const signal = AbortSignal.timeout(this.timeoutMs);
     let res: Response;
     try {

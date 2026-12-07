@@ -79,6 +79,8 @@ export interface RunMeta {
   chatId?: string;
   evaluationId?: string;
   actor?: string;
+  /** LM3: the estimated size of the full chat history in tokens (4 characters per token), stored beside the tokens actually sent. */
+  fullHistoryTokensEst?: number;
 }
 
 export interface AiOutcome<T> {
@@ -106,19 +108,25 @@ export class AiService {
     return this.models.info ?? { requested: this.provider, active: this.provider, ready: true };
   }
 
+  /** LM4: a result served from the cache. No model call: one ai_usage row with cache_hit and no tokens, and audit ai.cache_hit. */
+  recordCacheHit(task: AirisTask, meta: RunMeta & { version: number }) {
+    this.db.insert(tables.aiUsage).values({ id: `use-${randomUUID()}`, evaluationId: null, task, provider: this.provider, model: this.models.primary.model, tokensIn: 0, tokensOut: 0, transcriptionMin: 0, costRm: 0, at: new Date().toISOString(), chatId: meta.chatId ?? null, tokensCached: 0, fullHistoryTokensEst: meta.fullHistoryTokensEst ?? null, cacheHit: true }).run();
+    writeAudit(this.db, { actor: meta.actor ?? "airis", action: "ai.cache_hit", target: meta.chatId ?? null, payload: { task, version: meta.version } });
+  }
+
   async run<T>(task: AirisTask, input: unknown, schema: z.ZodType<T>, meta: RunMeta = {}): Promise<AiOutcome<T>> {
     const out = await runWithEscalation(this.models.primary, this.models.reference, task, input, schema, this.threshold);
     const at = new Date().toISOString();
     for (const c of out.calls) {
       this.db
         .insert(tables.aiUsage)
-        .values({ id: `use-${randomUUID()}`, evaluationId: meta.evaluationId ?? null, task, provider: c.model.provider, model: c.result.model, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, transcriptionMin: 0, costRm: c.result.costRm, at })
+        .values({ id: `use-${randomUUID()}`, evaluationId: meta.evaluationId ?? null, task, provider: c.model.provider, model: c.result.model, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, transcriptionMin: 0, costRm: c.result.costRm, at, chatId: meta.chatId ?? null, tokensCached: c.result.tokensCached ?? 0, fullHistoryTokensEst: meta.fullHistoryTokensEst ?? null, cacheHit: false })
         .run();
       writeAudit(this.db, {
         actor: meta.actor ?? "airis",
         action: "ai.call",
         target: meta.chatId ?? meta.evaluationId ?? null,
-        payload: { task, provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, costRm: c.result.costRm, latencyMs: c.result.latencyMs, ...(c.result.note ? { note: c.result.note } : {}), route: c === out.calls.at(-1) ? out.route : "escalated" },
+        payload: { task, provider: c.model.provider, model: c.result.model, confidence: c.result.confidence, tokensIn: c.result.tokensIn, tokensOut: c.result.tokensOut, ...(c.result.tokensCached ? { tokensCached: c.result.tokensCached } : {}), costRm: c.result.costRm, latencyMs: c.result.latencyMs, ...(c.result.note ? { note: c.result.note } : {}), route: c === out.calls.at(-1) ? out.route : "escalated" },
       });
     }
     return {

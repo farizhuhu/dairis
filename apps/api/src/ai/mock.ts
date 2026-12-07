@@ -3,6 +3,9 @@ import { stageConfidences, type ChatScenario, type GoldFile, type SurveyFile } f
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
+
+/** The system prompt shared by every chat task, in tokens: the stable part of a call is this plus the conversation summary. */
+export const STABLE_PROMPT_TOKENS = 110;
 import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, PlaybookDraftInput, ScenarioInput, SurveyInsightInput } from "./types.js";
 import { mockPlaybookDraft } from "../gold/draft.js";
 
@@ -15,7 +18,7 @@ const ABUSE_MARKER = "[abusive language removed]";
 const ABUSE_WORDS = /\b(idiots?|stupid|useless|morons?|shut up)\b/i;
 
 /** Fixed prompt overhead per task, so token counts look like a real system prompt plus the input. */
-const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640 };
+const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640, context_analysis: 220 };
 
 const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -41,6 +44,8 @@ export class MockAirisModel implements AirisModel {
   private scenarios: ChatScenario[];
   private surveys?: SurveyFile;
   private gold?: GoldFile;
+  /** Summaries already sent (LM6): the first call with a summary writes the cache, later ones read it. */
+  private seenSummaries = new Set<string>();
 
   constructor(opts: MockOptions) {
     this.scenarios = opts.scenarios;
@@ -59,13 +64,20 @@ export class MockAirisModel implements AirisModel {
     const parsed = schema.parse(output);
     const tokensIn = PROMPT_TOKENS[task] + Math.ceil(JSON.stringify(input ?? null).length / 4);
     const tokensOut = 12 + Math.ceil(JSON.stringify(parsed).length / 4);
+    const summary = (input as { summary?: unknown } | null)?.summary;
+    let tokensCached = 0;
+    if (typeof summary === "string") {
+      if (this.seenSummaries.has(summary)) tokensCached = Math.min(tokensIn, STABLE_PROMPT_TOKENS + Math.ceil(summary.length / 4));
+      else this.seenSummaries.add(summary);
+    }
     return {
       output: parsed,
       confidence: Math.min(1, Math.round((confidence + (exact ? 0 : this.boost)) * 100) / 100),
       model: this.model,
       tokensIn,
       tokensOut,
-      costRm: costRm(this.model, tokensIn, tokensOut),
+      tokensCached,
+      costRm: costRm(this.model, tokensIn, tokensOut, tokensCached),
       latencyMs: 35 + Math.round((tokensIn + tokensOut) / 10),
     };
   }
@@ -83,6 +95,14 @@ export class MockAirisModel implements AirisModel {
         if (!blocked && UNPROFESSIONAL.test(text)) return { output: { result: "blocked", reason: "unprofessional_language", rewrite: PROFESSIONAL_REWRITE }, confidence: 0.95 };
         if (!blocked) return { output: { result: "passed" }, confidence: 0.98 };
         return { output: { result: "blocked", reason: "unconfirmed_promise", rewrite: block?.rewrite ?? DEFAULTS.rewrite }, confidence: 0.96 };
+      }
+      case "context_analysis": {
+        const ca = input as { summary?: string; last?: Array<{ text: string }>; newMessage?: string };
+        const fresh = (ca.newMessage ?? ca.last?.at(-1)?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 110);
+        const prior = (ca.summary ?? "").trim();
+        // Rolling: the older part is trimmed from the front so the summary never grows past 300 characters.
+        const joined = [prior, fresh && `Customer: ${fresh}`].filter(Boolean).join(" | ");
+        return { output: { summary: joined.length > 300 ? joined.slice(joined.length - 300) : joined, intent: sc ? parseHandover(sc.handoverSummary).intent : "unknown", language: sc ? parseHandover(sc.handoverSummary).language : "English" }, confidence: 0.93 };
       }
       case "abuse_detect": {
         const text = (input as AbuseInput).text ?? "";

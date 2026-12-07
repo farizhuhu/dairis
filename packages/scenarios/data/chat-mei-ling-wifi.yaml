@@ -26,7 +26,7 @@ handoverSummary: |-
   Language: English
 handoverContext:
   openTickets:
-    - { id: DEMO-103655, label: "Broadband · Intermittent Connection (disputed)" }
+    - { id: DEMO-103655, title: "Broadband · Intermittent Connection (disputed)" }
   lastConversation: "5 Dec · Facebook comment: public complaint about the WiFi, redirected to WhatsApp"
 journey:
   headline: 5 contacts · 4 channels · 6 days

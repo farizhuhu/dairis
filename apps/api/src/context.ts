@@ -33,6 +33,8 @@ export interface AppEnv {
   FREE_TEXT_MODE?: string;
   /** "off" makes remindersEnabled default to false (the e2e stacks and unit tests). The setting itself can still be turned on. */
   CHAT_REMINDERS?: string;
+  /** "off" turns every reply consolidation queue off by default (the e2e stacks for specs 01 to 08 and the unit tests). Settings can still turn a queue on. */
+  REPLY_CONSOLIDATION?: string;
   /** SSE heartbeat interval in ms (default 15000). */
   HEARTBEAT_MS?: number;
   /** Escalate to the reference model below this confidence (default 0.80). */

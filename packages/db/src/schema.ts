@@ -169,6 +169,11 @@ export const aiUsage = sqliteTable("ai_usage", {
   transcriptionMin: real("transcription_min").notNull(),
   costRm: real("cost_rm").notNull(),
   at: text("at").notNull(),
+  /** Reply consolidation (docs/reply-consolidation.md section 5): the chat or conversation the call served, cached input tokens (priced at 10% of input), the estimated size of the full history, and whether the call was served from the cache (no model call). */
+  chatId: text("chat_id"),
+  tokensCached: integer("tokens_cached").notNull().default(0),
+  fullHistoryTokensEst: integer("full_history_tokens_est"),
+  cacheHit: integer("cache_hit", { mode: "boolean" }).notNull().default(false),
 });
 
 export const auditEvents = sqliteTable("audit_events", {
@@ -251,3 +256,37 @@ export const playbookVersions = sqliteTable(
   },
   (t) => [uniqueIndex("playbook_versions_unique").on(t.playbookId, t.version)],
 );
+
+// ---------- WhatsApp reply consolidation (docs/reply-consolidation.md section 6). Append-only: triggers in ./ddl.ts. ----------
+
+/** One row per outbound service message (agent, Airis or bot). avoidableRule is the locked rule that classes it avoidable, else null. */
+export const waServiceMessages = sqliteTable("wa_service_messages", {
+  id: text("id").primaryKey(),
+  at: text("at").notNull(),
+  /** "2026-10" */
+  month: text("month").notNull(),
+  numberId: text("number_id").notNull(),
+  queue: text("queue").notNull(),
+  conversationId: text("conversation_id").notNull(),
+  sender: text("sender", { enum: ["agent", "airis", "bot"] }).notNull(),
+  text: text("text").notNull(),
+  avoidableRule: text("avoidable_rule"),
+  /** Decided in time order: the first 1,000 per number per month are free; before the charging date nothing is charged. */
+  charged: integer("charged", { mode: "boolean" }).notNull(),
+});
+
+/** The intervention log (AU1). originals is a JSON array of strings. */
+export const replyInterventions = sqliteTable("reply_interventions", {
+  id: text("id").primaryKey(),
+  at: text("at").notNull(),
+  chatId: text("chat_id").notNull(),
+  queue: text("queue").notNull(),
+  numberId: text("number_id").notNull(),
+  actorType: text("actor_type", { enum: ["agent", "airis", "bot"] }).notNull(),
+  actorId: text("actor_id").notNull(),
+  kind: text("kind").notNull(),
+  rule: text("rule"),
+  originals: text("originals").notNull().default("[]"),
+  finalText: text("final_text"),
+  messagesAvoided: integer("messages_avoided").notNull().default(0),
+});

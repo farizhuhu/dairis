@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AirisPanel, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AdviseDraftResponse, AirisPanel, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -48,6 +48,27 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
     return CheckDraftResponse.parse(await ctx.engine.checkDraft(chat.id, body.text, chat.agentId));
+  });
+
+  /** Rule-based advice only (greeting-only, waiting note, bundled questions, exception). Never calls a model; read-only; not audited (LM4). */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/messages/advise", async (req) => {
+    const body = parseInput(CheckDraft, req.body);
+    const chat = mustChat(req.params.id);
+    if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
+    if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
+    return AdviseDraftResponse.parse(ctx.engine.advise(chat.id, body.text));
+  });
+
+  /** Send Now: delivers the held reply at once. Audited chat.hold_sent. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/hold/send", async (req) => {
+    const chat = mustChat(req.params.id);
+    return HoldSendResponse.parse(await ctx.engine.holdSend(chat.id, chat.agentId ?? "unassigned"));
+  });
+
+  /** Edit: the held parts go back to the composer. Audited chat.hold_cancelled. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/hold/cancel", async (req) => {
+    const chat = mustChat(req.params.id);
+    return HoldCancelResponse.parse(await ctx.engine.holdCancel(chat.id, chat.agentId ?? "unassigned"));
   });
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/actions", async (req) => {

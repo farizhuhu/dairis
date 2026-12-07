@@ -4,6 +4,7 @@ import { ChatDetail, ChatSummary } from "@dairis/contracts";
 import type { z } from "zod";
 import type { AppContext, Db } from "../context.js";
 import { stateOf } from "../airis/state.js";
+import { consolidationOn } from "../replies/context.js";
 import { readChatTiming } from "./timing.js";
 import { computeWait, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
@@ -128,6 +129,8 @@ export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date(
     customer: { id: row.c.id, nameMasked: row.c.nameMasked, nricMasked: row.c.nricMasked, phoneMasked: row.c.phoneMasked, account: row.c.account },
     messages: messagesOf(db, id).map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text) })),
     customerQuiet: stateOf(row.chat).quiet,
+    hold: stateOf(row.chat).hold,
+    consolidationOn: consolidationOn(ctx, row.chat),
   });
 }
 

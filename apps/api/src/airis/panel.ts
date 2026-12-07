@@ -21,6 +21,14 @@ const SURVEY_FALLBACK = {
   held: { status: "Held · Case Open", tone: "amber", explanation: "No survey yet: the case is still open. Caira sends the survey when the case is resolved." },
 } as const;
 
+/** FR1: the customer's open tickets (status from the tickets table) and the last conversation line, from the scenario YAML. */
+function handoverExtras(ctx: AppContext, chat: ChatRow, sc: ChatScenario | undefined) {
+  return {
+    openTickets: (sc?.handoverContext.openTickets ?? []).map((t) => ({ id: t.id, title: t.title, status: ticketStatusOf(ctx, t.id) ?? "open" })),
+    lastConversation: sc?.handoverContext.lastConversation ?? null,
+  };
+}
+
 /**
  * Everything the Airis column shows for one chat at its current step. A pure read of the chat row,
  * the scenario script and the chat's engine state: no provider call and no write.
@@ -34,7 +42,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
   const base: AirisPanel = {
     chatId: chat.id,
     step: chat.step,
-    handover: state.handover,
+    handover: state.handover ? { ...state.handover, ...handoverExtras(ctx, chat, sc) } : null,
     emotion,
     nextAgentAction: null,
     agentDraft: null,
@@ -81,7 +89,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
 
   const out: AirisPanel = {
     ...base,
-    handover: state.handover ?? parseHandover(sc.handoverSummary),
+    handover: { ...(state.handover ?? parseHandover(sc.handoverSummary)), ...handoverExtras(ctx, chat, sc) },
     nextAgentAction: turn ? live!.nextAgentAction! : null,
     agentDraft: turn ? (live!.agentDraft ?? null) : null,
     task: taskPair ? { title: taskPair[0], detail: taskPair[1] } : null,

@@ -1,4 +1,4 @@
-import { like, not } from "drizzle-orm";
+import { and, like, not } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { CoverageMetrics, ImprovementsMetrics, RoutingMetrics, SpendMetrics } from "@dairis/contracts";
 import type { z } from "zod";
@@ -8,6 +8,8 @@ import { isLiveEvaluation } from "./evaluations.js";
 import { fmt, monthLabel, round } from "./format.js";
 
 const SIM_USAGE = "use-sim-";
+/** WhatsApp cost history rows (pilot and December): kept out of the Quality and ROI figures, which must not change. */
+const WA_USAGE_PREFIX = "use-wa-";
 /** Per-evaluation usage rows seeded with the four earlier evaluations: already inside the simulated month's totals. */
 const SEEDED_EVALUATION_USAGE = "use-EV-";
 
@@ -55,7 +57,7 @@ export function spendMetrics(ctx: AppContext, query: { month?: string; qaCostPer
   const m = checkMonth(ctx, query.month);
   const sim = ctx.scenarios.metricsData.simulated;
   const headline = ctx.scenarios.metricsData.headline;
-  const rows = ctx.db.select().from(schema.aiUsage).where(not(like(schema.aiUsage.id, `${SEEDED_EVALUATION_USAGE}%`))).all();
+  const rows = ctx.db.select().from(schema.aiUsage).where(and(not(like(schema.aiUsage.id, `${SEEDED_EVALUATION_USAGE}%`)), not(like(schema.aiUsage.id, `${WA_USAGE_PREFIX}%`)))).all();
 
   // The month's lines: aggregate rows for the simulated month, plus the cost of rows made live, split into input, output and transcription.
   const cost = { input_tokens: 0, output_tokens: 0, voice_transcription: 0, infrastructure: 0 };

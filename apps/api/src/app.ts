@@ -13,6 +13,7 @@ import { agentRoutes } from "./routes/agents.js";
 import { webhookRoutes } from "./routes/webhook.js";
 import { chatRoutes } from "./routes/chats.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { whatsappCostRoutes } from "./routes/whatsappCost.js";
 import { surveyRoutes } from "./routes/surveys.js";
 import { evaluationRoutes } from "./routes/evaluations.js";
 import { reviewRoutes } from "./routes/reviews.js";
@@ -63,6 +64,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       USD_TO_MYR: process.env.USD_TO_MYR,
       FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
       CHAT_REMINDERS: process.env.CHAT_REMINDERS,
+      REPLY_CONSOLIDATION: process.env.REPLY_CONSOLIDATION,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),
@@ -87,6 +89,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   await app.register(webhookRoutes, ctx);
   await app.register(chatRoutes, ctx);
   await app.register(settingsRoutes, ctx);
+  await app.register(whatsappCostRoutes, ctx);
   await app.register(surveyRoutes, ctx);
   await app.register(evaluationRoutes, ctx);
   await app.register(reviewRoutes, ctx);

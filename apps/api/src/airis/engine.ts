@@ -2,19 +2,24 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type RevealField } from "@dairis/contracts";
+import { CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
-import { AbuseOut, CaseCheckOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
+import { AbuseOut, CaseCheckOut, ContextAnalysisOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
-import { checkMessage } from "./check.js";
+import { checkMessage, recentTranscript } from "./check.js";
 import { applyCaseAction, caseCheckOf, ticketStatusOf } from "./cases.js";
 import { closeChat } from "./close.js";
 import { postMessage } from "./messages.js";
 import { buildPanel, scenarioOf } from "./panel.js";
 import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
 import { patchState, stateOf } from "./state.js";
-import { playbookKey, playbookRun } from "../gold/brief.js";
+import { classify, playbookKey, playbookRun } from "../gold/brief.js";
+import { chatInput, chatMeta, consolidationOn, customerMessageCount } from "../replies/context.js";
+import { logIntervention } from "../replies/history.js";
+import { detectException, holdDue, judge, mergeParts, missingQuestions, topicChanged, type HoldPart } from "../replies/rules.js";
+import { readReplySettings } from "../replies/settings.js";
+import { redact } from "../audit/index.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 type Reason = z.infer<typeof CloseChat>["reason"];
@@ -195,12 +200,12 @@ export class Engine {
     const chat = this.chat(chatId);
     const sc = chat && scenarioOf(this.ctx, chat);
     if (!chat || !sc || !chat.agentId || chat.section === "ended") return;
-    const meta = { chatId };
+    const cm = chatMeta(this.ctx, chat);
     const input = { scenarioId: sc.id, step: chat.step };
-    const emo = await this.ctx.ai.run("emotion", input, EmotionOut, meta);
+    const emo = await this.ctx.ai.run("emotion", chatInput(this.ctx, chat, input), EmotionOut, cm);
     const step = sc.steps[chat.step];
     let suggestion: string | null = null;
-    if (typeof airisOf(step).sug === "string") suggestion = (await this.ctx.ai.run("suggest_reply", input, SuggestOut, meta)).output.reply;
+    if (typeof airisOf(step).sug === "string") suggestion = (await this.ctx.ai.run("suggest_reply", chatInput(this.ctx, chat, input), SuggestOut, cm)).output.reply;
     const section = chat.step === 0 || (chat.step === 1 && stateOf(this.chat(chatId)!).replies < expectedReplies(sc, 1)) ? "pulse" : "active";
     this.ctx.db.update(schema.chats).set({ emotion: emo.output.emotion, section }).where(eq(schema.chats.id, chatId)).run();
     patchState(this.ctx.db, chatId, { suggestion });
@@ -222,6 +227,9 @@ export class Engine {
     // A customer reply also ends the silence: the reminder count starts again from 0.
     let state = patchState(this.ctx.db, chatId, { replies: stateOf(chat).replies + 1, reminders: null });
 
+    // LM1/LM2: one context analysis per customer message, when it arrives (reply consolidation on for the queue only).
+    await this.analyse(chat, text);
+
     // A queued chat only keeps the customer warm; Airis starts when it is assigned.
     if (!chat.agentId) return;
 
@@ -237,7 +245,7 @@ export class Engine {
     }
 
     if (!isToken && !state.policyPending) {
-      const abuse = await this.ctx.ai.run("abuse_detect", { scenarioId: sc.id, step: chat.step, text }, AbuseOut, { chatId });
+      const abuse = await this.ctx.ai.run("abuse_detect", chatInput(this.ctx, chat, { scenarioId: sc.id, step: chat.step, text }), AbuseOut, chatMeta(this.ctx, chat));
       if (abuse.output.abusive) {
         const n = stateOf(this.chat(chatId)!).warnings + 1;
         patchState(this.ctx.db, chatId, { policyPending: true });
@@ -335,16 +343,28 @@ export class Engine {
 
   // ---------- agent messages ----------
 
-  /** POST /v1/chats/:id/messages. Airis checks the text first; a blocked message never reaches the customer. */
-  send(chatId: string, body: { text: string; useRewrite?: boolean }, actor: string) {
+  /**
+   * POST /v1/chats/:id/messages. Airis checks the text first; a blocked message never reaches the customer.
+   * With reply consolidation on for the chat's queue the reply then goes through the rules of docs/reply-consolidation.md section 3
+   * (greeting-only, exceptions, hold and merge); with it off the reply goes out at once, exactly as before. `now` is for tests.
+   */
+  send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean }, actor: string, now: Date = new Date()) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
       const sc = scenarioOf(this.ctx, chat);
       const state = stateOf(chat);
       const useRewrite = !!body.useRewrite && !!state.lastBlock;
       const text = useRewrite ? state.lastBlock!.rewrite : body.text;
+      const rc = consolidationOn(this.ctx, chat) ? readReplySettings(this.ctx) : null;
 
-      const { confidence: _confidence, ...check } = await checkMessage(this.ctx, chat, text);
+      // LM5: the same text again within the debounce time changes nothing and makes no AI call.
+      const last = state.lastSend;
+      if (rc && last && last.text === text && last.sendAnyway === !!body.sendAnyway && now.getTime() - Date.parse(last.at) < rc.debounceSeconds * 1000) {
+        this.audit(actor, "chat.message_debounced", chatId, { length: text.length });
+        return SendMessageResponse.parse({ message: null, check: last.check, consolidation: { status: "debounced", rule: null, title: null, text: null, hold: state.hold, delivered: [] } });
+      }
+
+      const { confidence: _confidence, cacheHit: _hit, ...check } = await checkMessage(this.ctx, chat, text);
       const complete = !sc || state.replies >= expectedReplies(sc, chat.step);
       let message: z.infer<typeof SendMessageResponse>["message"] = null;
 
@@ -358,19 +378,201 @@ export class Engine {
         }
         patchState(this.ctx.db, chatId, { lastBlock: block });
         this.ctx.bus.publish({ type: "airis.check", chatId, check });
-      } else {
-        const adv = sc && complete ? nextAgentMessageStep(sc, chat.step) : null;
-        const tag = adv?.tag ?? (useRewrite ? "Articulator AI · Passed by Airis" : "Passed by Airis");
-        if (adv) this.enterStep(chatId, adv.idx);
-        else patchState(this.ctx.db, chatId, { lastBlock: null });
-        this.ctx.bus.publish({ type: "airis.check", chatId, check });
-        const m = postMessage(this.ctx, chatId, "agent", text, tag, "passed");
-        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
-        if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
+        this.audit(actor, "chat.message_blocked", chatId, { messageId: null, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
+        return SendMessageResponse.parse({ message, check });
       }
-      this.audit(actor, check.result === "blocked" ? "chat.message_blocked" : "chat.message_sent", chatId, { messageId: message?.id ?? null, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
-      return SendMessageResponse.parse({ message, check });
+
+      this.ctx.bus.publish({ type: "airis.check", chatId, check });
+      if (!rc) {
+        // Queue off: the reply goes out at once.
+        const m = await this.postAgent(chatId, text, null, now, useRewrite ? "rewrite" : "plain");
+        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
+        this.audit(actor, "chat.message_sent", chatId, { messageId: message.id, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
+        return SendMessageResponse.parse({ message, check, consolidation: { status: "sent", rule: null, title: null, text: null, hold: null, delivered: [message] } });
+      }
+
+      patchState(this.ctx.db, chatId, { lastBlock: null, lastSend: { text, sendAnyway: !!body.sendAnyway, at: now.toISOString(), check } });
+      return this.consolidate(chat, text, body, check, actor, now);
     });
+  }
+
+  /** Posts one agent message and moves the scripted step on when the current step is complete (the step advances at delivery only). */
+  private async postAgent(chatId: string, text: string, tag: string | null, now: Date, mode: "plain" | "rewrite" = "plain") {
+    const chat = this.mustChat(chatId);
+    const sc = scenarioOf(this.ctx, chat);
+    const state = stateOf(chat);
+    const complete = !sc || state.replies >= expectedReplies(sc, chat.step);
+    const adv = sc && complete ? nextAgentMessageStep(sc, chat.step) : null;
+    const finalTag = tag ?? adv?.tag ?? (mode === "rewrite" ? "Articulator AI · Passed by Airis" : "Passed by Airis");
+    if (adv) this.enterStep(chatId, adv.idx);
+    else patchState(this.ctx.db, chatId, { lastBlock: null });
+    const m = postMessage(this.ctx, chatId, "agent", text, finalTag, "passed", now.toISOString());
+    if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
+    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
+  }
+
+  private agentName(agentId: string | null) {
+    return (agentId && this.ctx.db.select({ n: schema.agents.name }).from(schema.agents).where(eq(schema.agents.id, agentId)).get()?.n) || "Agent";
+  }
+
+  private topicOf(chat: ChatRow): string | null {
+    const sc = scenarioOf(this.ctx, chat);
+    return classify(this.ctx, chat, stateOf(chat), sc?.handoverSummary ?? "")?.scenarioId ?? null;
+  }
+
+  /** Reply rules for a reply that passed the Airis check: greeting-only, exceptions, then the hold (docs/reply-consolidation.md section 3). */
+  private async consolidate(chat: ChatRow, text: string, body: { sendAnyway?: boolean }, check: z.infer<typeof SendMessageResponse>["check"], actor: string, now: Date) {
+    const chatId = chat.id;
+    const wa = this.ctx.scenarios.waCost;
+    const rc = readReplySettings(this.ctx);
+    const state = stateOf(this.mustChat(chatId));
+    const j = judge(this.ctx, chat.customerId, text);
+    const at = now.toISOString();
+    const log = (kind: string, rule: string | null, originals: string[], finalText: string | null, avoided = 0) => logIntervention(this.ctx, chat, { kind, rule, originals, finalText, avoided, actorId: actor, at });
+    const done = (message: z.infer<typeof SendMessageResponse>["message"], c: unknown) => SendMessageResponse.parse({ message, check, consolidation: c });
+
+    if (j.kind === "greeting_only") {
+      if (rc.greetingMode === "block" || !body.sendAnyway) {
+        const blocked = rc.greetingMode === "block";
+        log(blocked ? "greeting_blocked" : "greeting_warned", "greeting_only", [text], null);
+        patchState(this.ctx.db, chatId, { pendingGreeting: text });
+        this.audit(actor, blocked ? "chat.greeting_blocked" : "chat.greeting_warned", chatId, { length: text.length });
+        const n = blocked ? wa.notices.greetingBlocked : wa.notices.greetingWarning;
+        return done(null, { status: blocked ? "greeting_blocked" : "greeting_warning", rule: "greeting_only", title: n.title, text: n.text, hold: state.hold, delivered: [] });
+      }
+      log("greeting_sent_anyway", "greeting_only", [text], text);
+      patchState(this.ctx.db, chatId, { pendingGreeting: null });
+    }
+
+    // FR6: exceptions are never merged. The held reply goes out first, then this one.
+    const topic = this.topicOf(chat);
+    const topicRule = rc.exceptions.find((e) => e.kind === "topic_change");
+    const exKind = j.exception ?? (topicRule?.enabled && state.hold && topicChanged(state.holdMeta?.topics.at(-1), topic) ? ("topic_change" as const) : null);
+    if (exKind) {
+      const delivered: Array<NonNullable<z.infer<typeof SendMessageResponse>["message"]>> = [];
+      if (state.hold) delivered.push((await this.deliverHold(chatId, now, "exception", actor))!);
+      const label = rc.exceptions.find((e) => e.kind === exKind)?.label ?? exKind;
+      const m = await this.postAgent(chatId, text, wa.tags.exception.replace("{agent}", this.agentName(chat.agentId)).replace("{label}", label), now);
+      delivered.push(m);
+      log("exception_sent", `exception_${exKind}`, [text], text);
+      this.audit(actor, "chat.message_sent", chatId, { messageId: m.id, exception: exKind, length: text.length, step: this.mustChat(chatId).step });
+      return done(m, { status: "sent", rule: `exception_${exKind}`, title: wa.notices.exceptionSent.title, text: label, hold: null, delivered });
+    }
+
+    // Hold: the reply joins the hold; the due time moves to now + the hold timer (never past first part + 60 s).
+    const parts: HoldPart[] = [...(state.hold?.parts ?? []), { text, at, kind: j.kind === "waiting_note" ? "waiting_note" : "reply" }];
+    const due = holdDue(parts, { holdSeconds: rc.holdSeconds, waitingNoteMaxHoldSeconds: rc.waitingNoteMaxHoldSeconds });
+    const hold = { parts, mergedText: mergeParts(parts), dueAt: due.dueAt, capAt: due.capAt, reason: due.reason };
+    const pending = stateOf(this.mustChat(chatId)).pendingGreeting;
+    patchState(this.ctx.db, chatId, { hold, holdMeta: { topics: [...(state.holdMeta?.topics ?? []), topic], greetings: [...(state.holdMeta?.greetings ?? []), ...(pending ? [pending] : [])] }, pendingGreeting: null });
+    const isNote = j.kind === "waiting_note";
+    if (parts.length === 1) log("held", isNote ? "waiting_note" : "hold", [text], null);
+    else {
+      log("merged", "merge", parts.map((p) => p.text), hold.mergedText);
+      if (!isNote && parts.slice(0, -1).some((p) => p.kind === "waiting_note")) log("waiting_note_replaced", "waiting_note", parts.map((p) => p.text), hold.mergedText);
+    }
+    this.ctx.bus.publish({ type: "reply.hold_changed", chatId, status: "held" });
+    this.audit(actor, "chat.message_held", chatId, { parts: parts.length, reason: hold.reason, dueAt: hold.dueAt, length: text.length });
+    return done(null, { status: "held", rule: isNote ? "waiting_note" : parts.length > 1 ? "merge" : "hold", title: wa.notices.held.title, text: isNote ? wa.notices.waitingNote.text : null, hold, delivered: [] });
+  }
+
+  /** Delivers the hold as one message (the merged text), tagged, and logs it. Called with the chat's lock held. */
+  private async deliverHold(chatId: string, now: Date, cause: "due" | "send_now" | "exception" | "close", actor: string) {
+    const chat = this.mustChat(chatId);
+    const state = stateOf(chat);
+    const hold = state.hold;
+    if (!hold) return null;
+    const wa = this.ctx.scenarios.waCost;
+    const folded = state.holdMeta?.greetings ?? [];
+    const agent = this.agentName(chat.agentId);
+    const tag = hold.parts.length >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(hold.parts.length)) : wa.tags.afterHold.replace("{agent}", agent);
+    const avoided = hold.parts.length - 1 + folded.length;
+    patchState(this.ctx.db, chatId, { hold: null, holdMeta: null });
+    const m = await this.postAgent(chatId, hold.mergedText, tag, now);
+    const texts = hold.parts.map((p) => p.text);
+    const hasNote = hold.parts.some((p) => p.kind === "waiting_note");
+    logIntervention(this.ctx, chat, avoided
+      ? { kind: "merged_sent", rule: folded.length ? "greeting_only" : hasNote ? "waiting_note" : "merge", originals: [...folded, ...texts], finalText: hold.mergedText, avoided, actorId: actor, at: now.toISOString() }
+      : { kind: "sent_after_hold", rule: hold.parts[0].kind === "waiting_note" ? "waiting_note" : "hold", originals: texts, finalText: hold.mergedText, avoided: 0, actorId: actor, at: now.toISOString() });
+    this.ctx.bus.publish({ type: "reply.hold_changed", chatId, status: "delivered" });
+    this.audit(actor, "chat.message_sent", chatId, { messageId: m.id, parts: hold.parts.length, messagesAvoided: avoided, cause, length: hold.mergedText.length, step: this.mustChat(chatId).step });
+    return m;
+  }
+
+  /** Scheduler: delivers the hold when it is due. */
+  deliverDue(chatId: string, now: Date) {
+    return this.lock(chatId, async () => {
+      const chat = this.chat(chatId);
+      const hold = chat && stateOf(chat).hold;
+      if (!chat || !hold || chat.section === "ended" || Date.parse(hold.dueAt) > now.getTime()) return null;
+      return this.deliverHold(chatId, now, "due", "airis");
+    });
+  }
+
+  /** POST /v1/chats/:id/hold/send (Send Now). */
+  holdSend(chatId: string, actor: string, now: Date = new Date()) {
+    return this.lock(chatId, async () => {
+      const chat = this.live(chatId);
+      const hold = stateOf(chat).hold;
+      if (!hold) throw new HttpError(409, "Nothing is held for this chat");
+      const avoided = hold.parts.length - 1 + (stateOf(chat).holdMeta?.greetings.length ?? 0);
+      const message = (await this.deliverHold(chatId, now, "send_now", actor))!;
+      this.audit(actor, "chat.hold_sent", chatId, { messageId: message.id, parts: hold.parts.length, messagesAvoided: avoided });
+      return { chatId, message, messagesAvoided: avoided };
+    });
+  }
+
+  /** POST /v1/chats/:id/hold/cancel (Edit): the parts go back to the composer. */
+  holdCancel(chatId: string, actor: string, now: Date = new Date()) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const hold = stateOf(chat).hold;
+      if (!hold) throw new HttpError(409, "Nothing is held for this chat");
+      patchState(this.ctx.db, chatId, { hold: null, holdMeta: null });
+      logIntervention(this.ctx, chat, { kind: "hold_cancelled", rule: "hold", originals: hold.parts.map((p) => p.text), finalText: null, avoided: 0, actorId: actor, at: now.toISOString() });
+      this.ctx.bus.publish({ type: "reply.hold_changed", chatId, status: "cancelled" });
+      this.audit(actor, "chat.hold_cancelled", chatId, { parts: hold.parts.length });
+      return { chatId, parts: hold.parts.map((p) => p.text), composerText: hold.mergedText };
+    });
+  }
+
+  /** LM1/LM2: the rolling context analysis, once per customer message. Stored as chats.state.analysis { version, summary, ... }. */
+  private async analyse(chat: ChatRow, text: string) {
+    if (!consolidationOn(this.ctx, chat)) return;
+    const version = customerMessageCount(this.ctx, chat.id);
+    const prior = stateOf(this.mustChat(chat.id)).analysis;
+    if (prior?.version === version) return;
+    const sc = scenarioOf(this.ctx, chat);
+    const input = { scenarioId: sc?.id ?? null, step: chat.step, summary: prior?.summary ?? "", last: recentTranscript(this.ctx, chat.id, 4), newMessage: redact(text) };
+    const run = await this.ctx.ai.run("context_analysis", input, ContextAnalysisOut, chatMeta(this.ctx, chat));
+    patchState(this.ctx.db, chat.id, { analysis: { version, ...run.output } });
+  }
+
+  /** The rule-based advice for a draft. No model call: the web asks for it while the agent types (LM4). */
+  advisories(chat: ChatRow, text: string, cacheHit = false): DraftAdvisories {
+    const none: DraftAdvisories = { greetingOnly: null, waitingNote: null, bundledQuestions: null, exception: null, cacheHit };
+    if (!consolidationOn(this.ctx, chat)) return none;
+    const wa = this.ctx.scenarios.waCost;
+    const rc = readReplySettings(this.ctx);
+    const state = stateOf(chat);
+    const sc = scenarioOf(this.ctx, chat);
+    const j = judge(this.ctx, chat.customerId, text);
+    const exKind = j.exception ?? (rc.exceptions.find((e) => e.kind === "topic_change")?.enabled && state.hold && topicChanged(state.holdMeta?.topics.at(-1), this.topicOf(chat)) ? ("topic_change" as const) : null);
+    const missing = missingQuestions(text, sc?.steps[chat.step]?.bundledQuestions ?? []);
+    const n = rc.greetingMode === "block" ? wa.notices.greetingBlocked : wa.notices.greetingWarning;
+    return {
+      greetingOnly: j.kind === "greeting_only" ? { mode: rc.greetingMode, title: n.title, text: n.text } : null,
+      waitingNote: j.kind === "waiting_note" ? wa.notices.waitingNote : null,
+      bundledQuestions: missing.length ? { title: wa.notices.bundledQuestions.title, missing } : null,
+      exception: exKind ? { kind: exKind, label: rc.exceptions.find((e) => e.kind === exKind)?.label ?? exKind } : null,
+      cacheHit,
+    };
+  }
+
+  /** POST /v1/chats/:id/messages/advise: advice only, read-only, no model call and no audit row. */
+  advise(chatId: string, text: string) {
+    const chat = this.live(chatId);
+    return { chatId, text, advisories: this.advisories(chat, text) };
   }
 
   /**
@@ -380,9 +582,9 @@ export class Engine {
   checkDraft(chatId: string, text: string, actor: string) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
-      const { confidence: _confidence, ...check } = await checkMessage(this.ctx, chat, text);
-      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length });
-      return CheckDraftResponse.parse({ chatId, text, check });
+      const { confidence: _confidence, cacheHit, ...check } = await checkMessage(this.ctx, chat, text);
+      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
+      return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null });
     });
   }
 
@@ -467,7 +669,11 @@ export class Engine {
   // ---------- close, panel ----------
 
   close(chatId: string, reason: Reason, actor: string) {
-    return this.lock(chatId, () => closeChat(this.ctx, chatId, reason, actor, "agent"));
+    return this.lock(chatId, async () => {
+      // A held reply is never lost: it goes out before the chat closes.
+      if (stateOf(this.mustChat(chatId)).hold) await this.deliverHold(chatId, new Date(), "close", actor);
+      return closeChat(this.ctx, chatId, reason, actor, "agent");
+    });
   }
 
   panel(chatId: string) {

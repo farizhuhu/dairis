@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft"] as const;
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -15,6 +15,8 @@ export interface AirisRunResult<T> {
   tokensOut: number;
   costRm: number;
   latencyMs: number;
+  /** Input tokens served from the provider's prompt cache (included in tokensIn, priced at 10% of the input rate). 0 when none. */
+  tokensCached?: number;
   /** Why the result is low confidence when a real provider could not answer (a fixed code such as timeout or invalid_json). Never provider text. */
   note?: string;
 }
@@ -51,6 +53,9 @@ export const EmotionOut = z.object({ emotion: Emotion });
 export type EmotionOut = z.infer<typeof EmotionOut>;
 export const SuggestOut = z.object({ reply: z.string() });
 export type SuggestOut = z.infer<typeof SuggestOut>;
+/** LM1/LM2: the rolling summary of a chat, made once per customer message. */
+export const ContextAnalysisOut = z.object({ summary: z.string(), intent: z.string(), language: z.string() });
+export type ContextAnalysisOut = z.infer<typeof ContextAnalysisOut>;
 export const CaseCheckOut = CaseCheck.extend({ verdict: z.string(), tone: z.string() });
 export type CaseCheckOut = z.infer<typeof CaseCheckOut>;
 

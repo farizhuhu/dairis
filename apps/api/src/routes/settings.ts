@@ -1,12 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { ChatTimingSettings, ChatTimingSettingsUpdate, DisplaySettings, DisplaySettingsUpdate } from "@dairis/contracts";
+import { ReplyConsolidationSettings, ReplyConsolidationSettingsUpdate, ChatTimingSettings, ChatTimingSettingsUpdate, DisplaySettings, DisplaySettingsUpdate } from "@dairis/contracts";
 import { writeAudit } from "../audit/index.js";
 import type { AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { tokenFromCookie } from "../auth/sessions.js";
 import { readChatTiming, TIMING_KEYS, TIMING_PREFIX } from "../chats/timing.js";
+import { RC_PREFIX, readReplySettings, settingsUpdateKeys } from "../replies/settings.js";
+import { HttpError } from "../context.js";
 
 const KEYS = { blinkEnabled: true, apiActivityVisible: false } as const;
 
@@ -54,5 +56,35 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
       if (to !== before[key]) writeAudit(ctx.db, { actor, action: "settings.updated", target: stored, payload: { from: before[key], to } });
     }
     return ChatTimingSettings.parse(readChatTiming(ctx));
+  });
+
+  /** Reply consolidation (docs/reply-consolidation.md section 8). Same access as /v1/settings. Each changed key is audited settings.updated. */
+  app.get("/v1/settings/reply-consolidation", async () => ReplyConsolidationSettings.parse(readReplySettings(ctx)));
+
+  app.put("/v1/settings/reply-consolidation", async (req) => {
+    const next = parseInput(ReplyConsolidationSettingsUpdate, req.body);
+    const before = readReplySettings(ctx);
+    const actor = signedInAgent(ctx, req) ?? "admin";
+    const merged = { ...before, ...next };
+    // Exceptions and queues are merged by kind and queue name, so a request can change one of them.
+    if (next.exceptions) {
+      const kinds = new Set(next.exceptions.map((e) => e.kind));
+      if (kinds.size !== next.exceptions.length) throw new HttpError(400, "Invalid request. body.exceptions: each exception kind may appear once");
+      merged.exceptions = before.exceptions.map((e) => next.exceptions!.find((n) => n.kind === e.kind) ?? e);
+    }
+    if (next.queues) {
+      const known = new Set(before.queues.map((q) => q.queue));
+      const unknown = next.queues.find((q) => !known.has(q.queue));
+      if (unknown) throw new HttpError(400, `Invalid request. body.queues: unknown queue "${unknown.queue}"`);
+      merged.queues = before.queues.map((q) => next.queues!.find((n) => n.queue === q.queue) ?? q);
+    }
+    if (merged.waitingNoteMaxHoldSeconds < merged.holdSeconds) throw new HttpError(400, "Invalid request. body.waitingNoteMaxHoldSeconds: must be at least the hold timer");
+    for (const key of settingsUpdateKeys(next)) {
+      const to = merged[key];
+      if (JSON.stringify(to) === JSON.stringify(before[key])) continue;
+      ctx.db.insert(schema.settings).values({ key: RC_PREFIX + key, value: JSON.stringify(to) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: JSON.stringify(to) } }).run();
+      writeAudit(ctx.db, { actor, action: "settings.updated", target: RC_PREFIX + key, payload: { from: before[key], to } });
+    }
+    return ReplyConsolidationSettings.parse(readReplySettings(ctx));
   });
 }
