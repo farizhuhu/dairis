@@ -155,10 +155,7 @@ test("three scenarios play to their end states without a page refresh", async ({
 
   // ---------- Jason ----------
   await select(page, JASON);
-  await snap(page, "dbg-jason-selected");
-  await page.waitForTimeout(1500);
-  await snap(page, "dbg-jason-selected-1500ms");
-  await expect(airis(page).getByText(/Case Check · Follow-Up on Open Case/)).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText(/Case Check · Follow-up on Open Case/i)).toBeVisible({ timeout: T });
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/This is a first reminder/)).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });
@@ -167,7 +164,7 @@ test("three scenarios play to their end states without a page refresh", async ({
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });
   await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
   await expect(page.getByText("Chat Closed By Airis · Abuse Policy").first()).toBeVisible();
-  await expect(airis(page).getByText(/Case: follow_up|Case: follow-up|Case: attached|Case: .*/).first()).toBeVisible();
+  await expect(airis(page).getByText(/Case: follow_up/).first()).toBeVisible();
   await snap(page, "05-jason-closed");
 
   // ---------- Priya plays on ----------
