@@ -47,7 +47,7 @@ export async function signIn(page: Page) {
 }
 
 /** Header navigation (client-side, no reload). */
-export async function goTo(page: Page, screen: "Workbench" | "Caira Survey Insights" | "Quality and ROI") {
+export async function goTo(page: Page, screen: "Workbench" | "Caira Survey Insights" | "Quality and ROI" | "Gold Cases") {
   await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: screen, exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: screen, exact: true })).toHaveAttribute("aria-current", "page");
 }
@@ -107,16 +107,19 @@ export async function closeWith(page: Page, reasonLabel: string) {
 type Row = Record<string, unknown>;
 const requireFromDb = createRequire(resolve(process.cwd(), "packages/db/package.json"));
 
-/** Runs one read-only query on the demo database file. */
-export function dbRows<T = Row>(sql: string, ...params: unknown[]): T[] {
+/** Runs one read-only query on a demo database file (the main stack's by default). */
+export function dbRowsFrom<T = Row>(path: string, sql: string, ...params: unknown[]): T[] {
   const Database = requireFromDb("better-sqlite3") as new (p: string, o?: object) => { prepare(s: string): { all(...p: unknown[]): unknown[] }; close(): void };
-  const db = new Database(DB_PATH, { readonly: true });
+  const db = new Database(path, { readonly: true });
   try {
     return db.prepare(sql).all(...params) as T[];
   } finally {
     db.close();
   }
 }
+
+/** Runs one read-only query on the demo database file. */
+export const dbRows = <T = Row>(sql: string, ...params: unknown[]): T[] => dbRowsFrom<T>(DB_PATH, sql, ...params);
 
 export const auditRows = (action: string, target?: string) =>
   dbRows<{ id: string; actor: string; action: string; target: string | null; payload: string | null; at: string }>(
