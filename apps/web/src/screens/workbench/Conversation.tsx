@@ -32,7 +32,8 @@ type Notice = { kind: "greeting_warning" | "greeting_blocked" | "waiting_note" |
 function HeldBubble({ hold, now, busy, onSendNow, onEdit }: { hold: HeldReply; now: number; busy: boolean; onSendNow: () => void; onEdit: () => void }) {
   return (
     <div role="group" aria-label="Held Reply" style={{ alignSelf: "flex-end", maxWidth: "80%", display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
-      <StatusPill tone={hold.reason === "waiting_note" ? "info" : "watch"}>{holdLabel(hold, now)}</StatusPill>
+      {/* Plain pill: the label's casing comes from holdLabel, not from the pill's Title Case pass. */}
+      <span style={{ display: "inline-flex", whiteSpace: "nowrap", background: hold.reason === "waiting_note" ? "var(--status-info-bg)" : "var(--status-watch-bg)", color: hold.reason === "waiting_note" ? "var(--status-info-ink)" : "var(--status-watch-ink)", borderRadius: 999, padding: "2px 12px", fontSize: 13, lineHeight: "20px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{holdLabel(hold, now)}</span>
       <div style={{ background: "#fff", color: "var(--ink)", border: "2px dashed var(--purple)", borderRadius: 14, padding: "8px 14px", whiteSpace: "pre-line" }}>{hold.mergedText}</div>
       <span style={{ display: "flex", gap: 8 }}>
         <Button disabled={busy} onClick={onSendNow} style={{ borderRadius: 999, padding: "0 20px" }}>Send Now</Button>

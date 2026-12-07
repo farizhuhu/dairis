@@ -41,6 +41,7 @@ export function useWaCost(active: boolean) {
   useEffect(() => { if (active) void loadRows(); }, [active, loadRows]);
 
   const setFilter = (key: string, value: string) => { setPage(1); setFilters((f) => { const n = { ...f }; if (value) n[key] = value; else delete n[key]; return n; }); };
-  const openLog = (k: LogKind, f: LogFilters = {}) => { setLog(k); setFilters(f); setPage(1); };
+  // Rows of one log must never render in another log's table, so they are dropped together with the switch.
+  const openLog = (k: LogKind, f: LogFilters = {}) => { if (k !== log) setRows(idle()); setLog(k); setFilters(f); setPage(1); };
   return { queue, setQueue, overview, roi, baseline, recon, log, openLog, filters, setFilter, page, setPage, rows, reloadRows: loadRows };
 }
