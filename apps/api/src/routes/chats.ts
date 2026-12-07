@@ -66,7 +66,7 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     const customer = ctx.db.select().from(schema.customers).where(eq(schema.customers.id, req.params.id)).get();
     if (!customer) throw new HttpError(404, `Customer ${req.params.id} not found`);
     const sc = scenarioForCustomer(ctx, customer.id);
-    const contacts = ctx.db.select().from(schema.contacts).where(eq(schema.contacts.customerId, customer.id)).all().sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id));
+    const contacts = ctx.db.select().from(schema.contacts).where(eq(schema.contacts.customerId, customer.id)).all().sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
     const chats = ctx.db.select().from(schema.chats).where(eq(schema.chats.customerId, customer.id)).all().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const chat = chats.find((c) => c.section !== "ended") ?? chats[0];
     const todaySummary = sc?.journey.contacts.find((c) => c.date === "Today")?.summary ?? null;

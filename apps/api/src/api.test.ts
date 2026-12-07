@@ -169,6 +169,12 @@ describe("chats and journey", () => {
     expect(j.contacts.length).toBeGreaterThan(0);
     expect(j.today?.chatId).toBe("C-1002");
   });
+  it("lists journey contacts oldest first, so Today comes last", async () => {
+    const j = Journey.parse((await app.inject("/v1/customers/cus-nadia/journey")).json());
+    expect(j.contacts.length).toBeGreaterThan(1);
+    const starts = j.contacts.map((c) => c.date);
+    expect(starts).toEqual([...starts].sort());
+  });
   it("journey without a scenario has a null case check; unknown id 404s", async () => {
     const j = Journey.parse((await app.inject("/v1/customers/cus-farid/journey")).json());
     expect(j.caseCheck).toBeNull();
