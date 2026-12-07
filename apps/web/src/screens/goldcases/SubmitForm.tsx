@@ -232,7 +232,7 @@ export function GoldCaseForm({ can, initial, revise, onSent, onCancel }: {
 
           {authored && (
             <>
-              <Field label="Authored Example" htmlFor="gc-example" hint="Write the worked example here, or upload one file below" error={findingText("exampleContent")}>
+              <Field label="Write the Example" htmlFor="gc-example" hint="Write the worked example here, or upload one file below" error={findingText("exampleContent")}>
                 <textarea id="gc-example" rows={6} value={example} onChange={(e) => setExample(e.target.value)} maxLength={6000} aria-invalid={!!findingText("exampleContent")} />
               </Field>
               <div className="gc-field">
