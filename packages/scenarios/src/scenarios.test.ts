@@ -15,9 +15,9 @@ describe("scenarios", () => {
   it("includes the two-warning abuse closure", () => {
     const jason = s.chats.find((c) => c.id === "jason-sim-abuse")!;
     const tags = jason.steps.flatMap((st) => st.messages ?? []).map((m) => m.tag ?? "");
-    expect(tags).toContain("Airis To Customer · Respectful Warning 1 of 2");
-    expect(tags).toContain("Airis To Customer · Respectful Warning 2 of 2");
-    expect(tags).toContain("Airis To Customer · Polite Closure Under Policy");
+    expect(tags).toContain("Airis to Customer · Respectful Warning 1 of 2");
+    expect(tags).toContain("Airis to Customer · Respectful Warning 2 of 2");
+    expect(tags).toContain("Airis to Customer · Polite Closure Under Policy");
   });
 
   it("holds surveys while a case is open and evaluates low scores", () => {

@@ -61,7 +61,7 @@ steps:
     messages:
       - from: airis
         text: Hi, I’m Chiew from Kirana Mobile. I can see you asked about roaming for Tokyo. Are you still there?
-        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+        tag: Airis to Customer · Pulse Check Greeting, Sent for Chiew
     customerReplies:
       - from: customer
         text: Yes, I’m here.
@@ -75,7 +75,7 @@ steps:
     messages:
       - from: airis
         text: "To protect your account I need three quick checks: date of birth, last 4 digits of your NRIC and billing postcode."
-        tag: Airis To Customer · Verify Identity, Sent For Chiew
+        tag: Airis to Customer · Verify Identity, Sent for Chiew
     customerReplies:
       - from: customer_token
         text: "[answer: date of birth]"
@@ -95,7 +95,7 @@ steps:
     messages:
       - from: agent
         text: Thanks, Nadia, you’re verified. I can add Asia Roam for your Tokyo trip.
-        tag: Passed By Airis
+        tag: Passed by Airis
     customerReplies:
       - from: customer
         text: How much is it? I don’t want a huge bill.
@@ -117,7 +117,7 @@ steps:
     messages:
       - from: agent
         text: Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.
-        tag: Articulator AI · Passed By Airis
+        tag: Articulator AI · Passed by Airis
     customerReplies:
       - from: customer
         text: Great, that’s clear. Please go ahead!

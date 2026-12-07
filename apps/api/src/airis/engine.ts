@@ -256,7 +256,7 @@ export class Engine {
     const found = sc ? findTaggedStep(sc, new RegExp(`Respectful Warning ${n} of 2`, "i")) : null;
     const name = (sc?.customer.fullName ?? "").split(" ")[0];
     const text = found?.text ?? (n === 1 ? `I want to help you${name ? `, ${name}` : ""}. ${DEFAULTS.warning1}` : DEFAULTS.warning2);
-    const tag = found?.tag ?? `Airis To Customer · Respectful Warning ${n} of 2`;
+    const tag = found?.tag ?? `Airis to Customer · Respectful Warning ${n} of 2`;
     if (found && found.idx > chat.step) this.enterStep(chat.id, found.idx);
     patchState(this.ctx.db, chat.id, { warnings: n, policyPending: false });
     postMessage(this.ctx, chat.id, "airis", text, tag);
@@ -277,7 +277,7 @@ export class Engine {
     const sc = scenarioOf(this.ctx, chat);
     const found = sc ? findTaggedStep(sc, /Polite Closure/i) : null;
     if (found && found.idx > chat.step) this.enterStep(chat.id, found.idx);
-    postMessage(this.ctx, chat.id, "airis", found?.text ?? DEFAULTS.closure, found?.tag ?? "Airis To Customer · Polite Closure Under Policy");
+    postMessage(this.ctx, chat.id, "airis", found?.text ?? DEFAULTS.closure, found?.tag ?? "Airis to Customer · Polite Closure Under Policy");
     await closeChat(this.ctx, chat.id, "abuse_policy", AIRIS, "abuse_policy");
   }
 
@@ -352,7 +352,7 @@ export class Engine {
         this.ctx.bus.publish({ type: "airis.check", chatId, check });
       } else {
         const adv = sc && complete ? nextAgentMessageStep(sc, chat.step) : null;
-        const tag = adv?.tag ?? (useRewrite ? "Articulator AI · Passed By Airis" : "Passed By Airis");
+        const tag = adv?.tag ?? (useRewrite ? "Articulator AI · Passed by Airis" : "Passed by Airis");
         if (adv) this.enterStep(chatId, adv.idx);
         else patchState(this.ctx.db, chatId, { lastBlock: null });
         this.ctx.bus.publish({ type: "airis.check", chatId, check });

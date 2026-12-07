@@ -67,7 +67,7 @@ steps:
     messages:
       - from: airis
         text: Hi, I’m Chiew from Kirana Mobile. I can see you’ve contacted us about your WiFi three times this week and it is still not fixed. I’m sorry. Are you still there?
-        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+        tag: Airis to Customer · Pulse Check Greeting, Sent for Chiew
     customerReplies:
       - from: customer
         text: Yes, still here.
@@ -82,7 +82,7 @@ steps:
     messages:
       - from: agent
         text: You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now.
-        tag: Passed By Airis
+        tag: Passed by Airis
     customerReplies:
       - from: customer
         text: OK. It happens around 8 pm every night.
@@ -97,7 +97,7 @@ steps:
     messages:
       - from: agent
         text: The line check shows the signal dipping every evening, so a restart won’t fix it. I’ve booked a technician for tomorrow, 10 am to 12 pm.
-        tag: Passed By Airis
+        tag: Passed by Airis
     customerReplies:
       - from: customer
         text: Finally. Thank you for not making me explain it all again.

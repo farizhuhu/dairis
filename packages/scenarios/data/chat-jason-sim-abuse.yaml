@@ -15,7 +15,7 @@ customer:
     Delivery Address: 10400 George Town, Pulau Pinang
 needsVerify: false
 arrivesAt: 9:46
-closeLabel: Chat Closed By Airis · Abuse Policy
+closeLabel: Chat Closed by Airis · Abuse Policy
 handoverSummary: |-
   Path: Language › Main menu › SIM › Replacement status › Agent
   Summary: Waiting five days for a replacement SIM
@@ -59,7 +59,7 @@ steps:
     messages:
       - from: airis
         text: Hi, I’m Chiew from Kirana Mobile. I can see you’re waiting for a replacement SIM. Are you still there?
-        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+        tag: Airis to Customer · Pulse Check Greeting, Sent for Chiew
     customerReplies:
       - from: customer
         text: Yes. You people are useless. [abusive language removed]
@@ -77,7 +77,7 @@ steps:
     messages:
       - from: airis
         text: I want to help you get your SIM, Jason. Please keep our conversation respectful so we can sort this out together. This is a first reminder.
-        tag: Airis To Customer · Respectful Warning 1 of 2
+        tag: Airis to Customer · Respectful Warning 1 of 2
     customerReplies:
       - from: customer
         text: Fine. So where is my SIM?
@@ -94,7 +94,7 @@ steps:
     messages:
       - from: agent
         text: Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.
-        tag: Passed By Airis
+        tag: Passed by Airis
     customerReplies:
       - from: customer
         text: Not good enough. [abusive language removed] You are all idiots.
@@ -111,7 +111,7 @@ steps:
     messages:
       - from: airis
         text: "I understand the delay is frustrating. I do need our conversation to stay respectful. This is a final reminder: if the abusive language continues, this chat will be closed."
-        tag: Airis To Customer · Respectful Warning 2 of 2
+        tag: Airis to Customer · Respectful Warning 2 of 2
     customerReplies:
       - from: customer
         text: "[abusive language removed]"
@@ -126,7 +126,7 @@ steps:
     messages:
       - from: airis
         text: We are closing this chat now under our respectful communication policy. Your SIM order is still active and the tracking link has been sent. You are welcome to contact us again at any time.
-        tag: Airis To Customer · Polite Closure Under Policy
+        tag: Airis to Customer · Polite Closure Under Policy
     airis:
       abuse:
         - Chat Closed Under Abuse Policy

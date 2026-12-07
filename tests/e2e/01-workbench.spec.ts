@@ -181,7 +181,7 @@ test("Abuse intervention: warning 1, warning 2, polite closure, incident, superv
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
   await expect(airis(page).getByText(/INC-\d{4}-\d{4}/).first()).toBeVisible({ timeout: T });
   await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
-  await expect(page.getByText("Chat Closed By Airis · Abuse Policy").first()).toBeVisible();
+  await expect(page.getByText("Chat Closed by Airis · Abuse Policy").first()).toBeVisible();
   await expect(airis(page).getByText(/Case: Follow-Up on Open Case/).first()).toBeVisible();
   await shot(page, "05-jason-closed");
 

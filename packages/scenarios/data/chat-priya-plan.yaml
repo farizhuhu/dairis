@@ -55,7 +55,7 @@ steps:
     messages:
       - from: airis
         text: Hi, I’m Chiew from Kirana Mobile. Thanks for waiting. I can see you’d like to compare Postpaid 69 and Postpaid 89. Are you still there?
-        tag: Airis To Customer · Pulse Check Greeting, Sent For Chiew
+        tag: Airis to Customer · Pulse Check Greeting, Sent for Chiew
     customerReplies:
       - from: customer
         text: Yes, still here.
@@ -68,7 +68,7 @@ steps:
     messages:
       - from: agent
         text: Postpaid 89 gives you 80 GB instead of 40 GB, plus 5 GB of roaming data each month. It costs RM 20 more a month.
-        tag: Articulator AI · Passed By Airis
+        tag: Articulator AI · Passed by Airis
     customerReplies:
       - from: customer
         text: Thanks, that’s clear. I’ll think about it.

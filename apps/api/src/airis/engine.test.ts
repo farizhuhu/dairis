@@ -63,7 +63,7 @@ describe("Pulse Check", () => {
     let greeting;
     while (!(greeting = (await chat("C-1001")).messages.find((m) => m.sender === "airis")) && Date.now() - started < 3000) await new Promise((r) => setTimeout(r, 25));
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(greeting).toMatchObject({ text: expect.stringContaining("I’m Chiew from Kirana Mobile"), tag: "Airis To Customer · Pulse Check Greeting, Sent For Chiew" });
+    expect(greeting).toMatchObject({ text: expect.stringContaining("I’m Chiew from Kirana Mobile"), tag: "Airis to Customer · Pulse Check Greeting, Sent for Chiew" });
     expect(events.map((e) => e.type)).toContain("airis.pulse_sent");
     expect(agentMessages("C-1001")).toHaveLength(0);
     const c = await chat("C-1001");
@@ -101,7 +101,7 @@ describe("identity verification and reveal", () => {
     const r = await act("C-1001", "verify_identity");
     const body = ChatActionResponse.parse(r.json());
     expect(body.panel).toMatchObject({ step: 2, verification: { required: true, passed: 0, of: 3, verified: false } });
-    expect((await chat("C-1001")).messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis To Customer · Verify Identity, Sent For Chiew" });
+    expect((await chat("C-1001")).messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis to Customer · Verify Identity, Sent for Chiew" });
     await say(PHONES.nadia, "[answer: date of birth]");
     await say(PHONES.nadia, "[answer: NRIC last 4]");
     expect((await panel("C-1001")).verification).toMatchObject({ passed: 2, verified: false });
@@ -182,7 +182,7 @@ describe("message check", () => {
 
     const used = await send("C-1001", { text: "I guarantee you won’t pay anything extra.", useRewrite: true });
     expect(used.body?.check.result).toBe("passed");
-    expect(used.body?.message).toMatchObject({ text: p4.block!.rewrite, tag: "Articulator AI · Passed By Airis" });
+    expect(used.body?.message).toMatchObject({ text: p4.block!.rewrite, tag: "Articulator AI · Passed by Airis" });
     const p5 = await panel("C-1001");
     expect(p5).toMatchObject({ step: 5, block: null });
     await say(PHONES.nadia, "Great, that’s clear. Please go ahead!");
@@ -219,7 +219,7 @@ describe("abuse policy", () => {
 
     expect(events.filter((e) => e.type === "airis.abuse_warning")).toEqual([{ type: "airis.abuse_warning", chatId: "C-1003", number: 1 }]);
     let c = await chat("C-1003");
-    expect(c.messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis To Customer · Respectful Warning 1 of 2" });
+    expect(c.messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis to Customer · Respectful Warning 1 of 2" });
     expect(c.emotion).toBe("Angry");
     expect(await panel("C-1003")).toMatchObject({ step: 2, abuse: { title: "Abusive Language Detected", warnings: 1, incidentId: null }, support: null });
 
@@ -235,7 +235,7 @@ describe("abuse policy", () => {
     expect(events.some((e) => e.type === "airis.supervisor_alerted")).toBe(true);
     const p2 = await panel("C-1003");
     expect(p2).toMatchObject({ step: 4, abuse: { title: "Abuse Continued", warnings: 2 }, support: expect.stringContaining("supervisor has been alerted") });
-    expect((await chat("C-1003")).messages.at(-1)?.tag).toBe("Airis To Customer · Respectful Warning 2 of 2");
+    expect((await chat("C-1003")).messages.at(-1)?.tag).toBe("Airis to Customer · Respectful Warning 2 of 2");
     expect(rows("incidents")).toHaveLength(0);
     expect(audits("airis.supervisor_alerted")).toHaveLength(1);
 
@@ -243,14 +243,14 @@ describe("abuse policy", () => {
     await say(PHONES.jason, "[abusive language removed]");
     c = await chat("C-1003");
     expect(c.section).toBe("ended");
-    expect(c.messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis To Customer · Polite Closure Under Policy" });
+    expect(c.messages.at(-1)).toMatchObject({ sender: "airis", tag: "Airis to Customer · Polite Closure Under Policy" });
     const incidents = rows("incidents");
     expect(incidents).toEqual([expect.objectContaining({ id: "INC-2026-0412", chatId: "C-1003", supervisorAlerted: true, evidenceRef: "transcript:C-1003" })]);
     expect(events.find((e) => e.type === "chat.closed")).toMatchObject({ reason: "abuse_policy", incidentId: "INC-2026-0412" });
     const kinds = rows("interventions").map((r) => `${r.kind}${r.number ?? ""}`);
     expect(kinds).toEqual(["abuse_warning1", "abuse_warning2", "policy_close"]);
     const end = await panel("C-1003");
-    expect(end).toMatchObject({ closed: { label: "Chat Closed By Airis · Abuse Policy", reason: "abuse_policy", caseAction: "follow_up", ticketId: "DEMO-103402", incidentId: "INC-2026-0412" }, surveyOnClose: { status: "Not Sent" }, nextAgentAction: null });
+    expect(end).toMatchObject({ closed: { label: "Chat Closed by Airis · Abuse Policy", reason: "abuse_policy", caseAction: "follow_up", ticketId: "DEMO-103402", incidentId: "INC-2026-0412" }, surveyOnClose: { status: "Not Sent" }, nextAgentAction: null });
     expect(end.ticketDraft).toContain("DEMO-103402");
     // the case stays open and the survey is held
     expect(app.ctx.db.select().from(schema.tickets).where(eq(schema.tickets.id, "DEMO-103402")).get()?.status).toBe("open");

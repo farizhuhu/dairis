@@ -42,7 +42,7 @@ export function nextAgentMessageStep(sc: ChatScenario, s: number): { idx: number
     const st = sc.steps[i];
     if (st.trigger !== "agent_action") return null;
     const m = (st.messages ?? []).find((x) => x.from === "agent");
-    if (m) return { idx: i, tag: m.tag ?? "Passed By Airis" };
+    if (m) return { idx: i, tag: m.tag ?? "Passed by Airis" };
     if (!hasBlock(st)) return null;
   }
   return null;
@@ -91,7 +91,7 @@ export function suggestedCloseReason(sc: ChatScenario): Reason | null {
 
 export const DEFAULTS = {
   verifyQuestion: "To protect your account I need three quick checks: date of birth, last 4 digits of your NRIC and billing postcode.",
-  verifyTag: "Airis To Customer · Verify Identity, Sent For Chiew",
+  verifyTag: "Airis to Customer · Verify Identity, Sent for Chiew",
   warning1: "Please keep our conversation respectful so we can sort this out together. This is a first reminder.",
   warning2: "I do need our conversation to stay respectful. This is a final reminder: if the abusive language continues, this chat will be closed.",
   closure: "We are closing this chat now under our respectful communication policy. You are welcome to contact us again at any time.",
