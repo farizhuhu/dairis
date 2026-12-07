@@ -142,8 +142,8 @@ describe("Phase 4 exit check: the three scenarios play to their end states", () 
     expect(texts("C-1004").find((m) => m.sender === "airis")?.text).toContain("Thanks for waiting");
     expect(ticket("DEMO-104240").status).toBe("resolved");
 
-    // the simulator only ever posted customer lines; every audited AI call is the mock
-    expect(db.select().from(schema.aiUsage).all().every((u) => u.provider === "mock")).toBe(true);
+    // the simulator only ever posted customer lines; every audited AI call is the mock (the seeded monthly volume rows are "simulated")
+    expect(db.select().from(schema.aiUsage).all().every((u) => u.provider === "mock" || u.provider === "simulated")).toBe(true);
     expect(events.filter((e) => e === "chat.assigned")).toHaveLength(4);
     const first = events.indexOf("chat.closed");
     expect(events.indexOf("chat.assigned", first)).toBeGreaterThan(first);

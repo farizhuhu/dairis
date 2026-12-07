@@ -9,10 +9,10 @@
 | 0 | Setup: workspace, three processes, Mailpit, CLAUDE.md, reference screens | Done |
 | 1 | Data and seed: schema, seed from scenarios, `pnpm db:reset` | Done |
 | 2 | API core and events | Done |
-| 3 | Login and Agent Workbench | Not started |
-| 4 | Simulator and live Airis logic | Not started |
-| 5 | Caira and evaluations | Not started |
-| 6 | Quality and ROI | Not started |
+| 3 | Login and Agent Workbench | Done |
+| 4 | Simulator and live Airis logic | Done |
+| 5 | Caira and evaluations | Done (real Mailpit check on the demo laptop) |
+| 6 | Quality and ROI | Done |
 | 7 | Real model and free text | Not started |
 | 8 | Demo hardening | Not started |
 

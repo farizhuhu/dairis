@@ -1,5 +1,5 @@
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { loadScenarios } from "@dairis/scenarios";
+import { loadScenarios, stageConfidences } from "@dairis/scenarios";
 import * as s from "./schema";
 
 /** The demo's fixed "now": the scenario dates (1 Dec, 2 Dec, Today) are relative to this. */
@@ -79,14 +79,14 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
     if (!v.evaluation) continue;
     const e = v.evaluation;
     const route = e.route.includes("Human") ? "human_reviewer" : e.route.includes("Reference") ? "reference_model" : "distilled_only";
-    const conf = Number([...e.conf.matchAll(/(\d\.\d\d)/g)].at(-1)?.[1] ?? 0);
+    const [dConf, rConf] = stageConfidences(e.conf);
+    const conf = rConf ?? dConf;
     const rubric = e.audit.match(/Rubric: ([^\n]+)/)?.[1] ?? "";
     const model = e.audit.match(/Models?: ([^\n]+)/)?.[1] ?? "";
-    const confs = [...e.conf.matchAll(/(\d\.\d\d)/g)].map((m) => Number(m[1]));
     const [dModel, rModel] = model.split(", then ");
     const stages = [
-      { stage: "distilled", model: dModel, confidence: confs[0] ?? null },
-      { stage: "reference", model: rModel ?? null, confidence: route === "distilled_only" ? null : (confs[1] ?? null) },
+      { stage: "distilled", model: dModel, confidence: dConf },
+      { stage: "reference", model: rModel ?? null, confidence: route === "distilled_only" ? null : rConf },
     ];
     const isVoice = v.topic.includes("Voice");
     db.insert(s.evaluations).values({ id: e.id, source: isVoice ? "post_call" : "survey", surveyId: v.id, agentName: isVoice && e.id === sc.quality.voiceEvaluation.id ? sc.quality.voiceEvaluation.agent : null, channel: v.topic.split(" · ").at(-1)!, finding: e.finding, rationale: e.why, evidence: e.evidence, rubricVersion: rubric, modelVersion: model, confidence: conf, route, recommendation: e.rec, risk: e.risk, stages: JSON.stringify(stages), createdAt: isoDate(v.date) }).run();

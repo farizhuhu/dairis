@@ -1,3 +1,4 @@
+import { caseIdFromSubject, customerEmail, MailpitClient, sendMail } from "@dairis/mail";
 import { loadScenarios, type ChatScenario } from "@dairis/scenarios";
 
 /**
@@ -15,9 +16,11 @@ export interface SimTimings {
   gapMs: number;
   /** Wait before reconnecting to the event stream. */
   reconnectMs: number;
+  /** How long a late survey reply (arrivesLate in surveys.yaml) waits before the customer answers. */
+  surveyReplyMs: number;
 }
 
-export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 1500, replyMaxMs: 3500, gapMs: 400, reconnectMs: 1000 };
+export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 1500, replyMaxMs: 3500, gapMs: 400, reconnectMs: 1000, surveyReplyMs: 8000 };
 
 export function timingsFromEnv(env: Record<string, string | undefined> = process.env): SimTimings {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -26,11 +29,26 @@ export function timingsFromEnv(env: Record<string, string | undefined> = process
     arrivalMs: num(env.SIM_ARRIVAL_SECONDS, DEFAULT_TIMINGS.arrivalMs / 1000) * 1000,
     replyMinMs: num(env.SIM_REPLY_MIN_MS, DEFAULT_TIMINGS.replyMinMs),
     replyMaxMs: num(env.SIM_REPLY_MAX_MS, DEFAULT_TIMINGS.replyMaxMs),
+    surveyReplyMs: num(env.SIM_SURVEY_REPLY_MS, DEFAULT_TIMINGS.surveyReplyMs),
   };
+}
+
+/** Where survey emails arrive and replies go: the same Mailpit the API uses (SMTP_HOST, SMTP_PORT, MAILPIT_API, SURVEY_FROM). */
+export interface SimMail {
+  smtpHost: string;
+  smtpPort: number;
+  mailpitApi: string;
+  surveyFrom: string;
+}
+
+export function mailFromEnv(env: Record<string, string | undefined> = process.env): SimMail {
+  return { smtpHost: env.SMTP_HOST || "localhost", smtpPort: Number(env.SMTP_PORT ?? 1025), mailpitApi: env.MAILPIT_API || "http://localhost:8025", surveyFrom: env.SURVEY_FROM || "caira-survey@kirana.demo" };
 }
 
 export interface SimulatorOptions {
   apiUrl: string;
+  /** Mailpit settings for survey replies. Default: from the environment. */
+  mail?: SimMail;
   timings?: Partial<SimTimings>;
   log?: (line: string) => void;
 }
@@ -50,6 +68,9 @@ export function createSimulator(opts: SimulatorOptions) {
   const log = opts.log ?? (() => undefined);
   const api = opts.apiUrl.replace(/\/$/, "");
 
+  const mail = opts.mail ?? mailFromEnv();
+  const surveysAnswered = new Set<string>(); // survey ids whose email the customer has replied to
+  const surveyTimers = new Set<NodeJS.Timeout>();
   const sent = new Set<string>(); // message ids already posted
   const arrived = new Set<string>(); // scenarios whose first message went out
   const replyTimers = new Map<string, NodeJS.Timeout>();
@@ -113,6 +134,49 @@ export function createSimulator(opts: SimulatorOptions) {
     replyTimers.set(chatId, timer);
   }
 
+  /**
+   * A survey email went out: when it is for a scripted customer, find it in Mailpit (it can take a moment to arrive)
+   * and answer it from surveys.yaml, by email to the survey address. A late reply waits surveyReplyMs first.
+   */
+  async function answerSurvey(surveyId: string, ticketId: string) {
+    const all = loadScenarios();
+    const sv = all.surveys.surveys.find((v) => v.id === surveyId && v.reply) ?? all.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today" && v.reply);
+    if (!sv?.reply || surveysAnswered.has(sv.id + ticketId)) return;
+    const to = customerEmail(sv.customer);
+    const box = new MailpitClient(mail.mailpitApi, 2000);
+    let original: Awaited<ReturnType<MailpitClient["get"]>> | null = null;
+    for (let i = 0; i < 40 && !stopped && !original; i++) {
+      try {
+        const hit = (await box.list()).find((m) => m.To.some((a) => a.Address.toLowerCase() === to) && caseIdFromSubject(m.Subject) === ticketId);
+        if (hit) original = await box.get(hit.ID);
+      } catch {
+        // Mailpit not answering yet; try again
+      }
+      if (!original) await sleep(250);
+    }
+    if (!original) {
+      log(`survey ${sv.id} · email for ${to} not found in Mailpit`);
+      return;
+    }
+    surveysAnswered.add(sv.id + ticketId);
+    const send = async () => {
+      try {
+        await sendMail({ host: mail.smtpHost, port: mail.smtpPort }, { from: to, to: mail.surveyFrom, subject: `Re: ${original!.Subject}`, text: sv.reply!, inReplyTo: `<${original!.MessageID.replace(/^<|>$/g, "")}>` });
+        log(`survey ${sv.id} · ${sv.customer} replied by email`);
+      } catch (e) {
+        surveysAnswered.delete(sv.id + ticketId);
+        log(`survey ${sv.id} · reply failed: ${(e as Error).message}`);
+      }
+    };
+    const wait = sv.arrivesLate ? t.surveyReplyMs : 0;
+    if (wait <= 0) return send();
+    const timer = setTimeout(() => {
+      surveyTimers.delete(timer);
+      void send();
+    }, wait);
+    surveyTimers.add(timer);
+  }
+
   /** A fresh database (pnpm db:reset) has no chats: forget what was sent so the run can start over. */
   async function reconcile() {
     try {
@@ -121,6 +185,7 @@ export function createSimulator(opts: SimulatorOptions) {
       if (chats.length === 0) {
         sent.clear();
         arrived.clear();
+        surveysAnswered.clear();
       }
     } catch {
       // the API is not reachable; the next event will retry
@@ -134,7 +199,7 @@ export function createSimulator(opts: SimulatorOptions) {
       firstConnect = null;
       return;
     }
-    let e: { type?: string; status?: string; chatId?: string; from?: string };
+    let e: { type?: string; status?: string; chatId?: string; from?: string; surveyId?: string; ticketId?: string };
     try {
       e = JSON.parse(data);
     } catch {
@@ -146,6 +211,8 @@ export function createSimulator(opts: SimulatorOptions) {
         await reconcile();
         startArrivals();
       }
+    } else if (type === "survey.sent" && e.surveyId && e.ticketId) {
+      void answerSurvey(e.surveyId, e.ticketId).catch((err) => log(`survey reply failed: ${(err as Error).message}`));
     } else if (type === "message.received" && e.chatId && (e.from === "airis" || e.from === "agent")) scheduleReply(e.chatId);
   }
 
@@ -199,6 +266,8 @@ export function createSimulator(opts: SimulatorOptions) {
       abort?.abort();
       for (const timer of replyTimers.values()) clearTimeout(timer);
       replyTimers.clear();
+      for (const timer of surveyTimers) clearTimeout(timer);
+      surveyTimers.clear();
     },
     status: () => ({ connected, available, arrived: [...arrived], sent: [...sent] }),
   };

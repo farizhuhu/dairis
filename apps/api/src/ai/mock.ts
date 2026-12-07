@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ChatScenario, SurveyFile } from "@dairis/scenarios";
+import { stageConfidences, type ChatScenario, type SurveyFile } from "@dairis/scenarios";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
@@ -33,9 +33,11 @@ export class MockAirisModel implements AirisModel {
   readonly model: string;
   private boost: number;
   private scenarios: ChatScenario[];
+  private surveys?: SurveyFile;
 
   constructor(opts: MockOptions) {
     this.scenarios = opts.scenarios;
+    this.surveys = opts.surveys;
     this.model = opts.model ?? "mock-airis-1";
     this.boost = opts.confidenceBoost ?? 0;
   }
@@ -121,7 +123,7 @@ export class MockAirisModel implements AirisModel {
     const sv = this.surveys?.surveys.find((v) => v.evaluation && v.id === i.surveyId);
     if (sv?.evaluation) {
       const e = sv.evaluation;
-      const confs = [...e.conf.matchAll(/(\d\.\d\d)/g)].map((m) => Number(m[1]));
+      const confs = stageConfidences(e.conf);
       return { output: { finding: e.finding, rationale: e.why, evidence: e.evidence.split("\n"), recommendation: e.rec, risk: e.risk }, confidence: isReference ? (confs[1] ?? confs[0] ?? 0.9) : (confs[0] ?? 0.9), exact: true };
     }
     const t = i.text;

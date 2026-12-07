@@ -8,7 +8,8 @@ import { MockAirisModel } from "./mock.js";
 import { costRm, PRICES_RM_PER_1K } from "./prices.js";
 import { runWithEscalation } from "./escalation.js";
 import { createModels } from "./service.js";
-import { AbuseOut, CaseCheckOut, EmotionOut, HandoverOut, MessageCheckOut, SuggestOut, type AirisModel, type AirisRunResult, type AirisTask } from "./types.js";
+import { SurveyInsight } from "@dairis/contracts";
+import { AbuseOut, CaseCheckOut, EmotionOut, EvaluateOut, HandoverOut, MessageCheckOut, SuggestOut, type AirisModel, type AirisRunResult, type AirisTask } from "./types.js";
 
 const scenarios = loadScenarios().chats;
 const mock = () => new MockAirisModel({ scenarios });
@@ -51,8 +52,19 @@ describe("Mock provider", () => {
     expect((await check("Asia Roam is RM 38 for 7 days with 5 GB of data. You’re only charged once it starts.")).result).toBe("passed");
   });
 
-  it("leaves survey_insight and evaluate for Phase 5", async () => {
-    await expect(mock().run("survey_insight", {}, z.unknown())).rejects.toThrow(/Phase 5/);
+  it("answers survey_insight and evaluate from surveys.yaml, with the scripted confidences for each model", async () => {
+    const surveys = loadScenarios().surveys;
+    const primary = new MockAirisModel({ scenarios, surveys });
+    const reference = new MockAirisModel({ scenarios, surveys, model: "mock-airis-ref-1", confidenceBoost: 0.02 });
+    const nadia = await primary.run("survey_insight", { surveyId: "S-2041", text: "5. Quick and clear. I liked that the price was explained before I agreed." }, SurveyInsight);
+    expect(nadia.output).toEqual({ score: 5, sentiment: "Positive", themes: ["Clear pricing", "Fast resolution"], effort: { level: "low", text: "Low: one contact, one channel" } });
+    const evalInput = (surveyId: string) => ({ surveyId, source: "survey", channel: "Live Chat", ticketId: null, score: 1, text: "" });
+    const run = async (id: string) => [(await primary.run("evaluate", evalInput(id), EvaluateOut)).confidence, (await reference.run("evaluate", evalInput(id), EvaluateOut)).confidence];
+    expect(await run("S-2037")).toEqual([0.64, 0.93]);
+    expect(await run("S-2033")).toEqual([0.58, 0.71]);
+    expect((await primary.run("evaluate", evalInput("S-2037"), EvaluateOut)).output).toMatchObject({ finding: "Incomplete Resolution", risk: "high" });
+    // an unscripted reply is read from its words
+    expect((await primary.run("survey_insight", { surveyId: null, text: "2. Still not fixed after three calls" }, SurveyInsight)).output).toMatchObject({ score: 2, sentiment: "Negative", themes: ["Closed but not fixed"] });
   });
 
   it("makes no network call", async () => {

@@ -111,6 +111,19 @@ export const MetricsData = z.object({
 });
 export type MetricsData = z.infer<typeof MetricsData>;
 
+/**
+ * The confidences a surveys.yaml evaluation states: the distilled model's (first line) and, when it escalated, the reference model's.
+ * "Distilled model: 0.64, below the 0.80 threshold / Escalated to the reference model: 0.93" gives [0.64, 0.93].
+ */
+export function stageConfidences(conf: string): [number, number | null] {
+  const lines = conf.split("\n");
+  const first = (line?: string) => {
+    const m = line?.match(/:\s*(\d\.\d\d)/);
+    return m ? Number(m[1]) : null;
+  };
+  return [first(lines[0]) ?? 0, /^Escalated to the reference model/i.test(lines[1] ?? "") ? first(lines[1]) : null];
+}
+
 const read = (f: string) => parse(readFileSync(join(DATA_DIR, f), "utf8"));
 
 export function loadScenarios() {

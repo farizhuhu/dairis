@@ -31,6 +31,13 @@ type CustomerRow = typeof schema.customers.$inferSelect;
 /** "Mei Ling T." gives "Mei Ling". Only the masked name is used. */
 export const firstNameOf = (nameMasked: string) => nameMasked.replace(/\s+[A-Z]\.$/, "").trim();
 
+/**
+ * How the survey screens name a customer: "Nadia A." from surveys.yaml for the scripted cases, the masked name otherwise.
+ * Only masked forms are used; the synthetic email address is built from this, never from the full name.
+ */
+export const displayName = (ctx: AppContext, ticketId: string | null | undefined, customer: { nameMasked: string }) =>
+  (ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId)?.customer : undefined) ?? customer.nameMasked;
+
 /** The scripted survey (surveys.yaml) for this id, or today's scripted one for the same case. */
 export const scriptedSurvey = (ctx: AppContext, id: string, ticketId?: string) =>
   ctx.scenarios.surveys.surveys.find((v) => v.id === id) ?? (ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined);
@@ -42,7 +49,7 @@ export function composeSurveyEmail(ctx: AppContext, survey: SurveyRow, customer:
   const [head, ...rest] = filled.split("\n");
   const from = mailOf(ctx).from;
   return {
-    to: customerEmail(customer.nameMasked),
+    to: customerEmail(displayName(ctx, survey.ticketId, customer)),
     subject: head.replace(/^Subject:\s*/, "").trim(),
     body: rest.join("\n").trim(),
     messageId: `<survey-${survey.id}@${from.split("@")[1] ?? "kirana.demo"}>`,

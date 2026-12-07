@@ -30,6 +30,11 @@ describe("demo database", () => {
     expect(row).toEqual({ n: 4, cost: 14990, tin: 398_600_000, min: 240_136 });
   });
 
+  it("stores each earlier evaluation's decisive confidence and its stages", () => {
+    const rows = sqlite.prepare("SELECT id, confidence, stages FROM evaluations WHERE id IN ('EV-88213','EV-88140','EV-88067') ORDER BY id").all() as { id: string; confidence: number; stages: string }[];
+    expect(rows.map((r) => [r.id, r.confidence, JSON.parse(r.stages).map((s: { confidence: number | null }) => s.confidence)])).toEqual([["EV-88067", 0.88, [0.88, null]], ["EV-88140", 0.71, [0.58, 0.71]], ["EV-88213", 0.93, [0.64, 0.93]]]);
+  });
+
   it("marks seeded reviews as historical", () => {
     const ids = (sqlite.prepare("SELECT id FROM reviews").all() as { id: string }[]).map((r) => r.id);
     expect(ids).toEqual(["RV-H-EV-88140"]);
