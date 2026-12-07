@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getTableName } from "drizzle-orm";
+import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DDL, openDb, schema } from "./index";
 import { seed } from "./seed";
@@ -15,6 +15,24 @@ describe("demo database", () => {
   it("has a DDL table for every Drizzle table", () => {
     const tables = new Set((sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name));
     for (const t of Object.values(schema)) expect(tables.has(getTableName(t))).toBe(true);
+  });
+
+  it("has the same columns in the DDL as in the Drizzle schema", () => {
+    for (const t of Object.values(schema)) {
+      const ddl = (sqlite.prepare(`PRAGMA table_info(${getTableName(t)})`).all() as { name: string }[]).map((c) => c.name).sort();
+      const drizzle = Object.values(getTableColumns(t)).map((c) => c.name).sort();
+      expect({ table: getTableName(t), columns: ddl }).toEqual({ table: getTableName(t), columns: drizzle });
+    }
+  });
+
+  it("seeds the simulated November month as aggregate ai_usage rows that sum to 14,990", () => {
+    const row = sqlite.prepare("SELECT COUNT(*) AS n, ROUND(SUM(cost_rm), 2) AS cost, SUM(tokens_in) AS tin, SUM(transcription_min) AS min FROM ai_usage WHERE task = 'monthly_volume'").get() as { n: number; cost: number; tin: number; min: number };
+    expect(row).toEqual({ n: 4, cost: 14990, tin: 398_600_000, min: 240_136 });
+  });
+
+  it("marks seeded reviews as historical", () => {
+    const ids = (sqlite.prepare("SELECT id FROM reviews").all() as { id: string }[]).map((r) => r.id);
+    expect(ids).toEqual(["RV-H-EV-88140"]);
   });
 
   it("seeds the expected start state", () => {

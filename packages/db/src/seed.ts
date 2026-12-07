@@ -11,6 +11,21 @@ const isoDate = (d: string) => {
   const [day, mon] = d.split(" ");
   return `2026-${MONTHS[mon]}-${day.padStart(2, "0")}`;
 };
+/** Review rows seeded as earlier history carry this id prefix; any other review id was made live through the API. */
+export const HISTORICAL_REVIEW_PREFIX = "RV-H-";
+/** Aggregate monthly ai_usage rows for the simulated month. */
+export const SIMULATED_USAGE_PREFIX = "use-sim-";
+
+/** "Reply received 2 Dec 9:15 pm" or "Reply received today 10:07 am" → ISO time in Malaysia time (+08:00). */
+function repliedAtOf(label: string | undefined, date: string): string | null {
+  const t = label?.match(/(\d{1,2}):(\d{2}) (am|pm)/i);
+  if (!t) return null;
+  let h = Number(t[1]) % 12;
+  if (t[3].toLowerCase() === "pm") h += 12;
+  const day = label?.match(/(\d{1,2}) (Nov|Dec)/);
+  const d = day ? isoDate(`${day[1]} ${day[2]}`) : isoDate(date);
+  return `${d}T${String(h).padStart(2, "0")}:${t[2]}:00+08:00`;
+}
 const ticketIn = (text: string) => text.match(/DEMO-\d{6}/)?.[0];
 
 /** Customers who appear only in survey replies and the voice evaluation. Fictional; same masking rules. */
@@ -60,25 +75,50 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
   // Historical surveys only. Today's surveys (Nadia sent, Mei Ling and Jason held) are created live when those chats close.
   const customerByTicket = new Map(db.select({ id: s.tickets.id, customerId: s.tickets.customerId }).from(s.tickets).all().map((t) => [t.id, t.customerId]));
   for (const v of sc.surveys.surveys.filter((x) => x.date !== "Today")) {
-    db.insert(s.surveys).values({ id: v.id, ticketId: v.caseRef, customerId: customerByTicket.get(v.caseRef)!, status: "replied", sentAt: isoDate(v.date), score: v.score, replyText: v.reply, sentiment: v.sentiment, themes: v.themes, effort: v.effort }).run();
+    db.insert(s.surveys).values({ id: v.id, ticketId: v.caseRef, customerId: customerByTicket.get(v.caseRef)!, status: "replied", sentAt: isoDate(v.date), score: v.score, replyText: v.reply, sentiment: v.sentiment, themes: v.themes, effort: v.effort, repliedAt: repliedAtOf(v.replied, v.date) }).run();
     if (!v.evaluation) continue;
     const e = v.evaluation;
     const route = e.route.includes("Human") ? "human_reviewer" : e.route.includes("Reference") ? "reference_model" : "distilled_only";
     const conf = Number([...e.conf.matchAll(/(\d\.\d\d)/g)].at(-1)?.[1] ?? 0);
     const rubric = e.audit.match(/Rubric: ([^\n]+)/)?.[1] ?? "";
     const model = e.audit.match(/Models?: ([^\n]+)/)?.[1] ?? "";
-    db.insert(s.evaluations).values({ id: e.id, source: v.topic.includes("Voice") ? "post_call" : "survey", surveyId: v.id, channel: v.topic.split(" · ").at(-1)!, finding: e.finding, rationale: e.why, evidence: e.evidence, rubricVersion: rubric, modelVersion: model, confidence: conf, route, recommendation: e.rec, risk: e.risk, createdAt: isoDate(v.date) }).run();
+    const confs = [...e.conf.matchAll(/(\d\.\d\d)/g)].map((m) => Number(m[1]));
+    const [dModel, rModel] = model.split(", then ");
+    const stages = [
+      { stage: "distilled", model: dModel, confidence: confs[0] ?? null },
+      { stage: "reference", model: rModel ?? null, confidence: route === "distilled_only" ? null : (confs[1] ?? null) },
+    ];
+    const isVoice = v.topic.includes("Voice");
+    db.insert(s.evaluations).values({ id: e.id, source: isVoice ? "post_call" : "survey", surveyId: v.id, agentName: isVoice && e.id === sc.quality.voiceEvaluation.id ? sc.quality.voiceEvaluation.agent : null, channel: v.topic.split(" · ").at(-1)!, finding: e.finding, rationale: e.why, evidence: e.evidence, rubricVersion: rubric, modelVersion: model, confidence: conf, route, recommendation: e.rec, risk: e.risk, stages: JSON.stringify(stages), createdAt: isoDate(v.date) }).run();
     const tokens = e.audit.match(/Tokens: ([\d,]+) in · ([\d,]+) out/);
     const cost = Number(e.audit.match(/Cost RM ([\d.]+)/)?.[1] ?? 0);
     const minutes = Number(e.audit.match(/Transcription (\d+) min/)?.[1] ?? 0);
     if (tokens) db.insert(s.aiUsage).values({ id: `use-${e.id}`, evaluationId: e.id, task: "evaluate", provider: "mock", model, tokensIn: Number(tokens[1].replace(/,/g, "")), tokensOut: Number(tokens[2].replace(/,/g, "")), transcriptionMin: minutes, costRm: cost, at: isoDate(v.date) }).run();
-    if (route === "human_reviewer") db.insert(s.reviews).values({ id: `rev-${e.id}`, evaluationId: e.id, reviewer: "qa.lead", outcome: "upheld", reason: "Finding confirmed by QA", at: isoDate(v.date) }).run();
+    if (route === "human_reviewer") db.insert(s.reviews).values({ id: `${HISTORICAL_REVIEW_PREFIX}${e.id}`, evaluationId: e.id, reviewer: "qa.lead", outcome: "upheld", reason: "Finding confirmed by QA", at: isoDate(v.date) }).run();
   }
 
   // Human review queue: below threshold after the reference model, no review yet.
   for (const q of sc.quality.reviewQueue) {
-    db.insert(s.evaluations).values({ id: q.id, source: q.ch === "Voice" ? "post_call" : "live", agentName: q.agent, channel: q.ch, finding: q.finding, rationale: q.finding, evidence: q.ev, rubricVersion: q.ch === "Voice" ? "QA-Voice v2.7" : "QA-Digital v3.2", modelVersion: "airis-reference v2.1", confidence: Number(q.conf), route: "human_reviewer", risk: "low", createdAt: DEMO_TODAY }).run();
+    const conf = Number(q.conf);
+    // Simulated: the distilled model was clearly below the threshold, the reference model still below it.
+    const stages = [
+      { stage: "distilled", model: "airis-distilled v1.4", confidence: Math.round((conf - 0.12) * 100) / 100 },
+      { stage: "reference", model: "airis-reference v2.1", confidence: conf },
+    ];
+    db.insert(s.evaluations).values({ id: q.id, source: q.ch === "Voice" ? "post_call" : "live", agentName: q.agent, channel: q.ch, finding: q.finding, rationale: q.finding, evidence: q.ev, rubricVersion: q.ch === "Voice" ? "QA-Voice v2.7" : "QA-Digital v3.2", modelVersion: "airis-distilled v1.4, then airis-reference v2.1", confidence: conf, route: "human_reviewer", risk: "low", stages: JSON.stringify(stages), createdAt: DEMO_TODAY }).run();
   }
+
+  // The simulated November month as aggregate ai_usage rows, one per spend line, so the AI spend totals are SUM(ai_usage).
+  // Live calls add rows on top. Volumes: "398.6 M" tokens, "240,136 min" of audio.
+  const simMonth = sc.metricsData.month;
+  const volume = (text: string) => (text.trim() === "" ? 0 : text.includes("M") ? Number.parseFloat(text) * 1e6 : Number(text.replace(/[^\d.]/g, "")));
+  const [inLine, outLine, voiceLine, infraLine] = sc.metricsData.simulated.spend;
+  const month = (id: string, task: string, v: Partial<{ tokensIn: number; tokensOut: number; transcriptionMin: number }>, costRm: number) =>
+    db.insert(s.aiUsage).values({ id: `${SIMULATED_USAGE_PREFIX}${id}`, evaluationId: null, task: "monthly_volume", provider: "simulated", model: task, tokensIn: v.tokensIn ?? 0, tokensOut: v.tokensOut ?? 0, transcriptionMin: v.transcriptionMin ?? 0, costRm, at: `${simMonth}-30T23:59:00+08:00` }).run();
+  month("input", "input_tokens", { tokensIn: Math.round(volume(inLine.volume)) }, inLine.costRm);
+  month("output", "output_tokens", { tokensOut: Math.round(volume(outLine.volume)) }, outLine.costRm);
+  month("voice", "voice_transcription", { transcriptionMin: volume(voiceLine.volume) }, voiceLine.costRm);
+  month("infra", "infrastructure", {}, infraLine.costRm);
 
   db.insert(s.settings).values({ key: "blinkEnabled", value: "true" }).run();
 

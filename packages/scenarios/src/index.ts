@@ -87,6 +87,30 @@ export type QualityFile = z.infer<typeof QualityFile>;
 export const MetricsFile = z.object({ month: z.string(), headline: z.record(z.unknown()), simulated: z.record(z.unknown()) });
 export type MetricsFile = z.infer<typeof MetricsFile>;
 
+const RouteKey = z.enum(["distilled_only", "reference_model", "human_reviewer"]);
+/** metrics.yaml typed: the headline results (APICTA submission) and the simulated month's figures. */
+export const MetricsData = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  headline: z.object({
+    source: z.string(),
+    qaCoverage: z.object({ before: z.string(), after: z.string() }),
+    evaluationsPerMonth: z.number(),
+    qaTeam: z.object({ before: z.number(), after: z.number(), redirected: z.number() }),
+  }),
+  simulated: z.object({
+    evaluations: z.number(),
+    manualBaseline: z.object({ qaStaff: z.number(), interactionsPerMonth: z.number() }),
+    exampleQaCostPerPersonRm: z.number(),
+    spend: z.array(z.object({ item: z.string(), volume: z.string(), costRm: z.number() })).length(4),
+    routing: z.array(z.object({ route: RouteKey, count: z.number() })),
+    confidenceThreshold: z.number(),
+    distillation: z.object({ casesCompared: z.number(), distilledAgreement: z.number(), referenceAgreement: z.number(), distilledCostRm: z.number(), referenceCostRm: z.number() }),
+    calibration: z.object({ reviewedCases: z.number(), overrides: z.number(), coachingItems: z.number(), rubricChangesProposed: z.number(), knowledgeArticlesUpdated: z.number() }),
+    improvements: z.array(z.object({ fix: z.string(), from: z.string(), measure: z.string(), before: z.string(), after: z.string(), status: z.enum(["verified", "measuring"]) })),
+  }),
+});
+export type MetricsData = z.infer<typeof MetricsData>;
+
 const read = (f: string) => parse(readFileSync(join(DATA_DIR, f), "utf8"));
 
 export function loadScenarios() {
@@ -100,5 +124,6 @@ export function loadScenarios() {
     surveys: SurveyFile.parse(read("surveys.yaml")),
     quality: QualityFile.parse(read("quality.yaml")),
     metrics: MetricsFile.parse(read("metrics.yaml")),
+    metricsData: MetricsData.parse(read("metrics.yaml")),
   };
 }

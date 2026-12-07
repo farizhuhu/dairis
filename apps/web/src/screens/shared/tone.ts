@@ -1,4 +1,6 @@
-import type { Tone as ApiTone } from "@dairis/contracts";
+import type { z } from "zod";
+import type { Tone } from "@dairis/contracts";
+type ApiTone = z.infer<typeof Tone>;
 import type { Tone as PillTone } from "../../ui";
 
 /**

@@ -10,7 +10,10 @@ function caseWord(w: string, first: boolean): string {
   const lower = core.toLowerCase();
   if (!first && SMALL.has(lower)) return pre + lower + post;
   const cap = (part: string) => part.charAt(0).toUpperCase() + part.slice(1);
-  return pre + lower.split("-").map(cap).join("-") + post;
+  // First and last parts of a hyphenated word are capitalised; a small word in the middle stays lower-case.
+  const parts = lower.split("-");
+  const last = parts.length - 1;
+  return pre + parts.map((part, i) => (i > 0 && i < last && SMALL.has(part) ? part : cap(part))).join("-") + post;
 }
 
 /** Title Case for headings, buttons, tabs and table headers. */

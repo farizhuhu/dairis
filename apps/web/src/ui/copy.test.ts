@@ -13,7 +13,8 @@ describe("titleCase", () => {
   it("capitalises each part of a hyphenated word", () => {
     expect(titleCase("follow-up on open case")).toBe("Follow-Up on Open Case");
     expect(titleCase("check-in")).toBe("Check-In");
-    expect(titleCase("end-to-end")).toBe("End-To-End");
+    expect(titleCase("up-to-date")).toBe("Up-to-Date");
+    expect(titleCase("end-to-end")).toBe("End-to-End");
   });
   it("capitalises after a colon", () => {
     expect(titleCase("step one: the plan")).toBe("Step One: The Plan");
