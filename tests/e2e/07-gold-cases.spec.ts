@@ -160,6 +160,10 @@ test("Tokyo 3, opened playbook: identity verification is Completed, the price st
   await expect(airis(page)).not.toContainText("GC-019");
   await airis(page).evaluate((el) => { el.scrollTop = 0; });
   await shot("playbook-state");
+  // The same view scrolled down to the Gold Case Reference card, as in the first mockup
+  await refs.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await shot("playbook-reference");
+  await airis(page).evaluate((el) => { el.scrollTop = 0; });
   // the server refuses it too
   const nadia = rows<{ id: string }>("SELECT id FROM chats WHERE scenario_id LIKE '%nadia%' ORDER BY rowid LIMIT 1")[0].id;
   const denied = await page.evaluate(async (id) => {
