@@ -49,7 +49,7 @@ export function verificationLabel(scenarios: AppContext["scenarios"], sender: st
   return sentenceCase(inner.split(/\s+/).map((w) => (acronyms.has(w.toLowerCase()) ? w.toUpperCase() : w)).join(" "));
 }
 
-function messagesOf(db: Db, chatId: string) {
+export function messagesOf(db: Db, chatId: string) {
   return db.select().from(schema.messages).where(eq(schema.messages.chatId, chatId)).orderBy(asc(schema.messages.sentAt), sql`rowid`).all();
 }
 

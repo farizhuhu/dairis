@@ -8,7 +8,8 @@ import { MockAirisModel } from "./mock.js";
 import { costRm, PRICES_RM_PER_1K } from "./prices.js";
 import { runWithEscalation } from "./escalation.js";
 import { createModels } from "./service.js";
-import { SurveyInsight } from "@dairis/contracts";
+import { EMOTIONS, SurveyInsight } from "@dairis/contracts";
+import { SYSTEM_PROMPTS } from "./prompts.js";
 import { AbuseOut, CaseCheckOut, EmotionOut, EvaluateOut, HandoverOut, MessageCheckOut, SuggestOut, type AirisModel, type AirisRunResult, type AirisTask } from "./types.js";
 
 const scenarios = loadScenarios().chats;
@@ -28,6 +29,26 @@ describe("Mock provider", () => {
     expect(a.tokensOut).toBeGreaterThan(0);
     expect(a.costRm).toBe(costRm("mock-airis-1", a.tokensIn, a.tokensOut));
     expect(a.latencyMs).toBeGreaterThan(0);
+  });
+
+  it("returns a 9-mood value for every scenario step and Neutral when there is no scenario", async () => {
+    const m = mock();
+    for (const sc of scenarios)
+      for (const st of sc.steps) {
+        const out = (await m.run("emotion", { scenarioId: sc.id, step: st.step }, EmotionOut)).output.emotion;
+        expect(EMOTIONS).toContain(out);
+      }
+    const path = async (id: string) => Promise.all(scenarios.find((c) => c.id === id)!.steps.map((st) => m.run("emotion", { scenarioId: id, step: st.step }, EmotionOut).then((r) => r.output.emotion)));
+    expect(new Set(await path("nadia-roaming"))).toEqual(new Set(["Neutral", "Concerned", "Pleased"]));
+    expect(await path("priya-plan")).toContain("Satisfied");
+    expect((await m.run("emotion", { scenarioId: null, step: 0, text: "anything, free text" }, EmotionOut)).output.emotion).toBe("Neutral");
+    expect((await m.run("emotion", { scenarioId: "adhoc", step: 2 }, EmotionOut)).output.emotion).toBe("Neutral");
+  });
+
+  it("lists the 9 moods in the emotion prompt", () => {
+    const prompt = (SYSTEM_PROMPTS as Record<string, string>).emotion;
+    for (const mood of EMOTIONS) expect(prompt).toContain(`"${mood}"`);
+    expect(prompt).not.toMatch(/"Calm"|"Positive"/);
   });
 
   it("answers each task from the scenario script", async () => {
