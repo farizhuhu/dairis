@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import daisyLogo from "./brand/logos/Daisy_Logo_Colour_Stroke_Matched.png";
 import airisLogo from "./brand/logos/Airis_Logo_Colour.png";
+import { UiKit } from "./ui/UiKit";
 
 type Meta = { version: string; dataMode: string; aiProvider: string; liveProductionEnabled: boolean };
 
 /** Phase 0 shell. Phase 3 replaces this with the Login and Agent Workbench screens from docs/reference/. */
 export function App() {
+  if (location.pathname === "/ui-kit") return <UiKit />;
+  return <Shell />;
+}
+
+function Shell() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {

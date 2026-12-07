@@ -1,12 +1,42 @@
 /* Daythree brand pack v1.2 tokens. Light mode only. */
+@font-face { font-family: 'Source Sans Pro'; font-weight: 400; font-style: normal; font-display: swap; src: url('./fonts/source-sans-pro-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Source Sans Pro'; font-weight: 600; font-style: normal; font-display: swap; src: url('./fonts/source-sans-pro-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Source Sans Pro'; font-weight: 700; font-style: normal; font-display: swap; src: url('./fonts/source-sans-pro-latin-700-normal.woff2') format('woff2'); }
+
 :root {
-  --purple: #5D3FD3; --red: #C8102E; --grey: #58595B;
+  color-scheme: light;
+  /* Brand. Purple leads. Red is ONE accent per screen and is never an error or status colour. */
+  --purple: #5D3FD3; --purple-hover: #4A31B0; --red: #C8102E; --grey: #58595B;
   --purple-100: #F2F0FB; --purple-200: #DFD9F6; --red-100: #FBECEE; --grey-100: #F7F7F7;
-  --ink: #58595B; --ink-muted: #6B6C6E; --line: #DADADB; --line-strong: #878789; --white: #FFFFFF;
+  --ink: #58595B;          /* all text, 7.0:1 on white */
+  --ink-muted: #6B6C6E;    /* captions, 5.3:1 on white */
+  --line: #DADADB; --line-strong: #878789; --white: #FFFFFF;
+  --focus-ring: #DFD9F6;
+
+  /* Status, normal states: pastel fill + dark text (all text >= 4.5:1). */
+  --status-ok-bg: #E3F4EA;    --status-ok-ink: #1B5E3B;     /* healthy, passed; 6.8:1 */
+  --status-watch-bg: #FFF1CC; --status-watch-ink: #7A4B00;  /* needs attention soon; 6.6:1 */
+  --status-alert-bg: #FDE4E1; --status-alert-ink: #9B1C1C;  /* problem, not yet critical; 6.7:1 */
+  --status-info-bg: #F2F0FB;  --status-info-ink: #4A31B0;   /* information, purple tint; 7.9:1 */
+  --status-neutral-bg: #ECECEE; --status-neutral-ink: #4A4B4D; /* inactive or unknown; 7.4:1 */
+
+  /* Status, critical: bold solid fill + white text (>= 4.5:1). Distinct from brand red (hue 9 vs 350). */
+  --status-critical-bg: #D13417; --status-critical-ink: #FFFFFF; /* very critical or priority; 5.0:1 */
+  --status-ok-strong: #157A45;    /* bold ok fill, white text; 5.4:1 */
+  --status-watch-strong: #A65A00; /* bold watch fill, white text; 5.1:1 */
+
   --font-sans: 'Source Sans Pro', 'Source Sans 3', Arial, sans-serif;
+  --radius: 8px; --radius-pill: 999px;
 }
+
 body { margin: 0; font-family: var(--font-sans); color: var(--ink); background: var(--white); font-size: 16px; line-height: 24px; }
 h1 { font-size: 28px; line-height: 36px; font-weight: 700; }
 h2 { font-size: 20px; line-height: 28px; font-weight: 700; color: var(--purple); }
 a { color: var(--purple); }
-/* Source Sans Pro TTFs go in src/brand/fonts/ (Regular, Semibold, Bold) and are declared here with @font-face in Phase 3. */
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, [role="switch"]:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Blinking: only for very critical or priority items; admin can switch off (data-blink="off"). */
+@keyframes d3-blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(209, 52, 23, 0.55); } 50% { opacity: 0.65; box-shadow: 0 0 0 5px rgba(209, 52, 23, 0); } }
+[data-blink="on"] .blink { animation: d3-blink 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { [data-blink="on"] .blink { animation: none; } }
