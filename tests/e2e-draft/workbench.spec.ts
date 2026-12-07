@@ -34,7 +34,10 @@ async function clickAction(page: Page, label: string) {
 
 async function closeWith(page: Page, reasonLabel: string) {
   await clickAction(page, "Close Chat");
-  await page.getByRole("menuitem", { name: reasonLabel, exact: true }).click();
+  const opt = page.getByRole("menuitemradio", { name: reasonLabel, exact: true });
+  await opt.click();
+  await expect(opt).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Confirm Close", exact: true }).click();
 }
 
 const snap = (page: Page, name: string) => page.screenshot({ path: `${SHOT}/e2e-${name}.png` });
@@ -152,6 +155,9 @@ test("three scenarios play to their end states without a page refresh", async ({
 
   // ---------- Jason ----------
   await select(page, JASON);
+  await snap(page, "dbg-jason-selected");
+  await page.waitForTimeout(1500);
+  await snap(page, "dbg-jason-selected-1500ms");
   await expect(airis(page).getByText(/Case Check · Follow-Up on Open Case/)).toBeVisible({ timeout: T });
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/This is a first reminder/)).toBeVisible({ timeout: T });

@@ -18,7 +18,7 @@ export function StatusPill({ tone = "neutral", blink = false, children }: Props)
   const c = colours[tone];
   const cls = blink && tone === "critical" ? "blink" : undefined;
   return (
-    <span className={cls} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: c.bg, color: c.ink, borderRadius: 999, padding: "2px 12px", fontSize: 13, lineHeight: "20px", fontWeight: tone === "critical" ? 700 : 600 }}>
+    <span className={cls} style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", background: c.bg, color: c.ink, borderRadius: 999, padding: "2px 12px", fontSize: 13, lineHeight: "20px", fontWeight: tone === "critical" ? 700 : 600 }}>
       {children}
     </span>
   );

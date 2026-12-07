@@ -72,6 +72,12 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("survey.replied"), surveyId: z.string(), score: z.number() }),
   z.object({ type: z.literal("evaluation.created"), evaluationId: z.string(), route: EvaluationRoute }),
   z.object({ type: z.literal("review.completed"), reviewId: z.string(), outcome: ReviewOutcome.shape.outcome }),
+  // Added in Phase 5 and 6 (new members only; nothing above changed). Payload schemas live in the Phase 5 and 6 block below.
+  z.object({ type: z.literal("survey.held"), surveyId: z.string(), ticketId: z.string(), reason: z.string() }),
+  z.object({ type: z.literal("survey.mailbox_read"), read: z.number().int().nonnegative(), insights: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative() }),
+  z.object({ type: z.literal("insight.created"), surveyId: z.string(), score: z.number().int().min(1).max(5), sentiment: z.enum(["Positive", "Mixed", "Neutral", "Negative"]), evaluationId: z.string().nullable() }),
+  z.object({ type: z.literal("evaluation.escalated"), evaluationId: z.string(), from: EvaluationRoute, to: EvaluationRoute }),
+  z.object({ type: z.literal("evaluation.approved"), evaluationId: z.string(), approver: z.string(), auditId: z.string() }),
 ]);
 export type Event = z.infer<typeof Event>;
 
