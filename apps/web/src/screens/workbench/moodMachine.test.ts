@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMoodMachine, moodOf, type MoodFrame } from "./moodMachine";
-import manifest from "../../brand/moods/moods.json";
+import manifest from "../../brand/moods-clear/moods.json";
 
 const ms = (from: string, to: string) => (manifest.transitions as Record<string, { ms: number }>)[`${from}>${to}`]?.ms;
 

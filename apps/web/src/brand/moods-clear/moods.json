@@ -1,0 +1,355 @@
+{
+ "source": "See-through copies of the DAISY Soft Square sentiment animations, made by tools/clear-moods.py from apps/web/src/brand/moods (originals unchanged). 200 x 135 px.",
+ "order": [
+  "Angry",
+  "Frustrated",
+  "Disappointed",
+  "Concerned",
+  "Neutral",
+  "Reassured",
+  "Satisfied",
+  "Pleased",
+  "Happy"
+ ],
+ "width": 200,
+ "height": 135,
+ "loops": {
+  "Angry": {
+   "file": "loops/01_Angry.webp",
+   "ms": 1500
+  },
+  "Frustrated": {
+   "file": "loops/02_Frustrated.webp",
+   "ms": 1500
+  },
+  "Disappointed": {
+   "file": "loops/03_Disappointed.webp",
+   "ms": 1500
+  },
+  "Concerned": {
+   "file": "loops/04_Concerned.webp",
+   "ms": 1500
+  },
+  "Neutral": {
+   "file": "loops/05_Neutral.webp",
+   "ms": 1500
+  },
+  "Reassured": {
+   "file": "loops/06_Reassured.webp",
+   "ms": 1500
+  },
+  "Satisfied": {
+   "file": "loops/07_Satisfied.webp",
+   "ms": 1500
+  },
+  "Pleased": {
+   "file": "loops/08_Pleased.webp",
+   "ms": 1500
+  },
+  "Happy": {
+   "file": "loops/09_Happy.webp",
+   "ms": 1500
+  }
+ },
+ "stills": {
+  "Angry": "stills/01_Angry.png",
+  "Frustrated": "stills/02_Frustrated.png",
+  "Disappointed": "stills/03_Disappointed.png",
+  "Concerned": "stills/04_Concerned.png",
+  "Neutral": "stills/05_Neutral.png",
+  "Reassured": "stills/06_Reassured.png",
+  "Satisfied": "stills/07_Satisfied.png",
+  "Pleased": "stills/08_Pleased.png",
+  "Happy": "stills/09_Happy.png"
+ },
+ "transitions": {
+  "Angry>Frustrated": {
+   "file": "transitions/01_Angry_to_02_Frustrated.webp",
+   "ms": 1580
+  },
+  "Angry>Disappointed": {
+   "file": "transitions/01_Angry_to_03_Disappointed.webp",
+   "ms": 1630
+  },
+  "Angry>Concerned": {
+   "file": "transitions/01_Angry_to_04_Concerned.webp",
+   "ms": 1680
+  },
+  "Angry>Neutral": {
+   "file": "transitions/01_Angry_to_05_Neutral.webp",
+   "ms": 1730
+  },
+  "Angry>Reassured": {
+   "file": "transitions/01_Angry_to_06_Reassured.webp",
+   "ms": 1780
+  },
+  "Angry>Satisfied": {
+   "file": "transitions/01_Angry_to_07_Satisfied.webp",
+   "ms": 1830
+  },
+  "Angry>Pleased": {
+   "file": "transitions/01_Angry_to_08_Pleased.webp",
+   "ms": 1880
+  },
+  "Angry>Happy": {
+   "file": "transitions/01_Angry_to_09_Happy.webp",
+   "ms": 1930
+  },
+  "Frustrated>Angry": {
+   "file": "transitions/02_Frustrated_to_01_Angry.webp",
+   "ms": 1580
+  },
+  "Frustrated>Disappointed": {
+   "file": "transitions/02_Frustrated_to_03_Disappointed.webp",
+   "ms": 1580
+  },
+  "Frustrated>Concerned": {
+   "file": "transitions/02_Frustrated_to_04_Concerned.webp",
+   "ms": 1630
+  },
+  "Frustrated>Neutral": {
+   "file": "transitions/02_Frustrated_to_05_Neutral.webp",
+   "ms": 1680
+  },
+  "Frustrated>Reassured": {
+   "file": "transitions/02_Frustrated_to_06_Reassured.webp",
+   "ms": 1730
+  },
+  "Frustrated>Satisfied": {
+   "file": "transitions/02_Frustrated_to_07_Satisfied.webp",
+   "ms": 1780
+  },
+  "Frustrated>Pleased": {
+   "file": "transitions/02_Frustrated_to_08_Pleased.webp",
+   "ms": 1830
+  },
+  "Frustrated>Happy": {
+   "file": "transitions/02_Frustrated_to_09_Happy.webp",
+   "ms": 1880
+  },
+  "Disappointed>Angry": {
+   "file": "transitions/03_Disappointed_to_01_Angry.webp",
+   "ms": 1630
+  },
+  "Disappointed>Frustrated": {
+   "file": "transitions/03_Disappointed_to_02_Frustrated.webp",
+   "ms": 1580
+  },
+  "Disappointed>Concerned": {
+   "file": "transitions/03_Disappointed_to_04_Concerned.webp",
+   "ms": 1580
+  },
+  "Disappointed>Neutral": {
+   "file": "transitions/03_Disappointed_to_05_Neutral.webp",
+   "ms": 1630
+  },
+  "Disappointed>Reassured": {
+   "file": "transitions/03_Disappointed_to_06_Reassured.webp",
+   "ms": 1680
+  },
+  "Disappointed>Satisfied": {
+   "file": "transitions/03_Disappointed_to_07_Satisfied.webp",
+   "ms": 1730
+  },
+  "Disappointed>Pleased": {
+   "file": "transitions/03_Disappointed_to_08_Pleased.webp",
+   "ms": 1780
+  },
+  "Disappointed>Happy": {
+   "file": "transitions/03_Disappointed_to_09_Happy.webp",
+   "ms": 1830
+  },
+  "Concerned>Angry": {
+   "file": "transitions/04_Concerned_to_01_Angry.webp",
+   "ms": 1680
+  },
+  "Concerned>Frustrated": {
+   "file": "transitions/04_Concerned_to_02_Frustrated.webp",
+   "ms": 1630
+  },
+  "Concerned>Disappointed": {
+   "file": "transitions/04_Concerned_to_03_Disappointed.webp",
+   "ms": 1580
+  },
+  "Concerned>Neutral": {
+   "file": "transitions/04_Concerned_to_05_Neutral.webp",
+   "ms": 1580
+  },
+  "Concerned>Reassured": {
+   "file": "transitions/04_Concerned_to_06_Reassured.webp",
+   "ms": 1630
+  },
+  "Concerned>Satisfied": {
+   "file": "transitions/04_Concerned_to_07_Satisfied.webp",
+   "ms": 1680
+  },
+  "Concerned>Pleased": {
+   "file": "transitions/04_Concerned_to_08_Pleased.webp",
+   "ms": 1730
+  },
+  "Concerned>Happy": {
+   "file": "transitions/04_Concerned_to_09_Happy.webp",
+   "ms": 1780
+  },
+  "Neutral>Angry": {
+   "file": "transitions/05_Neutral_to_01_Angry.webp",
+   "ms": 1730
+  },
+  "Neutral>Frustrated": {
+   "file": "transitions/05_Neutral_to_02_Frustrated.webp",
+   "ms": 1680
+  },
+  "Neutral>Disappointed": {
+   "file": "transitions/05_Neutral_to_03_Disappointed.webp",
+   "ms": 1630
+  },
+  "Neutral>Concerned": {
+   "file": "transitions/05_Neutral_to_04_Concerned.webp",
+   "ms": 1580
+  },
+  "Neutral>Reassured": {
+   "file": "transitions/05_Neutral_to_06_Reassured.webp",
+   "ms": 1580
+  },
+  "Neutral>Satisfied": {
+   "file": "transitions/05_Neutral_to_07_Satisfied.webp",
+   "ms": 1630
+  },
+  "Neutral>Pleased": {
+   "file": "transitions/05_Neutral_to_08_Pleased.webp",
+   "ms": 1680
+  },
+  "Neutral>Happy": {
+   "file": "transitions/05_Neutral_to_09_Happy.webp",
+   "ms": 1730
+  },
+  "Reassured>Angry": {
+   "file": "transitions/06_Reassured_to_01_Angry.webp",
+   "ms": 1780
+  },
+  "Reassured>Frustrated": {
+   "file": "transitions/06_Reassured_to_02_Frustrated.webp",
+   "ms": 1730
+  },
+  "Reassured>Disappointed": {
+   "file": "transitions/06_Reassured_to_03_Disappointed.webp",
+   "ms": 1680
+  },
+  "Reassured>Concerned": {
+   "file": "transitions/06_Reassured_to_04_Concerned.webp",
+   "ms": 1630
+  },
+  "Reassured>Neutral": {
+   "file": "transitions/06_Reassured_to_05_Neutral.webp",
+   "ms": 1580
+  },
+  "Reassured>Satisfied": {
+   "file": "transitions/06_Reassured_to_07_Satisfied.webp",
+   "ms": 1580
+  },
+  "Reassured>Pleased": {
+   "file": "transitions/06_Reassured_to_08_Pleased.webp",
+   "ms": 1630
+  },
+  "Reassured>Happy": {
+   "file": "transitions/06_Reassured_to_09_Happy.webp",
+   "ms": 1680
+  },
+  "Satisfied>Angry": {
+   "file": "transitions/07_Satisfied_to_01_Angry.webp",
+   "ms": 1830
+  },
+  "Satisfied>Frustrated": {
+   "file": "transitions/07_Satisfied_to_02_Frustrated.webp",
+   "ms": 1780
+  },
+  "Satisfied>Disappointed": {
+   "file": "transitions/07_Satisfied_to_03_Disappointed.webp",
+   "ms": 1730
+  },
+  "Satisfied>Concerned": {
+   "file": "transitions/07_Satisfied_to_04_Concerned.webp",
+   "ms": 1680
+  },
+  "Satisfied>Neutral": {
+   "file": "transitions/07_Satisfied_to_05_Neutral.webp",
+   "ms": 1630
+  },
+  "Satisfied>Reassured": {
+   "file": "transitions/07_Satisfied_to_06_Reassured.webp",
+   "ms": 1580
+  },
+  "Satisfied>Pleased": {
+   "file": "transitions/07_Satisfied_to_08_Pleased.webp",
+   "ms": 1580
+  },
+  "Satisfied>Happy": {
+   "file": "transitions/07_Satisfied_to_09_Happy.webp",
+   "ms": 1630
+  },
+  "Pleased>Angry": {
+   "file": "transitions/08_Pleased_to_01_Angry.webp",
+   "ms": 1880
+  },
+  "Pleased>Frustrated": {
+   "file": "transitions/08_Pleased_to_02_Frustrated.webp",
+   "ms": 1830
+  },
+  "Pleased>Disappointed": {
+   "file": "transitions/08_Pleased_to_03_Disappointed.webp",
+   "ms": 1780
+  },
+  "Pleased>Concerned": {
+   "file": "transitions/08_Pleased_to_04_Concerned.webp",
+   "ms": 1730
+  },
+  "Pleased>Neutral": {
+   "file": "transitions/08_Pleased_to_05_Neutral.webp",
+   "ms": 1680
+  },
+  "Pleased>Reassured": {
+   "file": "transitions/08_Pleased_to_06_Reassured.webp",
+   "ms": 1630
+  },
+  "Pleased>Satisfied": {
+   "file": "transitions/08_Pleased_to_07_Satisfied.webp",
+   "ms": 1580
+  },
+  "Pleased>Happy": {
+   "file": "transitions/08_Pleased_to_09_Happy.webp",
+   "ms": 1580
+  },
+  "Happy>Angry": {
+   "file": "transitions/09_Happy_to_01_Angry.webp",
+   "ms": 1930
+  },
+  "Happy>Frustrated": {
+   "file": "transitions/09_Happy_to_02_Frustrated.webp",
+   "ms": 1880
+  },
+  "Happy>Disappointed": {
+   "file": "transitions/09_Happy_to_03_Disappointed.webp",
+   "ms": 1830
+  },
+  "Happy>Concerned": {
+   "file": "transitions/09_Happy_to_04_Concerned.webp",
+   "ms": 1780
+  },
+  "Happy>Neutral": {
+   "file": "transitions/09_Happy_to_05_Neutral.webp",
+   "ms": 1730
+  },
+  "Happy>Reassured": {
+   "file": "transitions/09_Happy_to_06_Reassured.webp",
+   "ms": 1680
+  },
+  "Happy>Satisfied": {
+   "file": "transitions/09_Happy_to_07_Satisfied.webp",
+   "ms": 1630
+  },
+  "Happy>Pleased": {
+   "file": "transitions/09_Happy_to_08_Pleased.webp",
+   "ms": 1580
+  }
+ }
+}

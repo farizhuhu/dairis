@@ -91,6 +91,10 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(row(page, NADIA).getByText("Neutral", { exact: true }), "no mood pill in inbox rows").toHaveCount(0);
   await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("data-mood", "Neutral");
   expect(Math.round((await row(page, NADIA).locator("img[data-mood]").boundingBox())?.height ?? 0)).toBe(40);
+  // The faces are the see-through copies, with no white tile behind them in the row (asked for on 8 Dec 2026).
+  await expect(avatar()).toHaveAttribute("src", /05_Neutral[^/]*\.webp/);
+  const tileBg = await row(page, NADIA).locator("[data-mood-tile]").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(tileBg, "no background behind the face in the row").toBe("rgba(0, 0, 0, 0)");
   await shot("mood-neutral");
 
   await clickAction(page, "Verify Identity");

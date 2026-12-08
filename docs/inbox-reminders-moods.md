@@ -19,7 +19,8 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
 
 - **Free text.** The mock's free-text heuristics and the real-provider prompt for `emotion` return the 9 values.
 - **Assets.** `apps/web/src/brand/moods/` holds the 9 loops, the 72 transitions and 9 still frames (frame 1 of each loop, for reduced motion). It also holds `moods.json`, which gives each file's play length in ms.
-  - Files are used as supplied: no recolouring, no cropping. Each is 200 × 135 and is sized by height only.
+  - The supplied files are kept unchanged in `brand/moods/`. Each is 200 × 135 and is sized by height only.
+  - **See-through copies.** The demo owner asked on 8 Dec 2026 for the faces without their white background. `tools/clear-moods.py` writes copies to `apps/web/src/brand/moods-clear/`: animated WebP for the loops and transitions (same frames and timings), PNG for the stills, and a matching `moods.json`. Per frame it makes the near-white frame, card and shadow connected to the edge transparent, and softens the edge pixels so faces stay smooth on the dark inbox. The app uses only these copies. Re-run the tool if the supplied files change.
 - **MoodAvatar** (chat header, replacing the initials circle; 64 px high):
   - It shows the current mood's loop.
   - When `emotion` changes for the open chat, it plays `transitions["Old>New"]` once (its `ms` from the manifest), then switches to the new loop.
