@@ -21,6 +21,8 @@ const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
   API_URL: `http://127.0.0.1:${PORTS.api}`,
   DATABASE_PATH: DB,
   AI_PROVIDER: "mock",
+  // Test stacks never read the owner's .env (keys, Live sign-in, providers).
+  DAIRIS_NO_DOTENV: "1",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",

@@ -23,6 +23,8 @@ const env = {
   API_URL: `http://127.0.0.1:${API_PORT}`,
   DATABASE_PATH: DB,
   AI_PROVIDER: "mock",
+  // Test stacks never read the owner's .env (keys, Live sign-in, providers).
+  DAIRIS_NO_DOTENV: "1",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",

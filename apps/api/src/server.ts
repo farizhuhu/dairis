@@ -3,8 +3,9 @@ import { buildApp } from "./app.js";
 import { startScheduler } from "./chats/scheduler.js";
 
 // The repository's .env (written by pnpm live:setup, or copied from .env.example) is read here. A variable already set in the environment wins.
+// Test stacks set DAIRIS_NO_DOTENV=1, so the owner's keys and Live sign-in never reach a test run.
 const envFile = new URL("../../../.env", import.meta.url);
-if (existsSync(envFile)) process.loadEnvFile(envFile);
+if (process.env.DAIRIS_NO_DOTENV !== "1" && existsSync(envFile)) process.loadEnvFile(envFile);
 
 const port = Number(process.env.API_PORT ?? 4000);
 const app = await buildApp({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
