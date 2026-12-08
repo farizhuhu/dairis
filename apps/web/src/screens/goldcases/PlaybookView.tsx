@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AirisPanel, ChecklistItemState } from "@dairis/contracts";
 import { confirmPlaybookItem, getPlaybookRun } from "../../api/client";
 import { Block, Notice, SourceChip } from "./parts";
-import { ExternalIcon, InfoIcon, TickFilled } from "./assistIcons";
+import { InfoIcon, TickFilled } from "./assistIcons";
 import { StatusPill } from "../../ui";
 import { FIXED } from "./goldView";
 import { useLoad } from "./useLoad";
@@ -26,7 +26,7 @@ function Step({ it, busy, onConfirm, onArticle }: { it: ChecklistItemState; busy
       {cur && (
         <div style={{ paddingLeft: 32, display: "flex", flexDirection: "column", gap: 8 }}>
           {it.detail && <span>{it.detail}</span>}
-          {it.article && <button type="button" className="ab-link" onClick={() => onArticle(it.article!.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Open Article <ExternalIcon color="var(--purple)" /></button>}
+          {it.article && <button type="button" className="ab-link" onClick={() => onArticle(it.article!.id)}>Open Article</button>}
           {it.suggestion && <span style={{ fontWeight: 600 }}>{it.suggestion}</span>}
           {it.kind === "decision" && (
             <>
@@ -100,7 +100,7 @@ export function PlaybookView({ chatId, playbookId, tick, onBack, onArticle, onGo
               <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <SourceChip type={g.sourceType} />
                 <StatusPill tone="ok">Approved</StatusPill>
-                <button type="button" className="ab-pill ab-pill-solid" style={{ marginLeft: "auto" }} onClick={() => onGold(g.goldCaseId)}>View Gold Case <ExternalIcon color="#fff" /></button>
+                <button type="button" className="ab-pill ab-pill-solid" style={{ marginLeft: "auto" }} onClick={() => onGold(g.goldCaseId)}>View Gold Case</button>
               </span>
             </div>
           ))}
