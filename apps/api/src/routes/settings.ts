@@ -10,12 +10,12 @@ import { readChatTiming, TIMING_KEYS, TIMING_PREFIX } from "../chats/timing.js";
 import { RC_PREFIX, readReplySettings, settingsUpdateKeys } from "../replies/settings.js";
 import { HttpError } from "../context.js";
 
-const KEYS = { blinkEnabled: true, apiActivityVisible: false } as const;
+const KEYS = { blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true } as const;
 
 function readSettings(ctx: AppContext) {
   const rows = new Map(ctx.db.select().from(schema.settings).all().map((r) => [r.key, r.value]));
   const read = (k: keyof typeof KEYS) => (rows.has(k) ? rows.get(k) === "true" : KEYS[k]);
-  return DisplaySettings.parse({ blinkEnabled: read("blinkEnabled"), apiActivityVisible: read("apiActivityVisible") });
+  return DisplaySettings.parse({ blinkEnabled: read("blinkEnabled"), apiActivityVisible: read("apiActivityVisible"), turnArrowsAnimated: read("turnArrowsAnimated") });
 }
 
 /** The signed-in agent if the request carries a session (Bearer token, cookie or ?token=), else null. */

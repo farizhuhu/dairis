@@ -18,3 +18,9 @@
 @keyframes wb-blink-amber { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(224, 165, 38, 0.65); } 50% { opacity: 0.7; box-shadow: 0 0 0 5px rgba(224, 165, 38, 0); } }
 [data-blink="on"] .blink-amber { animation: wb-blink-amber 1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { [data-blink="on"] .blink-amber { animation: none; } }
+/* Turn arrows beside each customer name. Only the glyph moves; the circle stays still. Off, or reduced motion: still. */
+@keyframes wb-turn-down { 0% { transform: translateY(-2px); opacity: 1; } 100% { transform: translateY(2px); opacity: 0; } }
+@keyframes wb-turn-up { 0% { transform: translateY(2px); opacity: 1; } 100% { transform: translateY(-2px); opacity: 0; } }
+[data-turn-arrows="on"] .wb-turn-down { animation: wb-turn-down 1.5s ease-in-out infinite; }
+[data-turn-arrows="on"] .wb-turn-up { animation: wb-turn-up 2.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { [data-turn-arrows="on"] .wb-turn-down, [data-turn-arrows="on"] .wb-turn-up { animation: none; } }

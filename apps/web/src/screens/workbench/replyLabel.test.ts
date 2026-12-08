@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replyLabel, replyTime } from "./replyLabel";
+import { replyText, replyTime } from "./replyLabel";
 
 describe("replyTime", () => {
   it("is m:ss under an hour and 'h min' from an hour on", () => {
@@ -7,10 +7,10 @@ describe("replyTime", () => {
   });
 });
 
-describe("replyLabel", () => {
+describe("replyText", () => {
   it("adds the suffix only when there is a reply time", () => {
-    expect(replyLabel(20)).toBe(" · Replies in 0:20");
-    expect(replyLabel(null)).toBe("");
-    expect(replyLabel(undefined)).toBe("");
+    expect(replyText(20)).toBe("Replies in 0:20");
+    expect(replyText(null)).toBeNull();
+    expect(replyText(undefined)).toBeNull();
   });
 });

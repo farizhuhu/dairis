@@ -6,7 +6,9 @@ import { StateMessage } from "./StateMessage";
 import { emotionTone } from "./tone";
 import { MoodAvatar } from "./MoodAvatar";
 import { waitLabel, waitShort } from "./waitLabel";
-import { REPLY_HINT, replyLabel } from "./replyLabel";
+import { REPLY_HINT, replyText } from "./replyLabel";
+import { TurnArrow } from "./TurnArrow";
+import { timeLabel } from "../shared/load";
 
 export const initialsOf = (name: string) => {
   const parts = name.split(/\s+/).map((p) => p.replace(/[^A-Za-z]/g, "")).filter(Boolean);
@@ -38,10 +40,10 @@ const metaFor = (c: ChatSummaryT, key: string): string | null => {
 };
 
 type Filter = "all" | "agent" | "customer";
-const FILTERS: { key: Filter; label: string }[] = [
+const FILTERS: { key: Filter; label: string; arrow?: "agent" | "customer" }[] = [
   { key: "all", label: "All" },
-  { key: "agent", label: "Waiting on Agent" },
-  { key: "customer", label: "Waiting on Customer" },
+  { key: "agent", label: "Waiting on Agent", arrow: "agent" },
+  { key: "customer", label: "Waiting on Customer", arrow: "customer" },
 ];
 
 /** m:ss from a number of seconds. */
@@ -70,27 +72,23 @@ function WaitTimer({ c, on }: { c: ChatSummaryT; on: boolean }) {
 }
 
 /**
- * The row's status line. The API says who we wait on; the timer under the face counts from the API's timestamps.
- * The reply speed is the API's customerReplySec.
+ * The row's bottom line keeps only the details; the turn arrow beside the name says whose turn it is.
+ * The reply speed is the API's customerReplySec; the reminder text counts down from the API's timestamps. No details, no line.
  */
 function WaitStatus({ c, on }: { c: ChatSummaryT; on: boolean }) {
   const now = useNow();
+  if (!c.waitingOn) return null;
   const ink = on ? "#fff" : "var(--on-chrome-2)";
-  const hint = c.customerReplySec == null ? undefined : REPLY_HINT;
-  if (c.waitingOn === "agent") {
-    return <span data-wait="agent" title={hint} style={{ fontSize: 13, color: ink }}>Waiting on you{replyLabel(c.customerReplySec)}</span>;
-  }
-  if (c.waitingOn === "customer") {
-    const r = c.reminders;
-    const line = r && r.sent > 0 ? `Reminder ${r.sent} of ${r.of}${r.closesAt ? ` · Closes in ${mmss(secondsUntil(r.closesAt, now))}` : ""}` : null;
-    return (
-      <span data-wait="customer" style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: ink }}>
-        <span title={hint}>Waiting on customer{replyLabel(c.customerReplySec)}</span>
-        {line && <span data-reminder style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{line}</span>}
-      </span>
-    );
-  }
-  return null;
+  const replies = replyText(c.customerReplySec);
+  const r = c.waitingOn === "customer" ? c.reminders : null;
+  const reminder = r && r.sent > 0 ? `Reminder ${r.sent} of ${r.of}${r.closesAt ? ` · Closes in ${mmss(secondsUntil(r.closesAt, now))}` : ""}` : null;
+  if (!replies && !reminder) return null;
+  return (
+    <span data-wait={c.waitingOn} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: ink }}>
+      {replies && <span title={REPLY_HINT}>{replies}</span>}
+      {reminder && <span data-reminder style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{reminder}</span>}
+    </span>
+  );
 }
 
 export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, maxSlots, usedSlots }: { chats: ChatSummaryT[] | null; error: string | null; onRetry: () => void; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number; usedSlots: number }) {
@@ -119,7 +117,8 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
             const on = filter === f.key;
             return (
               <button key={f.key} type="button" aria-pressed={on} onClick={() => setFilter(f.key)}
-                style={{ minHeight: 34, borderRadius: 999, border: `1px solid ${on ? "var(--purple)" : "var(--chrome-line)"}`, background: on ? "var(--purple)" : "var(--chrome-2)", color: on ? "#fff" : "var(--on-chrome-2)", padding: "0 12px", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>
+                style={{ minHeight: 34, borderRadius: 999, border: `1px solid ${on ? "var(--purple)" : "var(--chrome-line)"}`, background: on ? "var(--purple)" : "var(--chrome-2)", color: on ? "#fff" : "var(--on-chrome-2)", padding: "0 12px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {f.arrow && <TurnArrow waitingOn={f.arrow} plain size={16} />}
                 {f.label} ({counts[f.key]})
               </button>
             );
@@ -155,8 +154,11 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                       </span>
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                         <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <strong style={{ fontSize: 16, color: "#fff" }}>{c.customerName}</strong>
-                          <span style={{ fontSize: 12.5, color: on ? "#F2F0FF" : "var(--on-chrome-3)", fontVariantNumeric: "tabular-nums" }}>{c.lastMessage ? clock(c.lastMessage.sentAt) : clock(c.createdAt)}</span>
+                          <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                            <strong style={{ fontSize: 16, color: "#fff", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.customerName}</strong>
+                            <TurnArrow waitingOn={c.waitingOn} />
+                          </span>
+                          <span data-row-time style={{ flex: "none", whiteSpace: "nowrap", fontSize: 12.5, color: on ? "#F2F0FF" : "var(--on-chrome-3)", fontVariantNumeric: "tabular-nums" }}>{timeLabel(c.lastMessage ? c.lastMessage.sentAt : c.createdAt)}</span>
                         </span>
                         <span style={{ color: sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.lastMessage?.text ?? ""}</span>
                         <span style={{ display: "flex", gap: 6, flexWrap: "nowrap", alignItems: "center" }}>

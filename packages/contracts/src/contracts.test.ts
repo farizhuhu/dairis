@@ -379,6 +379,7 @@ describe("Existing schemas are unchanged in behaviour", () => {
     expect(c.RevealResponse.safeParse({ field: "nric", value: "x", ttlSeconds: 5, auditId: "a" }).success).toBe(false);
     expect(c.CloseChatResponse.safeParse({ chatId: "c", caseAction: "new", ticketId: "T", linkedTicket: null, incidentId: null, survey: { status: "sent", surveyId: "S-1", reason: null }, assignedChatIds: [] }).success).toBe(true);
     expect(c.AiCall.safeParse({ provider: "mock", model: "m", confidence: 0.9, tokensIn: 1, tokensOut: 1, costRm: 0, route: "distilled_only" }).success).toBe(true);
-    expect(c.DisplaySettings.parse({ blinkEnabled: true })).toEqual({ blinkEnabled: true, apiActivityVisible: false });
+    expect(c.DisplaySettings.parse({ blinkEnabled: true })).toEqual({ blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true });
+    expect(c.DisplaySettingsUpdate.parse({ turnArrowsAnimated: false })).toEqual({ turnArrowsAnimated: false });
   });
 });

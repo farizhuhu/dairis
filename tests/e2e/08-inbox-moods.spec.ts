@@ -163,10 +163,15 @@ test("Filters and order: counts follow the API, the filters cut every section bu
       const timer = (await r.locator("[data-wait-timer]").boundingBox())!;
       expect(timer.y, "timer under the face").toBeGreaterThanOrEqual(face.y + face.height - 1);
       expect(Math.abs(timer.x + timer.width / 2 - (face.x + face.width / 2)), "timer centred on the face").toBeLessThan(4);
-      await expect(r.locator("[data-wait]")).toContainText(/^Waiting on you/);
-      await expect(r.locator("[data-wait]"), "the timer is not repeated in the status line").not.toContainText(/^Waiting on you · \d+:\d{2}/);
+      await expect(r.getByRole("img", { name: "Waiting on you", exact: true })).toHaveCount(1);
+      await expect(r.locator("[data-wait]"), "the arrow says whose turn it is; the line keeps details only").not.toContainText(/Waiting on/);
     }
-    if (c.waitingOn === "customer") await expect(r.locator("[data-wait]")).toContainText(/^Waiting on customer/);
+    if (c.waitingOn === "customer") {
+      await expect(r.getByRole("img", { name: "Waiting on customer", exact: true })).toHaveCount(1);
+      await expect(r.locator("[data-wait]")).not.toContainText(/Waiting on/);
+    }
+    if (!c.waitingOn) await expect(r.locator("[data-turn]")).toHaveCount(0);
+    await expect(r.locator("[data-row-time]"), "the clock time reads 9:32 am").toHaveText(/^\d{1,2}:\d{2} (am|pm)$/);
   }
   const badged = page.locator("[data-chat-id] [data-unread]");
   if ((await badged.count()) > 0) {
@@ -182,6 +187,74 @@ test("Filters and order: counts follow the API, the filters cut every section bu
   await shot("inbox-moods");
 });
 
+test("Turn arrows: down on waiting-on-you rows, up on waiting-on-customer rows, animated only while the setting is on, and the filter buttons carry still arrows", async () => {
+  const list = await chats();
+  const waiting = list.filter((c) => c.waitingOn === "agent");
+  expect(waiting.length).toBeGreaterThan(0);
+  const arrowOf = (id: string) => page.locator(`[data-chat-id="${id}"] [data-turn]`);
+  const glyph = (id: string) => arrowOf(id).locator(".wb-turn-glyph");
+  const animation = (id: string) => glyph(id).evaluate((el) => getComputedStyle(el).animationName);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  const a = waiting[0];
+  await expect(arrowOf(a.id)).toHaveAttribute("data-turn", "agent");
+  await expect(arrowOf(a.id)).toHaveAttribute("aria-label", "Waiting on you");
+  await expect(arrowOf(a.id)).toHaveAttribute("title", "Waiting on you");
+  expect(await animation(a.id), "setting on: the down arrow runs its animation").toBe("wb-turn-down");
+  expect(await glyph(a.id).evaluate((el) => getComputedStyle(el).animationDuration)).toBe("1.5s");
+  // The arrow sits right after the name and before the clock time; nothing wraps or clips.
+  const r = (await page.locator(`[data-chat-id="${a.id}"]`).boundingBox())!;
+  const arrow = (await arrowOf(a.id).boundingBox())!;
+  const name = (await page.locator(`[data-chat-id="${a.id}"] strong`).boundingBox())!;
+  expect(arrow.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+  expect(arrow.x + arrow.width).toBeLessThanOrEqual(r.x + r.width);
+  expect(arrow.width).toBeGreaterThanOrEqual(16);
+  expect(arrow.width).toBeLessThanOrEqual(18);
+  await expect(page.locator(`[data-chat-id="${a.id}"] strong`)).toHaveCSS("text-overflow", "ellipsis");
+
+  // A waiting-on-customer row gets the up arrow when one exists here; the quiet-customer test below checks it too.
+  const up = list.find((c) => c.waitingOn === "customer");
+  if (up) {
+    await expect(arrowOf(up.id)).toHaveAttribute("aria-label", "Waiting on customer");
+    expect(await animation(up.id)).toBe("wb-turn-up");
+    expect(await glyph(up.id).evaluate((el) => getComputedStyle(el).animationDuration)).toBe("2.5s");
+  }
+
+  // Filter buttons: the same arrows, still, before the words, and the names keep the words.
+  for (const [re, dir] of [[/^Waiting on Agent \(/, "agent"], [/^Waiting on Customer \(/, "customer"]] as const) {
+    const b = filterButton(re);
+    await expect(b.locator(`[data-turn="${dir}"]`)).toHaveCount(1);
+    await expect(b.locator(`[data-turn="${dir}"] .wb-turn-glyph`)).toHaveCSS("animation-name", "none");
+    await expect(b.locator("[data-turn]")).toHaveAttribute("aria-hidden", "true");
+  }
+  await expect(page.getByRole("button", { name: /^Waiting on Agent \(\d+\)$/ })).toBeVisible();
+
+  // Admin switch off: the arrows keep direction and colour but stop moving.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const sw = page.getByRole("menu", { name: "Settings" }).getByRole("switch", { name: "Animate Turn Arrows", exact: true });
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Arrows beside each chat move to show whose turn it is.")).toBeVisible();
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await expect.poll(async () => (await api<{ turnArrowsAnimated: boolean }>("GET", "/v1/settings")).json.turnArrowsAnimated).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(arrowOf(a.id)).toHaveAttribute("data-turn", "agent");
+  expect(await animation(a.id), "setting off: no animation").toBe("none");
+  await expect(arrowOf(a.id).locator("path")).toHaveAttribute("d", /^M9 4\.5v8/);
+  if (up) expect(await animation(up.id)).toBe("none");
+  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'settings.updated' AND target = 'turnArrowsAnimated'")[0].n).toBe(1);
+
+  // Back on, then the reduced-motion preference keeps them still.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("menu", { name: "Settings" }).getByRole("switch", { name: "Animate Turn Arrows", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => animation(a.id)).toBe("wb-turn-down");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => animation(a.id)).toBe("none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(() => animation(a.id)).toBe("wb-turn-down");
+});
+
 test("Overdue: a chat waiting on the agent past the alert time gets the amber pill under its face, and the timer ticks", async () => {
   // agentWaitAlertMin is 0.5 (set in the Settings test): the pill shows 30 s after the customer's last message.
   const pill = inbox().locator('[data-wait-timer][data-level="overdue"], [data-wait-timer][data-level="critical"]').first();
@@ -192,7 +265,7 @@ test("Overdue: a chat waiting on the agent past the alert time gets the amber pi
   const w = (await chats()).filter((c) => c.waitingOn === "agent");
   expect(w.some((c) => c.waitLevel === "overdue" || c.waitLevel === "critical")).toBe(true);
   expect(w.length, "two or more chats wait on the agent for the reply-speed shot").toBeGreaterThanOrEqual(2);
-  await expect(inbox().getByText(/^Waiting on you · Replies in /).first()).toBeVisible();
+  await expect(inbox().getByText(/^Replies in \d+:\d{2}$/).first()).toBeVisible();
   await inbox().evaluate((el) => { el.scrollTop = 0; });
   await shot("inbox-reply-speed");
   await shot("inbox-overdue");
@@ -229,7 +302,8 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
 
   await clickAction(page, "Use Suggested Reply");
   const priya = row(page, PRIYA);
-  await expect(priya).toContainText("Waiting on customer", { timeout: T });
+  await expect(priya.getByRole("img", { name: "Waiting on customer", exact: true })).toBeVisible({ timeout: T });
+  await expect(priya.locator('[data-turn="customer"] .wb-turn-glyph')).toHaveClass(/wb-turn-up/);
   await expect(priya).toContainText(/Reminder 1 of 2/, { timeout: 60_000 });
   await expect(priya).toContainText(/Reminder 2 of 2 · Closes in \d+:\d{2}/, { timeout: 60_000 });
   await expect(thread(page).getByText(/Reminder 2 of 2/).first()).toBeVisible({ timeout: T });

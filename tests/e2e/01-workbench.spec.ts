@@ -210,7 +210,8 @@ test("Blinking Alerts: the Settings toggle turns blinking off and on again", asy
   await select(page, JASON);
   const pill = airis(page).locator(".blink").first();
   const running = () => page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "d3-blink" && a.playState === "running").length);
-  const all = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+  // The turn arrows have their own switch (Animate Turn Arrows), so they are not counted here.
+  const all = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && !String((a as CSSAnimation).animationName).startsWith("wb-turn")).length);
   const toggle = () => page.getByRole("switch", { name: "Blinking Alerts" });
 
   await expect(pill, "a very critical item blinks").toBeVisible();

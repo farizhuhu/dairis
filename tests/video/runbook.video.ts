@@ -165,7 +165,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Customer Goes Quiet (Demo)" }).click();
   await beat(page, 2000);
   await clickAction(page, "Use Suggested Reply");
-  await expect(row(page, PRIYA)).toContainText("Waiting on customer", { timeout: T });
+  await expect(row(page, PRIYA).getByRole("img", { name: "Waiting on customer" })).toBeVisible({ timeout: T });
   await caption(page, "Waiting on Customer: Airis sends Reminder 1 of 2 for the agent");
   await expect(row(page, PRIYA)).toContainText(/Reminder 1 of 2/, { timeout: 90_000 });
   await beat(page, 3000);

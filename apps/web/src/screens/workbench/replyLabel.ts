@@ -8,7 +8,7 @@ export const replyTime = (seconds: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** The row suffix " · Replies in 0:20", or an empty string when the customer has not replied yet. */
-export const replyLabel = (seconds: number | null | undefined): string => (seconds == null ? "" : ` · Replies in ${replyTime(seconds)}`);
-
 export const REPLY_HINT = "Customer's average reply time over their last 3 replies";
+
+/** "Replies in 0:20" for the row's bottom line, or null when the customer has not replied yet. */
+export const replyText = (seconds: number | null | undefined): string | null => (seconds == null ? null : `Replies in ${replyTime(seconds)}`);

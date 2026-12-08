@@ -185,7 +185,7 @@ export const auditEvents = sqliteTable("audit_events", {
   at: text("at").notNull(),
 });
 
-/** Display settings the administrator can change (key/value). Seeded with blinkEnabled = true. */
+/** Display settings the administrator can change (key/value). Seeded with blinkEnabled = true; apiActivityVisible and turnArrowsAnimated are read as false and true until saved. */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

@@ -57,14 +57,24 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Unassigned and ended chats come after, newest first, as today.
   - The web app keeps the API order inside each section. React does not sort.
 - **Filter buttons** at the top of the inbox, under search: **All (n)**, **Waiting on Agent (n)** and **Waiting on Customer (n)**. They filter every section except Ended Chats, which always shows.
-- **Row status line** (the layout was asked for on 8 Dec 2026)
+- **Row layout** (asked for on 8 Dec 2026)
+  - Top line: the customer's name, then the turn arrow right after it, then the clock time on the right. The name truncates with an ellipsis; the arrow and the time never wrap or clip.
+  - Clock time: `9:32 am` (12-hour, lower-case am/pm, no leading zero, Kuala Lumpur time), so it cannot be mistaken for the wait timer. It comes from the shared `timeLabel` helper in `screens/shared/load.ts`, which the "7 Dec, 10:20 am" labels use too. Message times in the chat thread are unchanged.
+  - Bottom line: details only, `Replies in 0:20` (when `customerReplySec` is not null; m:ss under an hour, `1 h 5 min` from an hour on; hovering reads "Customer's average reply time over their last 3 replies"). Rows waiting on the customer add `Reminder 1 of 2 · Closes in 0:20` once reminders have started. A row with no details shows no bottom line.
   - The wait timer sits directly under the mood face, centred on it, and only for chats waiting on the agent:
     - ok: the `0:42` counter, ticking up from `waitingSince`.
     - Overdue: a pastel amber pill with the short text, such as `3 Min` or `47 Sec`.
     - Critical: a bold amber pill with the same text, blinking only when the blink setting is on.
     - The level is the API's `waitLevel`; React never works one out. Chats waiting on the customer show no timer under the face.
-  - Waiting on the agent: `Waiting on you · Replies in 0:20`. The reply speed shows only when `customerReplySec` is not null. It uses m:ss under an hour and `1 h 5 min` from an hour on. Hovering it reads "Customer's average reply time over their last 3 replies".
-  - Waiting on the customer: `Waiting on customer · Replies in 0:20` (same rule), plus `Reminder 1 of 2 · Closes in 0:20` once reminders have started.
+- **Turn arrows.** A small round icon (inline SVG, 18 px) chosen only by the API's `waitingOn`:
+  - `agent`: a down arrow in purple on a light purple circle. `title` and `aria-label` read "Waiting on you".
+  - `customer`: an up arrow in grey on a light grey circle. `title` and `aria-label` read "Waiting on customer".
+  - null: no arrow. No green and no red.
+  - Animation (CSS only, no timers): only the arrow glyph moves, the circle stays still, and nothing blinks. Down: the arrow glides down about 4 px while fading out, then restarts from the top, 1.5 s per cycle, ease-in-out, infinite. Up: the same movement upwards, 2.5 s per cycle.
+  - The arrows are still under `prefers-reduced-motion: reduce`, and when the **Animate Turn Arrows** setting is off (they keep their direction and colour). The page root carries `data-turn-arrows="on|off"` and the animation rules key off it.
+- **Filter buttons** show the same arrows, without animation, before the words: `↓ Waiting on Agent (3)` and `↑ Waiting on Customer (1)`. The icons are hidden from assistive technology, so the accessible names stay "Waiting on Agent (3)" and "Waiting on Customer (1)".
+- **Setting: Animate Turn Arrows** (`turnArrowsAnimated`, default on). It sits next to Blinking Alerts in the header Settings menu, with the caption "Arrows beside each chat move to show whose turn it is." It is part of `GET` and `PUT /v1/settings` (`DisplaySettings`, `DisplaySettingsUpdate`); a change writes audit `settings.updated` with target `turnArrowsAnimated`, like blink.
+- The demo owner asked for this on 8 Dec 2026.
 
 - **Simulated reply speed.** Each chat YAML has `customer.replyPace` (`fast`, `normal` or `slow`, default `normal`). The simulator scales its reply wait by 0.5, 1.5 or 2.5, so with the default 1.5 to 3.5 s a fast customer (at most 1.75 s) always replies faster than a normal one (at least 2.25 s). Nadia and Jason are fast, Mei Ling is normal and Priya is slow.
 - The demo owner asked for this on 8 Dec 2026.

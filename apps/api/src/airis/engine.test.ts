@@ -364,9 +364,9 @@ describe("concurrency", () => {
 
 describe("settings", () => {
   it("GET returns blinkEnabled true; PUT is audited as admin, or as the signed-in agent", async () => {
-    expect(DisplaySettings.parse((await app.inject("/v1/settings")).json())).toEqual({ blinkEnabled: true, apiActivityVisible: false });
+    expect(DisplaySettings.parse((await app.inject("/v1/settings")).json())).toEqual({ blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true });
     let r = await app.inject({ method: "PUT", url: "/v1/settings", payload: { blinkEnabled: false } });
-    expect(DisplaySettings.parse(r.json())).toEqual({ blinkEnabled: false, apiActivityVisible: false });
+    expect(DisplaySettings.parse(r.json())).toEqual({ blinkEnabled: false, apiActivityVisible: false, turnArrowsAnimated: true });
     expect(DisplaySettings.parse((await app.inject("/v1/settings")).json()).blinkEnabled).toBe(false);
     expect(audits("settings.updated")[0]).toMatchObject({ actor: "admin" });
     const s = (await post("/v1/auth/demo", { mode: "simulator" })).json() as { token: string };

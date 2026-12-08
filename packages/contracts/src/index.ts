@@ -279,9 +279,11 @@ export const DisplaySettings = z.object({
   blinkEnabled: z.boolean(),
   /** Workbench Option 1: raw API activity (the API bar) is hidden from the agent view unless an administrator turns this on. */
   apiActivityVisible: z.boolean().default(false),
+  /** Inbox: the turn arrows beside each customer name move to show whose turn it is. Off: they stay still. */
+  turnArrowsAnimated: z.boolean().default(true),
 });
-/** PUT /v1/settings body: change one or both settings. */
-export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional() });
+/** PUT /v1/settings body: change any of the settings. */
+export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional(), turnArrowsAnimated: z.boolean().optional() });
 export type DisplaySettings = z.infer<typeof DisplaySettings>;
 
 /**

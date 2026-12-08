@@ -337,7 +337,7 @@ describe("GET and PUT /v1/settings/chat-timing", () => {
     expect(keys.sort()).toEqual(["chatTiming.demoSpeed", "chatTiming.firstReminderAfterMin", "chatTiming.reminderCount"]);
     expect(await get()).toMatchObject({ firstReminderAfterMin: 0.5, reminderCount: 3, demoSpeed: false });
     // The display settings are separate.
-    expect((await h.app.inject("/v1/settings")).json()).toEqual({ blinkEnabled: true, apiActivityVisible: false });
+    expect((await h.app.inject("/v1/settings")).json()).toEqual({ blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true });
   });
 
   it("answers 400 for values outside the range, off the half-minute step or of the wrong type", async () => {
