@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AirisPanel, ArticulatedSend, ArticulatorCheck, ArticulatorStyle, DraftAdvisories } from "@dairis/contracts";
+import type { AirisPanel, ArticulatedSend, ArticulatorCheck, ArticulatorStyle, DraftAdvisories, NextStepFlag } from "@dairis/contracts";
 import { adviseDraft, checkDraft } from "../../api/client";
 import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRewriteCheck, useRewriteFlag, type Block, type DraftState } from "./draft";
 
@@ -7,7 +7,7 @@ import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRe
  * Binds the pure draft state machine in draft.ts to the composer and POST /v1/chats/:id/messages/check.
  * State lives in a ref as well as React state so a late result is compared with the draft as it is now.
  */
-export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean, consolidationOn = false, articulatorOn = false, onKeep?: (draftHash: string) => void) {
+export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean, consolidationOn = false, articulatorOn = false, onKeep?: (draftHash: string) => void, nextStepOn = false) {
   const [draft, setDraft] = useState<DraftState>(() => initialDraft(chatId, ""));
   const ref = useRef(draft);
   const apply = useCallback((next: DraftState) => { ref.current = next; setDraft(next); }, []);
@@ -37,19 +37,22 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
    * Rule-based advice from the advise route, never a model call (LM4: typing must not cost tokens). Asked after a short pause in typing.
    * One answer drives both reply consolidation (FR5 questions, FR6 exception) and the Articulator AI strip.
    */
-  const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories; articulator: ArticulatorCheck | null } | null>(null);
+  const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories; articulator: ArticulatorCheck | null; nextStep: NextStepFlag | null } | null>(null);
   const text = draft.text;
-  const adviseOn = consolidationOn || articulatorOn;
+  const adviseOn = consolidationOn || articulatorOn || nextStepOn;
   useEffect(() => {
     if (!adviseOn || !text.trim() || busy) return;
     let live = true;
     const t = setTimeout(() => {
-      void adviseDraft(chatId, text).then((r) => { if (live && r.ok) setAdv({ chatId, text, advisories: r.data.advisories, articulator: r.data.articulator }); });
+      void adviseDraft(chatId, text).then((r) => { if (live && r.ok) setAdv({ chatId, text, advisories: r.data.advisories, articulator: r.data.articulator, nextStep: r.data.nextStep }); });
     }, 500);
     return () => { live = false; clearTimeout(t); };
   }, [chatId, text, adviseOn, busy]);
   const fresh = adv && adv.chatId === chatId && adv.text === text ? adv : null;
   const advisories = consolidationOn && fresh ? fresh.advisories : null;
+  /** No Next Step: the API's answer for this exact draft, or null while no answer has come back yet. `answered` tells the two apart. */
+  const nextStep = nextStepOn && fresh ? fresh.nextStep : null;
+  const nextStepAnswered = nextStepOn && !!fresh;
 
   /** The send went out or is held: the composer empties. */
   const clear = useCallback(() => { setMark(null); apply(initialDraft(chatId, "")); }, [apply, chatId]);
@@ -78,6 +81,8 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
     setText,
     applyRewrite,
     advisories,
+    nextStep,
+    nextStepAnswered,
     clear,
     fill,
     articulator: shown,

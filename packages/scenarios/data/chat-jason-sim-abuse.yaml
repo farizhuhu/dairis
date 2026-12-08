@@ -89,6 +89,16 @@ steps:
       - Will someone be home to receive the parcel?
       - Would you like the tracking link here on WhatsApp?
     agentDraft: Your SIM was dispatched on 3 Dec and is with the courier. I’m sending you the tracking link now.
+    nextStep:
+      mustMention:
+        - [tracking]
+        - [link, sending, send]
+      demoDraft: Your SIM was dispatched on 3 Dec and is with the courier.
+      verified:
+        label: Courier Tracking
+        text: With the courier since 3 Dec · Tracking link ready
+        source: Case DEMO-103402
+        insert: I’m sending you the tracking link now.
     messages:
       - from: airis
         text: I want to help you get your SIM, Jason. Please keep our conversation respectful so we can sort this out together. This is a first reminder.

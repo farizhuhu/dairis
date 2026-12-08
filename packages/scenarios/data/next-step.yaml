@@ -1,0 +1,12 @@
+# No Next Step rule and its copy (docs/next-step-audit-trail.md section 1). Edit here, not in code.
+# The per-step details (mustMention, demoDraft, verified) sit on the step in each chat-*.yaml, under `nextStep`.
+rule: { id: next_step, version: 1, label: Next Step Rule }
+copy:
+  title: No Next Step
+  text: "{customer} won’t know what happens next. Say what will happen and when, using verified details only."
+  find: Find Verified Details
+  add: Add to Reply
+  sendAnyway: Send Anyway
+  verifiedTitle: Verified in the Case Record
+  passed: Next Step Included
+  caption: "{rule} v{version} · Rules only, no AI cost"

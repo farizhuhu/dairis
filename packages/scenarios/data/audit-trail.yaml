@@ -1,0 +1,32 @@
+# Labels for the chat Audit Trail (docs/next-step-audit-trail.md section 3): audit action -> decision, outcome and tone.
+# Only the actions listed here appear. ai.call rows are folded into the decision they served, never listed alone.
+# {source} in an outcome is filled from the row's stored source. `byResult` picks the outcome and tone from the stored result.
+actions:
+  chat.message_sent: { decision: Reply Sent, outcome: Delivered to the customer, tone: ok }
+  chat.message_blocked: { decision: Reply Blocked, outcome: Not sent. The customer never saw it, tone: stop }
+  chat.next_step_flagged: { decision: No Next Step, outcome: Not sent. Airis asked for the next step, tone: warn }
+  chat.next_step_details_retrieved: { decision: Verified Details Retrieved, outcome: "From {source}", tone: info }
+  chat.next_step_overridden: { decision: Sent Without Next Step, outcome: Agent chose Send Anyway, tone: warn }
+  chat.draft_checked:
+    decision: Draft Checked
+    outcome: Passed
+    tone: ok
+    byResult:
+      passed: { outcome: Passed, tone: ok }
+      blocked: { outcome: Blocked, tone: stop }
+  articulator.draft_flagged: { decision: Hard to Follow, outcome: Articulator offered plainer versions, tone: warn }
+  articulator.version_used: { decision: Plainer Version Used, outcome: Sent as offered, tone: ok }
+  articulator.version_kept: { decision: Own Wording Kept, outcome: Agent kept the draft as written, tone: info }
+  chat.message_held: { decision: Reply Held, outcome: Merged into one WhatsApp message, tone: info }
+  chat.hold_sent: { decision: Held Reply Sent, outcome: Delivered as one message, tone: ok }
+  chat.hold_cancelled: { decision: Held Reply Edited, outcome: Agent took the reply back to edit it, tone: info }
+  chat.greeting_warned: { decision: Greeting Only, outcome: Not sent. Airis asked for the answer, tone: warn }
+  chat.greeting_blocked: { decision: Greeting Only, outcome: Not sent. Greeting-only replies are blocked, tone: warn }
+  chat.field_revealed: { decision: Field Revealed, outcome: Shown for 3 seconds, tone: info }
+  chat.reveal_denied: { decision: Reveal Refused, outcome: Identity not verified yet, tone: stop }
+  airis.verified: { decision: Identity Verified, outcome: Customer passed the check, tone: ok }
+  airis.abuse_detected: { decision: Abuse Detected, outcome: Warning sent under policy, tone: warn }
+  airis.supervisor_alerted: { decision: Supervisor Alerted, outcome: Supervisor can join the chat, tone: warn }
+  chat.reminder_sent: { decision: Reminder Sent, outcome: Airis reminded the customer, tone: info }
+  chat.closed: { decision: Chat Closed, outcome: Closed by the agent, tone: info }
+  chat.closed_no_response: { decision: Chat Closed, outcome: Closed by Airis after no response, tone: info }

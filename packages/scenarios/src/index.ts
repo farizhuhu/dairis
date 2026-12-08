@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ArticulatorFile, ScenarioArticulator, articulatorIssues } from "./articulator.js";
+import { NextStepFile, AuditTrailFile, StepNextStep, nextStepMissing } from "./nextStep.js";
 import { detectException, isGreetingOnly, nameWords, wouldMerge, type ExceptionRule, type ReplyLists } from "./replyRules.js";
 
 export * from "./replyRules.js";
 export * from "./pricing.js";
 export * from "./articulator.js";
+export * from "./nextStep.js";
 
 /** Scenario content for the simulator, the seed and the tests. One source: packages/scenarios/data/*.yaml. */
 export const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
@@ -68,6 +70,8 @@ export const ChatScenario = z.object({
       agentDraft: z.string().optional(),
       /** FR5: 2 to 3 short questions this agent turn can ask in one message. */
       bundledQuestions: z.array(z.string().min(1)).min(2).max(3).optional(),
+      /** No Next Step (docs/next-step-audit-trail.md section 1): what the agent's reply on this step must say, and the verified details that complete it. */
+      nextStep: StepNextStep.optional(),
       messages: z.array(Msg).optional(),
       customerReplies: z.array(Msg).optional(),
       airis: z.record(z.unknown()).optional(),
@@ -403,6 +407,10 @@ export function loadScenarios() {
     if (e && !articulator.moodAdvice[e]) artIssues.push(`${c.id}: emotion ${e} has no moodAdvice line`);
   }
   if (artIssues.length) throw new Error(`articulator: ${artIssues.join(" | ")}`);
+  const nextStep = NextStepFile.parse(read("next-step.yaml"));
+  const auditTrail = AuditTrailFile.parse(read("audit-trail.yaml"));
+  const nsIssues = nextStepIssues(chats);
+  if (nsIssues.length) throw new Error(`next-step: ${nsIssues.join(" | ")}`);
   const gold = GoldFile.parse(read("gold-cases.yaml"));
   const known = new Set(gold.knowledgeArticles.map((k) => k.id));
   for (const t of accounts.topics) if (t.articleId && !known.has(t.articleId)) throw new Error(`accounts.yaml: topic "${t.name}" cites unknown article ${t.articleId}`);
@@ -424,5 +432,32 @@ export function loadScenarios() {
     gold,
     accounts,
     articulator,
+    nextStep,
+    auditTrail,
   };
+}
+
+/**
+ * No Next Step. For a step with `nextStep`: the scripted agentDraft must be demoDraft + a space + verified.insert, and it, the Articulator
+ * draft and versions and the Explain Simply text must all pass the rule (no invented delivery date or time either way). One line per offence.
+ */
+export function nextStepIssues(chats: ChatScenario[]): string[] {
+  const out: string[] = [];
+  for (const c of chats) {
+    for (const st of c.steps) {
+      const ns = st.nextStep;
+      if (!ns) continue;
+      const where = `${c.id} step ${st.step}`;
+      if (st.agentDraft !== `${ns.demoDraft} ${ns.verified.insert}`) out.push(`${where}: agentDraft must equal nextStep.demoDraft + " " + nextStep.verified.insert`);
+      if (!nextStepMissing(ns.demoDraft, ns)) out.push(`${where}: nextStep.demoDraft must be missing the next step`);
+      const passing: Array<[string, string | undefined]> = [
+        ["agentDraft", st.agentDraft],
+        ["articulator.demoDraft", c.articulator?.demoDraft],
+        ...Object.entries(c.articulator?.versions ?? {}).map(([k, v]): [string, string | undefined] => [`articulator.versions.${k}`, v]),
+        ["articulator.confusion.explain", c.articulator?.confusion?.explain],
+      ];
+      for (const [name, text] of passing) if (text && nextStepMissing(text, ns)) out.push(`${where}: ${name} does not pass the Next Step rule`);
+    }
+  }
+  return out;
 }

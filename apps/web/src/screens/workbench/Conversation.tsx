@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "../../api/session";
 import { MoodAvatar } from "./MoodAvatar";
 import type { AirisPanel, ArticulatedSend, HeldReply } from "@dairis/contracts";
-import type { ChatDetailT, ChatMessageT, CloseReason, FieldName, InquiryT, SendMessageResponseT } from "../../api/types";
+import type { ChatDetailT, ChatMessageT, CloseReason, FieldName, InquiryT, NextStepDetailsT, NextStepFlagT, SendMessageResponseT } from "../../api/types";
+import { getNextStepDetails } from "../../api/client";
+import { AuditTrail } from "./AuditTrail";
 import { Avatar, Button, StatusPill } from "../../ui";
 import { blockReasonLabel } from "./labels";
 import { CustomerDetails } from "./CustomerDetails";
@@ -135,7 +137,7 @@ function Entry({ e, customerName, agentName, verification, inquiries, onLookUp, 
 }
 
 /** Demo controls in the chat header, Simulator mode only. The menu reflects ChatDetail.customerQuiet. */
-function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount, technicalDraft, onTechnicalDraft }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void; anotherAccount: boolean; onAnotherAccount: () => void; technicalDraft: boolean; onTechnicalDraft: () => void }) {
+function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount, technicalDraft, onTechnicalDraft, incompleteDraft, onIncompleteDraft }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void; anotherAccount: boolean; onAnotherAccount: () => void; technicalDraft: boolean; onTechnicalDraft: () => void; incompleteDraft: boolean; onIncompleteDraft: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -164,6 +166,7 @@ function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount, 
           {item("Customer Replies Again (Demo)", !disabled && quiet, () => onQuiet(false))}
           {item("Customer Asks About Another Account (Demo)", !disabled && anotherAccount, onAnotherAccount)}
           {technicalDraft && item("Agent Types a Technical Reply (Demo)", !disabled, onTechnicalDraft)}
+          {incompleteDraft && item("Agent Types an Incomplete Reply (Demo)", !disabled, onIncompleteDraft)}
         </div>
       )}
     </span>
@@ -172,7 +175,7 @@ function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount, 
 
 export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
-  onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean, articulated?: ArticulatedSend) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
+  onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean, articulated?: ArticulatedSend, skipNextStep?: boolean) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
   onSelectInquiry: (n: number) => void; onAddInquiry: () => void; onLookUp: (query: string, messageId: string) => void; onAnotherAccount: () => void; onKeep: (draftHash: string) => void;
   onSetWaiting: (on: "agent" | "customer") => void; waitingNote: string | null;
 }) {
@@ -180,7 +183,7 @@ export function Conversation(props: {
   const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
   const closedNow = !!p?.closed || detail.section === "ended";
-  const d = useDraft(detail.id, p, busy, detail.consolidationOn, !closedNow && detail.agentId !== null, onKeep);
+  const d = useDraft(detail.id, p, busy, detail.consolidationOn, !closedNow && detail.agentId !== null, onKeep, !closedNow && detail.agentId !== null && !!detail.nextStepDemoDraft);
   const hold = detail.hold;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Reply consolidation notice from the last send, and the Send lock (LM5). Both clear when the agent edits or changes chat.
@@ -197,6 +200,32 @@ export function Conversation(props: {
   // A held-note notice goes when the hold does (delivered, replaced or edited).
   useEffect(() => { if (!hold) setNotice((n) => (n?.kind === "waiting_note" ? null : n)); }, [hold]);
   const locked = isLocked(lockedTo, now);
+  // No Next Step (docs/next-step-audit-trail.md): the flag the API last returned for this draft, the verified details it gave, and the Audit Trail dialog.
+  // The API decides; this keeps what it said on screen until its next answer.
+  const [nsFlag, setNsFlag] = useState<NextStepFlagT | null>(null);
+  const [nsStopped, setNsStopped] = useState(false);
+  const [nsDetails, setNsDetails] = useState<NextStepDetailsT | null>(null);
+  const [nsNote, setNsNote] = useState<string | null>(null);
+  const [nsAdded, setNsAdded] = useState(false);
+  const [nsPassed, setNsPassed] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditBump, setAuditBump] = useState(0);
+  const passTimer = useRef<ReturnType<typeof setTimeout>>();
+  const clearNextStep = () => { setNsFlag(null); setNsStopped(false); setNsDetails(null); setNsNote(null); };
+  useEffect(() => { clearNextStep(); setNsAdded(false); setNsPassed(false); setAuditOpen(false); clearTimeout(passTimer.current); }, [detail.id]);
+  useEffect(() => () => clearTimeout(passTimer.current), []);
+  // The next advise answer for the draft replaces what is shown. A pass after Add to Reply shows Next Step Included for 3 s.
+  useEffect(() => {
+    if (!d.nextStepAnswered) return;
+    if (d.nextStep) { setNsFlag(d.nextStep); return; }
+    setNsFlag(null); setNsStopped(false); setNsDetails(null);
+    if (nsAdded) {
+      setNsAdded(false); setNsPassed(true);
+      clearTimeout(passTimer.current);
+      passTimer.current = setTimeout(() => setNsPassed(false), 3000);
+    }
+  }, [d.nextStep, d.nextStepAnswered]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!d.text.trim()) clearNextStep(); }, [d.text]);
   // Message Sent and the Send Pause (docs/send-pause.md): the API's sendPausedUntil, counted down here. Nothing decides whether the pause applies.
   const pauseNow = useNow(!!detail.sendPausedUntil);
   const pauseSec = detail.sendPausedUntil ? secondsLeft(detail.sendPausedUntil, pauseNow) : 0;
@@ -232,10 +261,14 @@ export function Conversation(props: {
   };
 
   /** One click on Send (or Send Anyway). The API decides what happens; this shows what it says. */
-  const submit = async (anyway = false) => {
+  const submit = async (anyway = false, skipNextStep = false) => {
     setLockedTo(lockUntil(Date.now(), debounceSeconds));
     setNow(Date.now());
-    const r = await onSend(d.text, d.useRewrite || undefined, anyway, d.articulated ?? undefined);
+    const r = await onSend(d.text, d.useRewrite || undefined, anyway, d.articulated ?? undefined, skipNextStep || undefined);
+    setAuditBump((n) => n + 1);
+    // No Next Step: the API stopped the reply. Nothing was sent; show what it says.
+    if (r?.nextStep) { setNsFlag(r.nextStep); setNsStopped(true); setNsNote(null); return; }
+    if (r) clearNextStep();
     const c = r?.consolidation;
     if (!c) { setNotice(null); return; }
     if (c.status === "greeting_warning" || c.status === "greeting_blocked") { setNotice({ kind: c.status, title: c.title, text: c.text }); return; }
@@ -250,6 +283,19 @@ export function Conversation(props: {
     if (t !== null) { d.fill(t); setNotice(null); composerRef.current?.focus(); }
   };
   const typed = (t: string) => { setNotice(null); d.setText(t); };
+  const findDetails = async () => {
+    setNsNote(null);
+    const r = await getNextStepDetails(detail.id);
+    setAuditBump((n) => n + 1);
+    if (r.ok) setNsDetails(r.data); else setNsNote(r.unavailable ? "Not available yet" : r.error);
+  };
+  const addToReply = () => {
+    if (!nsDetails) return;
+    d.fill(`${d.text.replace(/\s+$/, "")} ${nsDetails.insert}`);
+    setNsAdded(true);
+    setNsDetails(null);
+    composerRef.current?.focus();
+  };
   const bundled = d.advisories?.bundledQuestions && d.advisories.bundledQuestions.missing.length ? d.advisories.bundledQuestions : null;
   const exceptionAdvice = d.advisories?.exception ?? null;
 
@@ -277,14 +323,17 @@ export function Conversation(props: {
             <ChannelIcon channel={detail.channel} /> <span className="sr-only">{channelName(detail.channel)}</span>
             <RevealButton chatId={detail.id} field="phone" masked={detail.customer.phoneMasked} label="phone number" revealed={revealed} onReveal={onReveal} size={14} />
           </span>
-          {!waiting && <span style={{ fontSize: 12.5, color: "var(--muted-on-lavender)" }}>Assigned to {agentName}</span>}
+          <span style={{ fontSize: 12.5, color: "var(--muted-on-lavender)", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            {!waiting && <span>Assigned to {agentName}</span>}
+            <Button variant="secondary" aria-haspopup="dialog" onClick={() => setAuditOpen(true)} style={{ minHeight: 24, padding: "0 10px", borderRadius: 999, fontSize: 12.5, lineHeight: "20px" }}>Audit Trail</Button>
+          </span>
         </span>
         <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
           <WaitingSwitch waitingOn={detail.waitingOn} setAt={detail.waitingSetAt} busy={busy} note={waitingNote} onSet={onSetWaiting} />
-          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} technicalDraft={!!detail.articulatorDemoDraft} onTechnicalDraft={() => { setNotice(null); d.fill(detail.articulatorDemoDraft ?? ""); composerRef.current?.focus(); }} />}
+          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} technicalDraft={!!detail.articulatorDemoDraft} onTechnicalDraft={() => { setNotice(null); d.fill(detail.articulatorDemoDraft ?? ""); composerRef.current?.focus(); }} incompleteDraft={!!detail.nextStepDemoDraft} onIncompleteDraft={() => { setNotice(null); clearNextStep(); d.fill(detail.nextStepDemoDraft ?? ""); composerRef.current?.focus(); }} />}
         </span>
       </div>
       <InquiryBar inquiries={detail.inquiries} active={detail.activeInquiry} canAdd={!closed && !waiting} onSelect={onSelectInquiry} onAdd={onAddInquiry} />
@@ -345,6 +394,35 @@ export function Conversation(props: {
             <span style={{ color: "var(--ink-muted)" }}>This reply goes out on its own, not merged.</span>
           </div>
         )}
+        {canType && nsFlag && (
+          <div role="group" aria-label={nsFlag.title} style={{ border: "1.5px solid #E0A526", background: "var(--status-watch-bg)", color: "var(--status-watch-ink)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ flex: "1 1 260px", display: "flex", flexDirection: "column", gap: 2 }}>
+              <strong style={{ fontSize: 14.5 }}>{nsFlag.title}</strong>
+              <span style={{ fontSize: 13.5 }}>{nsFlag.text}</span>
+              <span style={{ fontSize: 12.5 }}>{nsFlag.caption}</span>
+            </span>
+            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {nsFlag.canFindDetails && <Button disabled={busy} onClick={() => void findDetails()} style={{ borderRadius: 999, padding: "0 18px" }}>Find Verified Details</Button>}
+              {nsStopped && <Button variant="secondary" disabled={busy || locked || paused} onClick={() => void submit(false, true)} style={{ borderRadius: 999, padding: "0 18px" }}>Send Anyway</Button>}
+            </span>
+            {nsNote && <span role="alert" style={{ flexBasis: "100%", fontSize: 13, fontWeight: 600 }}>{nsNote}</span>}
+            {nsDetails && (
+              <section aria-label="Verified in the Case Record" style={{ flexBasis: "100%", background: "#fff", color: "var(--ink)", border: "1.5px solid var(--purple-200)", borderRadius: 10, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ flex: "1 1 240px", display: "flex", flexDirection: "column", gap: 2 }}>
+                  <strong style={{ fontSize: 13, color: "var(--status-info-ink)", display: "flex", alignItems: "center", gap: 6 }}><Check size={14} />Verified in the Case Record</strong>
+                  <span style={{ fontSize: 14.5 }}><strong>{nsDetails.label}</strong> · {nsDetails.text}</span>
+                  <span style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>{nsDetails.source}</span>
+                </span>
+                <Button disabled={busy} onClick={addToReply} style={{ borderRadius: 999, padding: "0 18px" }}>Add to Reply</Button>
+              </section>
+            )}
+          </div>
+        )}
+        {canType && !nsFlag && nsPassed && (
+          <div role="status" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <StatusPill tone="ok"><Check size={12} />Next Step Included</StatusPill>
+          </div>
+        )}
         {bundled && (
           <div role="group" aria-label={bundled.title} style={{ border: "1.5px solid var(--purple-200)", background: "var(--purple-100)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ flex: "1 1 240px", display: "flex", flexDirection: "column", gap: 2 }}>
@@ -389,6 +467,7 @@ export function Conversation(props: {
           </div>
         )}
       </div>
+      {auditOpen && <AuditTrail chatId={detail.id} refreshKey={`${detail.messages.length}|${auditBump}|${p?.step ?? ""}`} onClose={() => setAuditOpen(false)} />}
     </div>
   );
 }

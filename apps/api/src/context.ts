@@ -35,6 +35,8 @@ export interface AppEnv {
   CHAT_REMINDERS?: string;
   /** "off" makes sendPauseSec default to 0, so there is no send pause (the e2e stacks and unit tests). The setting itself can still be changed. */
   SEND_PAUSE?: string;
+  /** "off" makes the No Next Step setting default to false (the e2e stacks for the older specs and the unit tests). The setting itself can still be changed. */
+  NEXT_STEP_CHECK?: string;
   /** "off" turns every reply consolidation queue off by default (the e2e stacks for specs 01 to 08 and the unit tests). Settings can still turn a queue on. */
   REPLY_CONSOLIDATION?: string;
   /** SSE heartbeat interval in ms (default 15000). */

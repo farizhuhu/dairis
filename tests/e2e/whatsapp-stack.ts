@@ -24,6 +24,7 @@ const env = (): NodeJS.ProcessEnv => ({
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
+  NEXT_STEP_CHECK: "off",
   SIM_ARRIVAL_SECONDS: "2",
   SIM_REPLY_MIN_SECONDS: "0.3",
   SIM_REPLY_MAX_SECONDS: "0.6",

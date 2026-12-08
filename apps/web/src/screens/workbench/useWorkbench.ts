@@ -170,11 +170,11 @@ export function useWorkbench(agentId: string) {
   };
 
   /** Returns the API's answer so the composer can show the consolidation notice; null when the call failed. */
-  const send = async (text: string, useRewrite = false, sendAnyway = false, articulated?: ArticulatedSend): Promise<SendMessageResponseT | null> => {
+  const send = async (text: string, useRewrite = false, sendAnyway = false, articulated?: ArticulatedSend, skipNextStep = false): Promise<SendMessageResponseT | null> => {
     const id = selected.current;
     if (!id || !text.trim()) return null;
     setBusy(true);
-    const r = await sendMessage(id, { text, ...(useRewrite ? { useRewrite: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}), ...(articulated ? { articulated } : {}) });
+    const r = await sendMessage(id, { text, ...(useRewrite ? { useRewrite: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}), ...(skipNextStep ? { skipNextStep: true } : {}), ...(articulated ? { articulated } : {}) });
     setBusy(false);
     note(r);
     refreshSelected();

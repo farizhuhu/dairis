@@ -9,13 +9,20 @@ import { tokenFromCookie } from "../auth/sessions.js";
 import { readChatTiming, TIMING_KEYS, TIMING_PREFIX } from "../chats/timing.js";
 import { RC_PREFIX, readReplySettings, settingsUpdateKeys } from "../replies/settings.js";
 import { HttpError } from "../context.js";
+import { nextStepDefault } from "../airis/nextStep.js";
 
-const KEYS = { blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true } as const;
+const KEYS = ["blinkEnabled", "apiActivityVisible", "turnArrowsAnimated", "nextStepCheck"] as const;
+
+/** nextStepCheck defaults to true, or false when NEXT_STEP_CHECK=off. */
+function defaultsOf(ctx: AppContext): Record<(typeof KEYS)[number], boolean> {
+  return { blinkEnabled: true, apiActivityVisible: false, turnArrowsAnimated: true, nextStepCheck: nextStepDefault(ctx.env) };
+}
 
 function readSettings(ctx: AppContext) {
   const rows = new Map(ctx.db.select().from(schema.settings).all().map((r) => [r.key, r.value]));
-  const read = (k: keyof typeof KEYS) => (rows.has(k) ? rows.get(k) === "true" : KEYS[k]);
-  return DisplaySettings.parse({ blinkEnabled: read("blinkEnabled"), apiActivityVisible: read("apiActivityVisible"), turnArrowsAnimated: read("turnArrowsAnimated") });
+  const defaults = defaultsOf(ctx);
+  const read = (k: (typeof KEYS)[number]) => (rows.has(k) ? rows.get(k) === "true" : defaults[k]);
+  return DisplaySettings.parse({ blinkEnabled: read("blinkEnabled"), apiActivityVisible: read("apiActivityVisible"), turnArrowsAnimated: read("turnArrowsAnimated"), nextStepCheck: read("nextStepCheck") });
 }
 
 /** The signed-in agent if the request carries a session (Bearer token, cookie or ?token=), else null. */
@@ -32,7 +39,7 @@ export async function settingsRoutes(app: FastifyInstance, ctx: AppContext) {
     const next = parseInput(DisplaySettingsUpdate, req.body);
     const before = readSettings(ctx);
     const actor = signedInAgent(ctx, req) ?? "admin";
-    for (const key of Object.keys(KEYS) as Array<keyof typeof KEYS>) {
+    for (const key of KEYS) {
       const to = next[key];
       if (to === undefined) continue;
       ctx.db.insert(schema.settings).values({ key, value: String(to) }).onConflictDoUpdate({ target: schema.settings.key, set: { value: String(to) } }).run();

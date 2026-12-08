@@ -25,6 +25,7 @@ import { readReplySettings } from "../replies/settings.js";
 import { redact } from "../audit/index.js";
 import { readChatTiming } from "../chats/timing.js";
 import { sendPausedUntil, sendPausedMessage } from "../chats/sendPause.js";
+import { ADVISE_MIN_LENGTH, nextStepDetails, nextStepFlagFor, nextStepEnabled, stepNextStep } from "./nextStep.js";
 import { messagesOf } from "../chats/views.js";
 import { computeWait, reminderTagPattern, waitLevelOf } from "../chats/waiting.js";
 import { fillAccount, inquiryRows, inquiryViews, needsAuthorisation, relationOf, searchAccounts, RefStore, viewOf, waitingInquiry, MAX_ADDED, accountsOf } from "./inquiries.js";
@@ -525,7 +526,7 @@ export class Engine {
    * With reply consolidation on for the chat's queue the reply then goes through the rules of docs/reply-consolidation.md section 3
    * (greeting-only, exceptions, hold and merge); with it off the reply goes out at once, exactly as before. `now` is for tests.
    */
-  send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean; articulated?: { style: string } }, actor: string, now: Date = new Date()) {
+  send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean; skipNextStep?: boolean; articulated?: { style: string } }, actor: string, now: Date = new Date()) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
       // Message Sent and the Send Pause (docs/send-pause.md): refused before anything is checked, written or audited.
@@ -547,6 +548,13 @@ export class Engine {
         return SendMessageResponse.parse({ message: null, check: last.check, consolidation: { status: "debounced", rule: null, title: null, text: null, hold: state.hold, delivered: [] } });
       }
 
+      // No Next Step (docs/next-step-audit-trail.md): rules only, so a flagged draft costs no model call and no ai_usage row.
+      const nsFlag = useRewrite ? null : this.nextStepFlagOf(chat, text);
+      if (nsFlag && !body.skipNextStep) {
+        this.audit(actor, "chat.next_step_flagged", chatId, { rule: nsFlag.rule.id, ruleVersion: nsFlag.rule.version, length: text.length, step: chat.step });
+        return SendMessageResponse.parse({ message: null, check: { result: "passed" }, nextStep: nsFlag });
+      }
+
       const { confidence: _confidence, cacheHit: _hit, ...check } = await checkMessage(this.ctx, chat, text);
       const complete = !sc || state.replies >= expectedReplies(sc, chat.step);
       let message: z.infer<typeof SendMessageResponse>["message"] = null;
@@ -566,6 +574,8 @@ export class Engine {
       }
 
       this.ctx.bus.publish({ type: "airis.check", chatId, check });
+      // Send Anyway on a reply the rule would have stopped: the agent stays accountable.
+      if (nsFlag) this.audit(actor, "chat.next_step_overridden", chatId, { rule: nsFlag.rule.id, ruleVersion: nsFlag.rule.version, length: text.length, step: chat.step });
       // Articulator AI: an offered version (or the Explain Simply text) sent as it was offered is tagged and audited. Anything else is a normal reply.
       const style = body.articulated && !useRewrite ? matchArticulated(chat, text) : null;
       if (style) {
@@ -775,7 +785,8 @@ export class Engine {
       const chat = this.live(chatId);
       const advisories = this.advisories(chat, text);
       const articulator = await articulatorCheck(this.ctx, chat, text, actor, false);
-      return { chatId, text, advisories, articulator };
+      const nextStep = text.length >= ADVISE_MIN_LENGTH ? this.nextStepFlagOf(chat, text) : null;
+      return { chatId, text, advisories, articulator, nextStep };
     });
   }
 
@@ -787,9 +798,28 @@ export class Engine {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
       const { confidence: _confidence, cacheHit, ...check } = await checkMessage(this.ctx, chat, text);
-      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
+      const nextStep = this.nextStepFlagOf(chat, text);
+      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(nextStepEnabled(this.ctx) && stepNextStep(this.ctx, chat) ? { nextStep: !!nextStep } : {}), ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
       const articulator = await articulatorCheck(this.ctx, this.mustChat(chatId), text, actor);
-      return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null, articulator });
+      return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null, articulator, nextStep });
+    });
+  }
+
+  /** No Next Step: the flag for a draft on the chat's current step, with the customer's masked first name filled in. Null when the rule does not apply. */
+  private nextStepFlagOf(chat: ChatRow, text: string) {
+    if (!nextStepEnabled(this.ctx) || !stepNextStep(this.ctx, chat)) return null;
+    const name = this.ctx.db.select({ n: schema.customers.nameMasked }).from(schema.customers).where(eq(schema.customers.id, chat.customerId)).get()?.n ?? "";
+    return nextStepFlagFor(this.ctx, chat, text, name);
+  }
+
+  /** POST /v1/chats/:id/next-step/details: the verified details of the current step, from the scenario. Audited chat.next_step_details_retrieved. 404 when the step has none. */
+  nextStepDetails(chatId: string, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.mustChat(chatId);
+      const details = nextStepDetails(this.ctx, chat);
+      if (!details) throw new HttpError(404, "This step has no verified next-step details");
+      this.audit(actor, "chat.next_step_details_retrieved", chatId, { source: details.source, ruleVersion: this.ctx.scenarios.nextStep.rule.version });
+      return details;
     });
   }
 

@@ -45,7 +45,8 @@ export const WhatsAppWebhook = z.object({
 /** inquiry: the inquiry (2 and up) the action is for; omitted or 1 is the chat's own account. See docs/multi-inquiry.md. */
 export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity", "request_authorisation"]), auto: z.boolean().optional(), inquiry: z.number().int().min(1).max(20).optional() });
 /** sendAnyway: send a greeting-only reply in warn mode (refused in block mode). See docs/reply-consolidation.md section 3. */
-export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional(), articulated: z.lazy(() => ArticulatedSend).optional() });
+/** skipNextStep: Send Anyway on a reply the No Next Step rule stopped (docs/next-step-audit-trail.md section 1). The agent stays accountable: it is audited chat.next_step_overridden. */
+export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional(), skipNextStep: z.boolean().optional(), articulated: z.lazy(() => ArticulatedSend).optional() });
 export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]), /** Which inquiry's customer to reveal. Default 1. */ inquiry: z.number().int().min(1).max(20).optional() });
 /** no_response: the customer did not reply after the reminders (Airis closes it), or the agent chose No Response. */
 export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]) });
@@ -257,6 +258,8 @@ export const ChatDetail = ChatSummary.extend({
   consolidationOn: z.boolean().default(false),
   /** Articulator AI: the scenario's presenter draft (the control "Agent Types a Technical Reply (Demo)" puts it in the reply box), or null. */
   articulatorDemoDraft: z.string().nullable().default(null),
+  /** No Next Step: the presenter's incomplete reply for the current step (menu item Agent Types an Incomplete Reply (Demo)). Null when the step has none or the setting is off. */
+  nextStepDemoDraft: z.string().nullable().default(null),
 });
 
 /** POST /v1/chats/{id}/messages. message is null when Airis blocked the draft. */
@@ -290,6 +293,23 @@ export const ConsolidationOutcome = z.object({
   delivered: z.array(z.lazy(() => ChatMessage)),
 });
 export type ConsolidationOutcome = z.infer<typeof ConsolidationOutcome>;
+/**
+ * No Next Step (docs/next-step-audit-trail.md section 1): the rules-only check that a reply says what happens next.
+ * text already has the customer's masked first name filled in. canFindDetails: the current step has verified details to add.
+ */
+export const NextStepFlag = z.object({
+  title: z.string(),
+  text: z.string(),
+  rule: z.object({ id: z.string(), version: z.number().int(), label: z.string() }),
+  canFindDetails: z.boolean(),
+  /** The small line under the text, for example "Next Step Rule v1 · Rules only, no AI cost". */
+  caption: z.string(),
+});
+export type NextStepFlag = z.infer<typeof NextStepFlag>;
+/** POST /v1/chats/{id}/next-step/details: simulated case data from the scenario (not a masked field). insert is the sentence Add to Reply appends. */
+export const NextStepDetails = z.object({ label: z.string(), text: z.string(), source: z.string(), insert: z.string() });
+export type NextStepDetails = z.infer<typeof NextStepDetails>;
+
 /** Returned by the draft check: advice only, nothing is sent. */
 export const DraftAdvisories = z.object({
   greetingOnly: z.object({ mode: z.enum(["warn", "block"]), title: z.string(), text: z.string() }).nullable(),
@@ -308,10 +328,11 @@ export type DraftAdvisories = z.infer<typeof DraftAdvisories>;
  * from the rules alone (null when the chat has no reader); the first time a draft is flagged it audits articulator.draft_flagged.
  * The full check stays POST .../messages/check.
  */
-export const AdviseDraftResponse = z.object({ chatId: z.string(), text: z.string(), advisories: z.lazy(() => DraftAdvisories), articulator: z.lazy(() => ArticulatorCheck).nullable().default(null) });
+export const AdviseDraftResponse = z.object({ chatId: z.string(), text: z.string(), advisories: z.lazy(() => DraftAdvisories), articulator: z.lazy(() => ArticulatorCheck).nullable().default(null), /** No Next Step: only for a draft of at least 40 characters. */ nextStep: NextStepFlag.nullable().default(null) });
 
 /** consolidation is null only when the Airis message check blocked the draft. */
-export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck, consolidation: ConsolidationOutcome.nullable().default(null) });
+/** nextStep is set when the No Next Step rule stopped the reply: message is null and nothing was sent. */
+export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck, consolidation: ConsolidationOutcome.nullable().default(null), nextStep: NextStepFlag.nullable().default(null) });
 
 /** GET /v1/customers/{id}/journey */
 export const Journey = z.object({
@@ -335,9 +356,11 @@ export const DisplaySettings = z.object({
   apiActivityVisible: z.boolean().default(false),
   /** Inbox: the turn arrows beside each customer name move to show whose turn it is. Off: they stay still. */
   turnArrowsAnimated: z.boolean().default(true),
+  /** No Next Step: Airis asks for the next step before a reply goes out (rules only, no AI cost). Default true; NEXT_STEP_CHECK=off makes the default false. */
+  nextStepCheck: z.boolean().default(true),
 });
 /** PUT /v1/settings body: change any of the settings. */
-export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional(), turnArrowsAnimated: z.boolean().optional() });
+export const DisplaySettingsUpdate = z.object({ blinkEnabled: z.boolean().optional(), apiActivityVisible: z.boolean().optional(), turnArrowsAnimated: z.boolean().optional(), nextStepCheck: z.boolean().optional() });
 export type DisplaySettings = z.infer<typeof DisplaySettings>;
 
 /**
@@ -1119,7 +1142,7 @@ export type ImprovementsMetrics = z.infer<typeof ImprovementsMetrics>;
  * The web app uses it after Use Rewrite; sending still re-checks on the server.
  */
 export const CheckDraft = z.object({ text: z.string().min(1).max(4000) });
-export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck, advisories: DraftAdvisories.nullable().default(null), /** Articulator AI: how well the draft suits this customer. Null when the chat has no reader. */ articulator: z.lazy(() => ArticulatorCheck).nullable().default(null) });
+export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck, advisories: DraftAdvisories.nullable().default(null), /** Articulator AI: how well the draft suits this customer. Null when the chat has no reader. */ articulator: z.lazy(() => ArticulatorCheck).nullable().default(null), /** No Next Step: always returned by a check. */ nextStep: NextStepFlag.nullable().default(null) });
 
 /**
  * POST /v1/chats/{id}/case: opens (new), reopens (reopen) or attaches to (follow_up) the case Airis recommends,
@@ -1862,3 +1885,21 @@ export const ArticulatorQuality = z.object({
   explained: z.number().int().nonnegative(),
 });
 export type ArticulatorQuality = z.infer<typeof ArticulatorQuality>;
+
+// ---------- Chat Audit Trail (docs/next-step-audit-trail.md section 3) ----------
+
+/** One Airis decision on a chat, read from audit_events. Nothing here is invented: checkedBy is null when no rule or model check is recorded. */
+export const AuditTrailRow = z.object({
+  id: z.string(),
+  /** ISO time. The web formats it like the thread. */
+  at: z.string(),
+  actor: z.string(),
+  decision: z.string(),
+  checkedBy: z.string().nullable(),
+  outcome: z.string(),
+  tone: z.enum(["ok", "warn", "stop", "info"]),
+});
+export type AuditTrailRow = z.infer<typeof AuditTrailRow>;
+/** GET /v1/chats/{id}/audit: newest first, at most 60 rows. Reading it writes no audit row. */
+export const ChatAuditTrail = z.object({ chatId: z.string(), rows: z.array(AuditTrailRow).max(60) });
+export type ChatAuditTrail = z.infer<typeof ChatAuditTrail>;

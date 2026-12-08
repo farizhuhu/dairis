@@ -65,6 +65,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
       CHAT_REMINDERS: process.env.CHAT_REMINDERS,
       SEND_PAUSE: process.env.SEND_PAUSE,
+      NEXT_STEP_CHECK: process.env.NEXT_STEP_CHECK,
       REPLY_CONSOLIDATION: process.env.REPLY_CONSOLIDATION,
     },
     sessions: new Sessions(),

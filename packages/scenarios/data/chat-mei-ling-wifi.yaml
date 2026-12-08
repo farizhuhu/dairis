@@ -110,6 +110,17 @@ steps:
       - Will someone be home between 10 am and 12 pm tomorrow?
       - Is this the best number for the technician to call?
     agentDraft: The line check shows the signal dipping every evening, so a restart won’t fix it. I’ve booked a technician for tomorrow, 10 am to 12 pm.
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft + a space + verified.insert is the agentDraft above.
+    nextStep:
+      mustMention:
+        - [technician, engineer, juruteknik]
+        - [tomorrow, esok, "10 am", "10 pagi"]
+      demoDraft: The line check shows the signal dipping every evening, so a restart won’t fix it.
+      verified:
+        label: Technician Visit
+        text: Booked for tomorrow, 10 am to 12 pm
+        source: Case DEMO-103655
+        insert: I’ve booked a technician for tomorrow, 10 am to 12 pm.
     messages:
       - from: agent
         text: You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now.

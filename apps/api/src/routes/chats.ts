@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse, SetWaiting, SetWaitingResponse } from "@dairis/contracts";
+import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ChatAuditTrail, NextStepDetails, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse, SetWaiting, SetWaitingResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -10,6 +10,7 @@ import { parseInput } from "../http.js";
 import { assistGoldCase, playbookRun } from "../gold/brief.js";
 import { signedIn } from "../gold/people.js";
 import { scenarioOf } from "../airis/panel.js";
+import { chatAuditTrail } from "../audit/trail.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
 
 /** Channel family for counting, by keyword: "WhatsApp self-service" → whatsapp, "Survey reply by email" → email, "Facebook comment" → facebook. */
@@ -49,6 +50,15 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
     return CheckDraftResponse.parse(await ctx.engine.checkDraft(chat.id, body.text, chat.agentId));
   });
+
+  /** Verified details for the current step's next step (simulated case data). Audited chat.next_step_details_retrieved; 404 when the step has none. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/next-step/details", async (req) => {
+    const chat = mustChat(req.params.id);
+    return NextStepDetails.parse(await ctx.engine.nextStepDetails(chat.id, chat.agentId ?? "unassigned"));
+  });
+
+  /** The chat's Audit Trail: Airis decisions read from audit_events, newest first. Read-only; writes no audit row. */
+  app.get<{ Params: { id: string } }>("/v1/chats/:id/audit", async (req) => ChatAuditTrail.parse(chatAuditTrail(ctx, mustChat(req.params.id).id)));
 
   /** Keep Mine: the agent kept the draft as written. Audited articulator.version_kept. */
   app.post<{ Params: { id: string } }>("/v1/chats/:id/articulator/keep", async (req) => {

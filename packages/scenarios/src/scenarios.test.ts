@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArticulatorFile, ScenarioArticulator, articulatorIssues, findAll, hasPhrase, AccountsFile, airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
+import { ArticulatorFile, ScenarioArticulator, articulatorIssues, findAll, hasPhrase, AccountsFile, airisTextIssues, nextStepMissing, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -265,5 +265,55 @@ describe("articulator.yaml (docs/articulator.md section 2)", () => {
   it("writes the sentences it needs about a reader with no pronoun for the customer", () => {
     const texts = [...Object.values(a.copy.fitLabels), ...Object.values(a.copy.notes), ...Object.values(a.copy.hint), ...Object.values(a.copy.explain), a.copy.adjustedTag];
     for (const t of texts) for (const p of [" her ", " she ", " his ", " he ", " him ", " their "]) expect(` ${t.toLowerCase()} `).not.toContain(p);
+  });
+});
+
+describe("next-step.yaml and the step nextStep (docs/next-step-audit-trail.md section 1)", () => {
+  const s = loadScenarios();
+  const withNs = s.chats.flatMap((c) => c.steps.filter((st) => st.nextStep).map((st) => ({ c, st, ns: st.nextStep! })));
+
+  it("loads the rule and its copy", () => {
+    expect(s.nextStep.rule).toEqual({ id: "next_step", version: 1, label: "Next Step Rule" });
+    expect(s.nextStep.copy.title).toBe("No Next Step");
+  });
+
+  it("is on Mei Ling step 2 and Jason step 2 only", () => {
+    expect(withNs.map(({ c, st }) => `${c.id}:${st.step}`)).toEqual(["mei-ling-wifi:2", "jason-sim-abuse:2"]);
+  });
+
+  it("makes demoDraft plus the verified insert equal the scripted agentDraft, and the demoDraft fails the rule", () => {
+    for (const { st, ns } of withNs) {
+      expect(`${ns.demoDraft} ${ns.verified.insert}`).toBe(st.agentDraft);
+      expect(nextStepMissing(ns.demoDraft, ns)).toBe(true);
+      expect(nextStepMissing(st.agentDraft!, ns)).toBe(false);
+    }
+  });
+
+  it("passes the rule on every Articulator version and the Explain Simply text of those steps", () => {
+    for (const { c, ns } of withNs) {
+      const a = c.articulator;
+      if (!a) continue;
+      for (const text of [a.demoDraft, ...Object.values(a.versions ?? {}), a.confusion?.explain]) if (text) expect(nextStepMissing(text, ns)).toBe(false);
+    }
+  });
+
+  it("invents no delivery date or time: every date and time in the verified text is already in the scenario", () => {
+    for (const { c, ns } of withNs) {
+      const own = JSON.stringify(c);
+      for (const m of `${ns.verified.text} ${ns.verified.insert}`.match(/\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2} (?:Dec|Jan)\b/gi) ?? []) expect(own.replace(JSON.stringify(ns), "")).toContain(m);
+    }
+  });
+
+  it("matches whole words, case-blind, and needs every group", () => {
+    const ns = { mustMention: [["technician", "engineer"], ["tomorrow", "10 am"]] };
+    expect(nextStepMissing("A Technician will come tomorrow.", ns)).toBe(false);
+    expect(nextStepMissing("An engineer is booked for 10 AM.", ns)).toBe(false);
+    expect(nextStepMissing("A technician will come.", ns)).toBe(true);
+    expect(nextStepMissing("Technicians come tomorrow.", ns)).toBe(true);
+  });
+
+  it("labels every audit action with a decision, an outcome and a tone", () => {
+    expect(Object.keys(s.auditTrail.actions)).toEqual(expect.arrayContaining(["chat.message_sent", "chat.next_step_flagged", "chat.field_revealed", "chat.closed"]));
+    expect(s.auditTrail.actions["ai.call"]).toBeUndefined();
   });
 });
