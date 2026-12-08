@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { DemoUser } from "@dairis/contracts";
 import { getDemoUsers, signInDemo } from "../api/client";
 import { setSession, useSession } from "../api/session";
+import { signOut } from "../api/signOut";
+
+const signOutChip = { fontSize: 14, fontWeight: 600, color: "var(--on-chrome)", background: "transparent", border: "1px solid var(--chrome-line)", borderRadius: 999, padding: "0 14px", minHeight: 44, whiteSpace: "nowrap" as const, cursor: "pointer" };
 
 const initialsOf = (name: string) => { const p = name.split(/\s+/).filter(Boolean); return (p.length > 1 ? p[0][0] + p[p.length - 1][0] : (p[0] ?? "AG").slice(0, 2)).toUpperCase(); };
 
-/** Header person chip: name and role, with a Switch Demo User menu. Signing in again replaces the stored session; the screen reloads its data. */
+/** Header person chip: name and role, with a Switch Demo User menu (Simulator) and Sign Out. Signing in again replaces the stored session; the screen reloads its data. */
 export function PersonMenu() {
   const session = useSession();
   const [open, setOpen] = useState(false);
@@ -35,9 +38,12 @@ export function PersonMenu() {
   // Live: one signed-in person, no Switch Demo User (that would sign in to the Simulator).
   if (session.world === "ewallet") {
     return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
       <span aria-label={`Signed in as ${session.agentName}, ${role}`} style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: "var(--on-chrome)", background: "var(--chrome-2)", border: "1px solid var(--chrome-line)", borderRadius: 999, padding: "3px 12px 3px 4px", whiteSpace: "nowrap", minHeight: 44, boxSizing: "border-box" }}>
         <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--purple)", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 12 }}>{initialsOf(session.agentName)}</span>
         <span data-testid="person-chip">{session.agentName} · {session.team ?? role}</span>
+      </span>
+      <button type="button" onClick={() => void signOut()} style={signOutChip}>Sign Out</button>
       </span>
     );
   }
@@ -73,6 +79,10 @@ export function PersonMenu() {
               </button>
             );
           })}
+          <button type="button" role="menuitem" onClick={() => void signOut()}
+            style={{ textAlign: "left", minHeight: 44, border: 0, borderTop: "1px solid var(--line)", borderRadius: 0, background: "transparent", color: "var(--purple)", fontWeight: 700, fontSize: 15, padding: "8px 10px 4px", marginTop: 4 }}>
+            Sign Out
+          </button>
           {error && <span role="alert" style={{ color: "var(--status-alert-ink)", fontSize: 13.5, fontWeight: 600, padding: "4px 6px" }}>{error}</span>}
         </div>
       )}

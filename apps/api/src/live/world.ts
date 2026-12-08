@@ -4,7 +4,7 @@ import { schema } from "@dairis/db";
 import { liveScenario, type ChatScenario, type LiveIdentity, type LivePersona } from "@dairis/scenarios";
 import type { World } from "@dairis/contracts";
 import type { AppContext, Db } from "../context.js";
-import { tokenFromCookie } from "../auth/sessions.js";
+import { tokenOf } from "../auth/sessions.js";
 
 /** Live mode (docs/live-ewallet.md section 2). A session serves one world; a chat belongs to one world; a chat of the other world is 404. */
 
@@ -14,9 +14,7 @@ export const isLiveScenarioId = (ctx: Pick<AppContext, "scenarios">, scenarioId:
 
 /** The world of the signed-in session. No session (the simulator process, tests that never sign in) serves the telco world, exactly as before. */
 export function sessionWorld(ctx: AppContext, req: FastifyRequest): World {
-  const bearer = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  const token = bearer ?? (req.query as { token?: string } | undefined)?.token ?? tokenFromCookie(req.headers.cookie);
-  return ctx.sessions.get(token)?.world ?? "telco";
+  return ctx.sessions.get(tokenOf(req))?.world ?? "telco";
 }
 
 export const worldOfChatId = (db: Db, chatId: string | null | undefined): World => (chatId ? (db.select({ w: schema.chats.world }).from(schema.chats).where(eq(schema.chats.id, chatId)).get()?.w ?? "telco") : "telco");

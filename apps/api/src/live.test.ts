@@ -153,6 +153,28 @@ describe("POST /v1/auth/live", () => {
   });
 });
 
+describe("session status and Sign Out", () => {
+  it("says whether a token is still known, ends it on Sign Out with an audit row, and clears the cookie", async () => {
+    await boot();
+    const live = await liveToken();
+    expect((await get("/v1/auth/session", live)).json()).toEqual({ active: true });
+    expect((await get("/v1/auth/session")).json()).toEqual({ active: false });
+    expect((await get("/v1/auth/session", "token-from-before-a-restart")).json()).toEqual({ active: false });
+
+    const out = await post("/v1/auth/sign-out", undefined, live);
+    expect(out.statusCode).toBe(200);
+    expect(out.json()).toEqual({ ok: true });
+    expect(out.headers["set-cookie"]).toContain("Max-Age=0");
+    expect(auditRows("auth.signed_out").map((r) => JSON.parse(r.payload ?? "{}"))).toEqual([{ mode: "production", world: "ewallet" }]);
+    expect((await get("/v1/auth/session", live)).json()).toEqual({ active: false });
+    expect((await get(`/v1/events?token=${live}`)).statusCode).toBe(401);
+
+    // An unknown token signs out quietly: 200, no audit row.
+    expect((await post("/v1/auth/sign-out", undefined, "token-from-before-a-restart")).statusCode).toBe(200);
+    expect(auditRows("auth.signed_out")).toHaveLength(1);
+  });
+});
+
 describe("worlds", () => {
   it("availability and slots are per world", async () => {
     await boot();

@@ -29,6 +29,10 @@ export const SetAgentStatus = z.object({ status: z.enum(["available", "offline"]
 export const World = z.enum(["telco", "ewallet"]);
 export type World = z.infer<typeof World>;
 /** POST /v1/auth/live (docs/live-ewallet.md section 1). The password is never stored, audited, logged or returned. */
+/** GET /v1/auth/session: whether the caller's session token is still known. Sessions live in the API's memory, so a restart ends them all. */
+export const SessionStatus = z.object({ active: z.boolean() });
+/** POST /v1/auth/sign-out: ends the caller's session (unknown tokens too) and clears the cookie. */
+export const SignOutResponse = z.object({ ok: z.literal(true) });
 export const LiveSignIn = z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(500) });
 
 /** Same shape as a WhatsApp Cloud API message webhook, reduced to what the demo uses. */
