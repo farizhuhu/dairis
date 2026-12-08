@@ -116,7 +116,7 @@ Both features show only what the system really did. The audit trail reads real `
   | `chat.draft_checked` | Draft Checked | Passed, or Blocked from `payload.result` | ok or stop |
   | `articulator.draft_flagged` | Hard to Follow | Articulator offered plainer versions | warn |
   | `articulator.version_used` | Plainer Version Used | Sent as offered | ok |
-  | `chat.message_held` | Reply Held | Merged into one WhatsApp message | info |
+  | `chat.message_held` | Reply Held | Held so quick follow-ups go out as one message | info |
   | `chat.hold_sent` | Held Reply Sent | Delivered as one message | ok |
   | `chat.greeting_warned` | Greeting Only | Not sent. Airis asked for the answer | warn |
   | `chat.field_revealed` | Field Revealed | Shown for 3 seconds | info |

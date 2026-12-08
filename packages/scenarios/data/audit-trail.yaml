@@ -17,7 +17,7 @@ actions:
   articulator.draft_flagged: { decision: Hard to Follow, outcome: Articulator offered plainer versions, tone: warn }
   articulator.version_used: { decision: Plainer Version Used, outcome: Sent as offered, tone: ok }
   articulator.version_kept: { decision: Own Wording Kept, outcome: Agent kept the draft as written, tone: info }
-  chat.message_held: { decision: Reply Held, outcome: Merged into one WhatsApp message, tone: info }
+  chat.message_held: { decision: Reply Held, outcome: Held so quick follow-ups go out as one message, tone: info }
   chat.hold_sent: { decision: Held Reply Sent, outcome: Delivered as one message, tone: ok }
   chat.hold_cancelled: { decision: Held Reply Edited, outcome: Agent took the reply back to edit it, tone: info }
   chat.greeting_warned: { decision: Greeting Only, outcome: Not sent. Airis asked for the answer, tone: warn }
