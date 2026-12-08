@@ -10,10 +10,16 @@ customer:
   phoneFull: +60 17-000 2096
   nricMasked: 950611-19-••••
   nricFull: 950611-19-5084
+  accountNo: KM-30002096
+  email: mei.ling.tan@example.com
   replyPace: normal
   account:
     Account: Kirana Fibre 300
     Service Address: 56000 Cheras, Kuala Lumpur
+inquiryTopic: WiFi Drops
+# Presenter control "Customer Asks About Another Account (Demo)": the line the simulated customer sends. Same owner (same NRIC).
+anotherAccount:
+  text: "Also, can you check my other line, 012-000 4411? The bill looks wrong."
 needsVerify: false
 arrivesAt: 9:44
 closeLabel: Chat Closed · Case Open, Technician Booked

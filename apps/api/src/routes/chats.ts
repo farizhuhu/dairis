@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AdviseDraftResponse, AirisPanel, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -74,14 +74,36 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post<{ Params: { id: string } }>("/v1/chats/:id/actions", async (req) => {
     const body = parseInput(ChatAction, req.body);
     const chat = mustChat(req.params.id);
-    const panel = await ctx.engine.action(chat.id, body.type, chat.agentId ?? "unassigned", body.auto ?? false);
+    const panel = await ctx.engine.action(chat.id, body.type, chat.agentId ?? "unassigned", body.auto ?? false, body.inquiry);
     return ChatActionResponse.parse({ chatId: chat.id, panel });
   });
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/reveal", async (req) => {
-    const { field } = parseInput(RevealFieldBody, req.body);
+    const { field, inquiry } = parseInput(RevealFieldBody, req.body);
     const chat = mustChat(req.params.id);
-    return RevealResponse.parse(await ctx.engine.reveal(chat.id, field, chat.agentId ?? "unassigned"));
+    return RevealResponse.parse(await ctx.engine.reveal(chat.id, field, chat.agentId ?? "unassigned", inquiry));
+  });
+
+  /** Find an Account: exact matches only, masked values only. Audited chat.account_search without the query. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/accounts/search", async (req) => {
+    const body = parseInput(AccountSearch, req.body);
+    const chat = mustChat(req.params.id);
+    return AccountSearchResponse.parse(await ctx.engine.searchAccounts(chat.id, body, chat.agentId ?? "unassigned"));
+  });
+
+  /** Adds the searched account as the next inquiry, makes it active and returns the chat. Audited chat.inquiry_added. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/inquiries", async (req) => {
+    const body = parseInput(AddInquiry, req.body);
+    const chat = mustChat(req.params.id);
+    await ctx.engine.addInquiry(chat.id, body, chat.agentId ?? "unassigned");
+    return ChatDetail.parse(getChatDetail(ctx, chat.id));
+  });
+
+  /** Selects an inquiry and returns the Airis panel. Audited chat.inquiry_selected. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/inquiries/active", async (req) => {
+    const { number } = parseInput(SelectInquiry, req.body);
+    const chat = mustChat(req.params.id);
+    return AirisPanel.parse(await ctx.engine.selectInquiry(chat.id, number, chat.agentId ?? "unassigned"));
   });
 
   app.post<{ Params: { id: string } }>("/v1/chats/:id/interventions", async (req) => {

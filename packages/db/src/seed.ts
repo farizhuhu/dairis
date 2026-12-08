@@ -55,7 +55,7 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
     const c = chat.customer;
     const customerId = `cus-${chat.id.split("-")[0]}`;
     const [account, address] = Object.values(c.account);
-    db.insert(s.customers).values({ id: customerId, nameMasked: c.maskedName, nameFull: c.fullName, nricMasked: c.nricMasked, nricFull: c.nricFull, phoneMasked: c.phoneMasked, phoneFull: c.phoneFull, account, address }).run();
+    db.insert(s.customers).values({ id: customerId, nameMasked: c.maskedName, nameFull: c.fullName, nricMasked: c.nricMasked, nricFull: c.nricFull, phoneMasked: c.phoneMasked, phoneFull: c.phoneFull, account, address, accountNo: c.accountNo, email: c.email, passportMasked: c.passportMasked ?? null, passportFull: c.passportFull ?? null }).run();
     const prior = chat.journey.contacts.filter((x) => x.date !== "Today");
     const opened = new Map<string, string>();
     for (const x of prior) {
@@ -74,6 +74,11 @@ export function seed(db: BetterSQLite3Database<typeof s>) {
   for (const c of SURVEY_ONLY_CUSTOMERS) {
     db.insert(s.customers).values({ id: c.id, nameMasked: c.nameMasked, nameFull: c.nameFull, nricMasked: c.nricMasked, nricFull: c.nricFull, phoneMasked: c.phoneMasked, phoneFull: c.phoneFull, account: c.account, address: c.address }).run();
     db.insert(s.tickets).values({ id: c.ticket, customerId: c.id, status: "resolved", category: c.category, openedAt: c.opened, closedAt: c.closed }).run();
+  }
+
+  // Accounts that are not chats: the ones an agent can find and add as an inquiry (accounts.yaml).
+  for (const a of sc.accounts.directory) {
+    db.insert(s.customers).values({ id: a.id, nameMasked: a.maskedName, nameFull: a.fullName, nricMasked: a.nricMasked, nricFull: a.nricFull, phoneMasked: a.phoneMasked, phoneFull: a.phoneFull, account: a.accountName, address: a.address ?? null, accountNo: a.accountNo, email: a.email, passportMasked: a.passportMasked ?? null, passportFull: a.passportFull ?? null }).run();
   }
 
   seedGold(db, sc.gold);

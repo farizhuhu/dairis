@@ -43,10 +43,13 @@ export interface ChatState {
   checkCache: Record<string, z.infer<typeof MessageCheck>>;
   /** LM5: the last accepted send, for the debounce. */
   lastSend: { text: string; sendAnyway: boolean; at: string; check: z.infer<typeof MessageCheck> } | null;
+  /** Multiple inquiries (docs/multi-inquiry.md): the selected inquiry (1 is the chat's own account), and the order identity checks were requested in. */
+  activeInquiry: number;
+  verifyOrder: number[];
   close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held" | "not_sent"; surveyReason: string | null } | null;
 }
 
-export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, close: null });
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, activeInquiry: 1, verifyOrder: [], close: null });
 
 export function parseState(raw: string | null | undefined): ChatState {
   try {

@@ -10,11 +10,17 @@ customer:
   phoneFull: +60 12-000 0123
   nricMasked: 900314-18-••••
   nricFull: 900314-18-5126
+  accountNo: KM-30000123
+  email: nadia.aziz@example.com
   replyPace: fast
   account:
     Account: Kirana Postpaid 89
     Billing Postcode: 50450 Kuala Lumpur
     Roaming: "Off · Add-on: Asia Roam 7D"
+inquiryTopic: Roaming
+# Presenter control "Customer Asks About Another Account (Demo)". Different owner: the account holder must authorise.
+anotherAccount:
+  text: "Can you also add roaming for my husband's line, 016-000 5521? He is travelling with me."
 needsVerify: true
 arrivesAt: 9:42
 closeLabel: Chat Closed · Resolved

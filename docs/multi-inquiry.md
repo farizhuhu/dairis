@@ -172,3 +172,16 @@ Every account is one `customers` row, as today.
   - Live Production blocks the simulator routes;
   - scenario validation for the new fields.
 - **e2e:** Mei Ling's same-owner flow from the presenter control to a revealed field on inquiry 2, and Nadia's third-party flow through authorisation. Screenshots go to `<E2E_OUT_DIR>/inquiries/`.
+
+## 8. API decisions (where the spec left a gap)
+
+- `messages` gets a nullable `inquiry` column (the spec needs a stored tag). Added inquiries read `chat_inquiries`; the chat state JSON also holds `activeInquiry` and `verifyOrder` (the order checks were requested in, which decides where a token answer counts).
+- A third-party inquiry starts with `authorisation: "not_needed"` until it is requested (the enum has no "needed" value). `relation`, the panel `steps` and `nextAction` carry the meaning, so React does not derive it.
+- A forged, expired or other-chat `ref` answers 404. An unknown `topic` answers 400, a second add of the same account 409, and a chat holds at most 5 added inquiries.
+- Token answers for inquiry 1 are tagged `inquiry: 1` only once the chat has an added inquiry; before that they stay untagged, as today.
+- Internal notes are Airis messages whose tag does not start with "Airis to Customer", so they never change who is waited on, and write no WhatsApp service-message row.
+- Verify questions for an added inquiry are customer-facing: tag `Airis to Customer · Verify Identity, Sent for {agent}`, with `inquiry: n`.
+- Simulator-only routes (403 in Live Production, like Customer Goes Quiet): `POST /v1/simulator/chats/{id}/another-account` (presenter control, sends the scenario line through the webhook), `GET /v1/simulator/chats/{id}/inquiry-turn` (what the simulated customer does next: `answer`, `authorise` or `none`) and `POST /v1/simulator/chats/{id}/inquiries/{n}/authorise` (audits `inquiry.authorisation_granted`).
+- The simulated approval and token answers are driven by the simulator process, after its normal reply pause.
+- Directory accounts are `customers` rows (the seed now holds 10). Topics in `accounts.yaml` also carry `briefDone`, the Next line once the inquiry is verified. "Reading Your Postpaid Bill" is KB-3402.
+- Reveal still covers name, NRIC and phone only. Passports and emails are searchable but never revealed.

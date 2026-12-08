@@ -707,6 +707,18 @@ knowledgeArticles:
     points:
       - Open the bill and explain each line item in plain words.
       - Waivers need a team lead's approval.
+  - id: KB-3402
+    title: Reading Your Postpaid Bill
+    version: 1
+    approvedAt: 2026-12-02T09:00:00+08:00
+    owner: Billing Operations
+    scenarioIds: []
+    summary: How to walk a customer through a postpaid bill for an account added to the chat.
+    points:
+      - Confirm which account the bill is for before you open it.
+      - Explain the plan charge, add-ons, usage and tax as separate lines, in plain words.
+      - A first bill can include a part-month charge. Say so before the customer asks.
+      - Waivers need a team lead's approval.
   - id: KB-3501
     title: "Postpaid Plans: December Price Sheet"
     version: 1

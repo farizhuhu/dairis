@@ -56,7 +56,7 @@ export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
         if (assigned) ctx.bus.publish(assigned);
         const assignedTo = assigned?.type === "chat.assigned" ? assigned.agentId : chat.agentId;
         // Airis counts the reply, checks it for abuse and moves the scripted step on.
-        await ctx.engine.onCustomerMessage(chat.id, m.text.body);
+        await ctx.engine.onCustomerMessage(chat.id, m.text.body, m.id);
 
         writeAudit(ctx.db, {
           actor: "channel:whatsapp",

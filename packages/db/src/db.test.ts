@@ -43,12 +43,24 @@ describe("demo database", () => {
   });
 
   it("seeds the expected start state", () => {
-    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 3, customers: 7, contacts: 8, tickets: 11, surveys: 4, evaluations: 6, chats: 0 });
+    expect({ agents: count("agents"), customers: count("customers"), contacts: count("contacts"), tickets: count("tickets"), surveys: count("surveys"), evaluations: count("evaluations"), chats: count("chats") }).toEqual({ agents: 3, customers: 10, contacts: 8, tickets: 11, surveys: 4, evaluations: 6, chats: 0 });
   });
 
   it("starts with three cases waiting for a human reviewer", () => {
     const pending = sqlite.prepare("SELECT COUNT(*) AS n FROM evaluations e WHERE route='human_reviewer' AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.evaluation_id=e.id)").get() as { n: number };
     expect(pending.n).toBe(3);
+  });
+
+  it("keeps the simulated account fields in the same form on every customer, and chat_inquiries starts empty", () => {
+    const rows = sqlite.prepare("SELECT account_no, email, passport_full FROM customers WHERE account_no IS NOT NULL").all() as { account_no: string; email: string; passport_full: string | null }[];
+    expect(rows).toHaveLength(7);
+    for (const r of rows) {
+      expect(r.account_no).toMatch(/^KM-\d{8}$/);
+      expect(r.email).toMatch(/@example\.com$/);
+      if (r.passport_full) expect(r.passport_full).toMatch(/^[A-Z]0000\d{4}$/);
+    }
+    expect(rows.some((r) => r.passport_full)).toBe(true);
+    expect(count("chat_inquiries")).toBe(0);
   });
 
   it("stores only fictional identifiers", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
+import { AccountsFile, airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -147,5 +147,62 @@ describe("whatsapp-cost.yaml and the Airis text rules (FR7)", () => {
     expect(issues.some((i) => i.includes("would be merged"))).toBe(true);
     step.messages = [{ from: "airis", text: "Here is the form: https://example.test/form" }, own];
     expect(airisTextIssues([base], s.reminders, lists, s.waCost.exceptions)).toEqual([]);
+  });
+});
+
+describe("accounts and inquiries (docs/multi-inquiry.md section 2)", () => {
+  const s = loadScenarios();
+  const everyone = [...s.chats.map((c) => c.customer), ...s.accounts.directory];
+
+  it("gives every account a simulated phone, NRIC, account number and email, and every passport the K0000 form", () => {
+    for (const a of everyone) {
+      expect(a.phoneFull).toMatch(/-000 /);
+      expect(a.nricFull).toMatch(/^\d{6}-(18|19|20)-\d{4}$/);
+      expect(a.accountNo).toMatch(/^KM-\d{8}$/);
+      expect(a.email).toMatch(/@example\.com$/);
+      if (a.passportFull) expect(a.passportFull).toMatch(/^[A-Z]0000\d{4}$/);
+    }
+    expect(everyone.some((a) => a.passportFull)).toBe(true);
+  });
+
+  it("holds the three required directory accounts, with Mei Ling's other line on her own NRIC and Faizal on a different one", () => {
+    const by = (no: string) => s.accounts.directory.find((a) => a.accountNo === no)!;
+    const meiLing = s.chats.find((c) => c.id === "mei-ling-wifi")!.customer;
+    expect(by("KM-30004411")).toMatchObject({ accountName: "Kirana Postpaid 98", phoneFull: "+60 12-000 4411", nricFull: meiLing.nricFull, fullName: "Tan Mei Ling" });
+    expect(by("KM-30005521")).toMatchObject({ accountName: "Kirana Postpaid 68", phoneFull: "+60 16-000 5521", nricFull: "870214-18-6621" });
+  });
+
+  it("gives every chat an inquiry topic, and Mei Ling and Nadia their another-account line", () => {
+    for (const c of s.chats) expect(c.inquiryTopic.length).toBeGreaterThan(0);
+    expect(s.chats.find((c) => c.id === "mei-ling-wifi")!.anotherAccount!.text).toContain("012-000 4411");
+    expect(s.chats.find((c) => c.id === "nadia-roaming")!.anotherAccount!.text).toContain("016-000 5521");
+  });
+
+  it("keeps account numbers, phones and emails unique across chats and the directory", () => {
+    for (const key of ["accountNo", "phoneFull", "email"] as const) expect(new Set(everyone.map((a) => a[key])).size).toBe(everyone.length);
+  });
+
+  it("names the five topics and cites only known approved articles, Bill Query on the new bill article", () => {
+    expect(s.accounts.topics.map((t) => t.name)).toEqual(["Bill Query", "Network", "Roaming", "Plan Change", "Other"]);
+    const known = new Set(s.gold.knowledgeArticles.map((k) => k.id));
+    for (const t of s.accounts.topics) if (t.articleId) expect(known.has(t.articleId)).toBe(true);
+    const bill = s.gold.knowledgeArticles.find((k) => k.id === s.accounts.topics[0].articleId)!;
+    expect(bill.title).toBe("Reading Your Postpaid Bill");
+    expect(s.accounts.simulatorAnswers).toHaveLength(3);
+  });
+
+  it("rejects values that break the simulated-data rules", () => {
+    const first = structuredClone(s.accounts);
+    const bad = (patch: Partial<(typeof first.directory)[number]>) => AccountsFile.safeParse({ ...first, directory: [{ ...first.directory[0], ...patch }, ...first.directory.slice(1)] }).success;
+    expect(bad({})).toBe(true);
+    expect(bad({ phoneFull: "+60 12-345 4411" })).toBe(false);
+    expect(bad({ nricFull: "950611-14-5084" })).toBe(false);
+    expect(bad({ passportFull: "K12344120" })).toBe(false);
+    expect(bad({ email: "a@gmail.com" })).toBe(false);
+    expect(bad({ accountNo: "KM-123" })).toBe(false);
+    expect(AccountsFile.safeParse({ ...first, simulatorAnswers: ["one", "two", "three"] }).success).toBe(false);
+    expect(AccountsFile.safeParse({ ...first, verifyQuestion: "No placeholders" }).success).toBe(false);
+    const customer = s.chats[0].customer;
+    for (const patch of [{ accountNo: "30004411" }, { email: "x@example.org" }, { passportFull: "K9999" }]) expect(ChatScenario.shape.customer.safeParse({ ...customer, ...patch }).success).toBe(false);
   });
 });

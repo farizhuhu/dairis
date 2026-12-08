@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { AppContext, Db } from "../context.js";
 import { stateOf } from "../airis/state.js";
 import { consolidationOn } from "../replies/context.js";
+import { accountHintsFor, detailInquiries } from "../airis/inquiries.js";
 import { readChatTiming } from "./timing.js";
 import { computeWait, customerReplySecOf, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
@@ -147,11 +148,14 @@ export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date(
     .where(eq(schema.chats.id, id))
     .get();
   if (!row) return null;
+  const msgs = messagesOf(db, id);
+  const hints = accountHintsFor(ctx, row.chat, msgs);
   return ChatDetail.parse({
     ...toSummary(db, row.chat, row.c.nameMasked, viewEnv(ctx, now)),
     verified: row.chat.verified,
     customer: { id: row.c.id, nameMasked: row.c.nameMasked, nricMasked: row.c.nricMasked, phoneMasked: row.c.phoneMasked, account: row.c.account },
-    messages: messagesOf(db, id).map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text) })),
+    messages: msgs.map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text), inquiry: m.inquiry ?? null, accountHint: hints.get(m.id) ?? null })),
+    ...detailInquiries(ctx, row.chat),
     customerQuiet: stateOf(row.chat).quiet,
     hold: stateOf(row.chat).hold,
     consolidationOn: consolidationOn(ctx, row.chat),

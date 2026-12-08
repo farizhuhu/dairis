@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
+import { AccountSearchResponse, CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import { AbuseOut, CaseCheckOut, ContextAnalysisOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
@@ -20,10 +20,12 @@ import { logIntervention } from "../replies/history.js";
 import { detectException, holdDue, judge, mergeParts, missingQuestions, topicChanged, type HoldPart } from "../replies/rules.js";
 import { readReplySettings } from "../replies/settings.js";
 import { redact } from "../audit/index.js";
+import { fillAccount, inquiryRows, inquiryViews, needsAuthorisation, relationOf, searchAccounts, RefStore, viewOf, waitingInquiry, MAX_ADDED, accountsOf } from "./inquiries.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 type Reason = z.infer<typeof CloseChat>["reason"];
 type Field = z.infer<typeof RevealField>["field"];
+type ActionType = "pulse_check" | "verify_identity" | "request_authorisation";
 
 const TOKEN_ANSWER = /^\[answer:[^\]]*\]$/i;
 const REVEAL_TTL_MS = 3000;
@@ -41,6 +43,8 @@ export class Engine {
   private timers = new Set<NodeJS.Timeout>();
   private scheduled = new Set<string>();
   private revealed = new Map<string, { field: Field; until: number }>();
+  /** References handed out by account searches (docs/multi-inquiry.md section 3). */
+  private refs = new RefStore();
   private stopped = false;
 
   constructor(private ctx: AppContext) {
@@ -216,11 +220,11 @@ export class Engine {
   // ---------- customer messages (from the webhook) ----------
 
   /** Called by the webhook after it stores a customer message and tries to assign the chat. */
-  onCustomerMessage(chatId: string, text: string): Promise<void> {
-    return this.lock(chatId, () => this.customerMessage(chatId, text));
+  onCustomerMessage(chatId: string, text: string, messageId?: string): Promise<void> {
+    return this.lock(chatId, () => this.customerMessage(chatId, text, messageId));
   }
 
-  private async customerMessage(chatId: string, text: string) {
+  private async customerMessage(chatId: string, text: string, messageId?: string) {
     const chat = this.chat(chatId);
     const sc = chat && scenarioOf(this.ctx, chat);
     if (!chat || !sc || chat.section === "ended") return;
@@ -234,14 +238,20 @@ export class Engine {
     if (!chat.agentId) return;
 
     // Identity answers are tokens only: count them, never store or log what they stand for.
-    const isToken = state.verifyRequested && !chat.verified && TOKEN_ANSWER.test(text.trim());
-    if (isToken) {
+    // They count toward the most recently requested inquiry that is not verified yet (inquiry 1 as before when it is the one waiting).
+    const target = waitingInquiry(this.ctx, chat, state);
+    const isToken = target !== null && TOKEN_ANSWER.test(text.trim());
+    if (isToken && target === 1) {
       state = patchState(this.ctx.db, chatId, { verifyPassed: Math.min(3, state.verifyPassed + 1) });
+      if (messageId && inquiryRows(this.ctx, chatId).length) this.tagMessage(messageId, 1);
       if (state.verifyPassed >= 3) {
         this.ctx.db.update(schema.chats).set({ verified: true }).where(eq(schema.chats.id, chatId)).run();
         this.ctx.bus.publish({ type: "airis.verified", chatId, passed: 3, of: 3 });
         this.audit(AIRIS, "airis.verified", chatId, { passed: 3, of: 3, method: "airis", values: "tokens only" });
       }
+    } else if (isToken) {
+      if (messageId) this.tagMessage(messageId, target);
+      this.countAnswer(chatId, target);
     }
 
     if (!isToken && !state.policyPending) {
@@ -311,12 +321,14 @@ export class Engine {
 
   // ---------- agent actions ----------
 
-  /** POST /v1/chats/:id/actions */
-  action(chatId: string, type: "pulse_check" | "verify_identity", actor: string, auto: boolean) {
+  /** POST /v1/chats/:id/actions. inquiry (2 and up) points the action at an added inquiry; omitted means the chat's own account, as before. */
+  action(chatId: string, type: ActionType, actor: string, auto: boolean, inquiry?: number) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
       const sc = scenarioOf(this.ctx, chat);
       const state = stateOf(chat);
+      if (type === "request_authorisation") return this.requestAuthorisation(chat, inquiry ?? state.activeInquiry, actor);
+      if (type === "verify_identity" && inquiry && inquiry >= 2) return this.verifyInquiry(chat, inquiry, actor, auto);
       let result = "noop";
       if (type === "pulse_check") {
         const next = sc?.steps[chat.step + 1];
@@ -329,7 +341,7 @@ export class Engine {
       } else {
         const scripted = sc && sc.steps[chat.step].nextAgentAction === "Verify Identity" && sc.steps[chat.step + 1]?.trigger === "agent_action";
         if (scripted && state.replies < expectedReplies(sc, chat.step)) throw new HttpError(409, "Wait for the customer to reply first");
-        patchState(this.ctx.db, chatId, { verifyRequested: true });
+        patchState(this.ctx.db, chatId, { verifyRequested: true, verifyOrder: [...state.verifyOrder.filter((n) => n !== 1), 1] });
         if (scripted) await this.runStep(chat, sc, chat.step + 1, "agent_action");
         else {
           postMessage(this.ctx, chatId, "airis", DEFAULTS.verifyQuestion, DEFAULTS.verifyTag);
@@ -339,6 +351,160 @@ export class Engine {
       this.audit(actor, `chat.action.${type}`, chatId, { result, auto, step: this.mustChat(chatId).step });
       return buildPanel(this.ctx, this.mustChat(chatId));
     });
+  }
+
+  // ---------- inquiries (docs/multi-inquiry.md) ----------
+
+  /** The added inquiry's row, or a 404/409 that says why it cannot be used. */
+  private addedInquiry(chat: ChatRow, number: number) {
+    if (number < 2) throw new HttpError(409, "Inquiry 1 is the chat's own account");
+    const row = inquiryRows(this.ctx, chat.id).find((r) => r.number === number);
+    if (!row) throw new HttpError(404, `Inquiry ${number} is not in this chat`);
+    return row;
+  }
+
+  private patchInquiry(chatId: string, number: number, patch: Partial<typeof schema.chatInquiries.$inferInsert>) {
+    this.ctx.db.update(schema.chatInquiries).set(patch).where(eq(schema.chatInquiries.id, `${chatId}-${number}`)).run();
+  }
+
+  private tagMessage(messageId: string, number: number) {
+    this.ctx.db.update(schema.messages).set({ inquiry: number }).where(eq(schema.messages.id, messageId)).run();
+  }
+
+  /** An internal note in the thread: Airis writes it for the agent only, so it is not a customer-facing message and costs no WhatsApp message. */
+  private postNote(chatId: string, text: string, tag: string, inquiry: number) {
+    const msg = { id: `msg-${randomUUID()}`, chatId, sender: "airis" as const, text, tag, checkResult: null, sentAt: new Date().toISOString(), inquiry };
+    this.ctx.db.insert(schema.messages).values(msg).run();
+    this.ctx.bus.publish({ type: "message.received", chatId, from: "airis", text });
+  }
+
+  private verifyInquiry(chat: ChatRow, number: number, actor: string, auto: boolean) {
+    const row = this.addedInquiry(chat, number);
+    const v = viewOf(this.ctx, chat, number)!;
+    if (needsAuthorisation(v)) throw new HttpError(409, "authorisation_required: the account holder must authorise before identity checks start");
+    let result = "requested";
+    if (row.verified) result = "already_verified";
+    else if (row.verifyRequested) result = "already_requested";
+    else {
+      const agent = chat.agentId ? this.ctx.db.select().from(schema.agents).where(eq(schema.agents.id, chat.agentId)).get() : undefined;
+      const first = (agent?.name ?? "").split(/\s+/)[0] || "your agent";
+      this.patchInquiry(chat.id, number, { verifyRequested: true });
+      const state = stateOf(chat);
+      patchState(this.ctx.db, chat.id, { verifyOrder: [...state.verifyOrder.filter((n) => n !== number), number] });
+      postMessage(this.ctx, chat.id, "airis", fillAccount(accountsOf(this.ctx).verifyQuestion, v), `Airis to Customer · Verify Identity, Sent for ${first}`, null, new Date().toISOString(), number);
+    }
+    this.audit(actor, "chat.action.verify_identity", chat.id, { result, auto, step: chat.step, inquiry: number });
+    this.ctx.bus.publish({ type: "airis.updated", chatId: chat.id });
+    return buildPanel(this.ctx, this.mustChat(chat.id));
+  }
+
+  private requestAuthorisation(chat: ChatRow, number: number, actor: string) {
+    const row = this.addedInquiry(chat, number);
+    if (row.relation !== "third_party") throw new HttpError(409, "authorisation_not_needed: this account has the same owner as inquiry 1");
+    let result = "requested";
+    if (row.authorisation === "granted") result = "already_granted";
+    else if (row.authorisation === "requested") result = "already_requested";
+    else {
+      const v = viewOf(this.ctx, chat, number)!;
+      this.patchInquiry(chat.id, number, { authorisation: "requested" });
+      this.postNote(chat.id, fillAccount(accountsOf(this.ctx).authorisation.requestNote, v), "Airis Note · Authorisation Requested, Not Sent to Customer", number);
+      this.audit(actor, "chat.inquiry_authorisation_requested", chat.id, { inquiry: number, customerId: row.customerId, simulated: true });
+    }
+    this.audit(actor, "chat.action.request_authorisation", chat.id, { result, inquiry: number });
+    this.ctx.bus.publish({ type: "airis.updated", chatId: chat.id });
+    return buildPanel(this.ctx, this.mustChat(chat.id));
+  }
+
+  /** A token answer for inquiry n (2 and up): count it, and at 3 of 3 mark the inquiry verified. */
+  private countAnswer(chatId: string, number: number) {
+    const row = inquiryRows(this.ctx, chatId).find((r) => r.number === number);
+    if (!row || row.verified) return;
+    const passed = Math.min(3, row.verifyPassed + 1);
+    this.patchInquiry(chatId, number, { verifyPassed: passed, verified: passed >= 3 });
+    if (passed >= 3) {
+      this.ctx.bus.publish({ type: "airis.verified", chatId, passed: 3, of: 3, inquiry: number });
+      this.audit(AIRIS, "airis.inquiry_verified", chatId, { number, passed: 3, of: 3, method: "airis", values: "tokens only" });
+    }
+  }
+
+  /** POST /v1/chats/:id/accounts/search. Audited chat.account_search with counts only: the query is never written anywhere. */
+  searchAccounts(chatId: string, body: { query: string; type: z.infer<typeof AccountSearchResponse>["type"]; messageId?: string }, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const out = searchAccounts(this.ctx, chat, this.refs, body);
+      this.audit(actor, "chat.account_search", chatId, { type: out.type, detectedType: out.detectedType, matches: out.matches.length });
+      return out;
+    });
+  }
+
+  /** POST /v1/chats/:id/inquiries: adds the next inquiry for a searched account and makes it active. */
+  addInquiry(chatId: string, body: { ref: string; topic: string; messageId?: string }, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const customerId = this.refs.customerOf(chatId, body.ref);
+      if (!customerId) throw new HttpError(404, "invalid_ref: search again, that account reference is unknown or has expired");
+      if (!accountsOf(this.ctx).topics.some((t) => t.name === body.topic)) throw new HttpError(400, "Invalid request. body.topic: choose one of the listed topics");
+      const views = inquiryViews(this.ctx, chat);
+      if (views.some((v) => v.customer.id === customerId)) throw new HttpError(409, "This account is already an inquiry in this chat");
+      if (views.length - 1 >= MAX_ADDED) throw new HttpError(409, `A chat can hold at most ${MAX_ADDED} added inquiries`);
+      const other = this.ctx.db.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
+      if (!other) throw new HttpError(404, "Account not found");
+      if (body.messageId) {
+        const m = this.ctx.db.select().from(schema.messages).where(eq(schema.messages.id, body.messageId)).get();
+        if (!m || m.chatId !== chatId) throw new HttpError(404, "That message is not in this chat");
+      }
+      const number = Math.max(...views.map((v) => v.number)) + 1;
+      const relation = relationOf(views[0].customer, other);
+      this.ctx.db.insert(schema.chatInquiries).values({ id: `${chatId}-${number}`, chatId, number, customerId, topic: body.topic, relation, sourceMessageId: body.messageId ?? null, createdAt: new Date().toISOString(), createdBy: actor }).run();
+      if (body.messageId) this.tagMessage(body.messageId, number);
+      patchState(this.ctx.db, chatId, { activeInquiry: number });
+      this.refs.drop(body.ref);
+      this.audit(actor, "chat.inquiry_added", chatId, { number, relation, topic: body.topic, customerId });
+      this.ctx.bus.publish({ type: "airis.updated", chatId });
+      return number;
+    });
+  }
+
+  /** POST /v1/chats/:id/inquiries/active */
+  selectInquiry(chatId: string, number: number, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.mustChat(chatId);
+      if (!viewOf(this.ctx, chat, number)) throw new HttpError(404, `Inquiry ${number} is not in this chat`);
+      if (stateOf(chat).activeInquiry !== number) {
+        patchState(this.ctx.db, chatId, { activeInquiry: number });
+        this.audit(actor, "chat.inquiry_selected", chatId, { number });
+        this.ctx.bus.publish({ type: "airis.updated", chatId });
+      }
+      return buildPanel(this.ctx, this.mustChat(chatId));
+    });
+  }
+
+  /** Simulator only: the account holder approves. Sets granted, adds the approved note, audits inquiry.authorisation_granted. */
+  grantAuthorisation(chatId: string, number: number, actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const row = this.addedInquiry(chat, number);
+      if (row.relation !== "third_party" || row.authorisation !== "requested") throw new HttpError(409, "No authorisation request is waiting for this inquiry");
+      this.patchInquiry(chatId, number, { authorisation: "granted" });
+      this.postNote(chatId, fillAccount(accountsOf(this.ctx).authorisation.approvedNote, viewOf(this.ctx, chat, number)!), "Airis Note · Authorisation Granted, Not Sent to Customer", number);
+      this.audit(actor, "inquiry.authorisation_granted", chatId, { inquiry: number, method: "simulated_holder_approval", customerId: row.customerId });
+      this.ctx.bus.publish({ type: "airis.updated", chatId });
+    });
+  }
+
+  /** Simulator only: what the simulated customer does next for an added inquiry (a token answer, an approval, or nothing). Tokens only. */
+  inquiryTurn(chatId: string) {
+    const chat = this.mustChat(chatId);
+    if (!chat.agentId || chat.section === "ended") return { action: "none" as const };
+    const rows = inquiryRows(this.ctx, chatId);
+    const waiting = waitingInquiry(this.ctx, chat, stateOf(chat));
+    if (waiting && waiting >= 2) {
+      const row = rows.find((r) => r.number === waiting)!;
+      const text = accountsOf(this.ctx).simulatorAnswers[row.verifyPassed];
+      if (text) return { action: "answer" as const, inquiry: waiting, text };
+    }
+    const asking = rows.find((r) => r.relation === "third_party" && r.authorisation === "requested");
+    return asking ? { action: "authorise" as const, inquiry: asking.number } : { action: "none" as const };
   }
 
   // ---------- agent messages ----------
@@ -386,7 +552,7 @@ export class Engine {
       if (!rc) {
         // Queue off: the reply goes out at once.
         const m = await this.postAgent(chatId, text, null, now, useRewrite ? "rewrite" : "plain");
-        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
+        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null };
         this.audit(actor, "chat.message_sent", chatId, { messageId: message.id, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
         return SendMessageResponse.parse({ message, check, consolidation: { status: "sent", rule: null, title: null, text: null, hold: null, delivered: [message] } });
       }
@@ -408,7 +574,7 @@ export class Engine {
     else patchState(this.ctx.db, chatId, { lastBlock: null });
     const m = postMessage(this.ctx, chatId, "agent", text, finalTag, "passed", now.toISOString());
     if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
-    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null };
+    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null };
   }
 
   private agentName(agentId: string | null) {
@@ -647,23 +813,29 @@ export class Engine {
 
   // ---------- reveal ----------
 
-  /** POST /v1/chats/:id/reveal. 403 before verification; one field at a time; never audits the value. */
-  reveal(chatId: string, field: Field, actor: string) {
+  /** POST /v1/chats/:id/reveal. 403 before verification (of that inquiry); one field at a time; never audits the value. */
+  reveal(chatId: string, field: Field, actor: string, inquiry = 1) {
     return this.lock(chatId, () => {
       const chat = this.live(chatId);
-      // Every field needs a passed identity check, whatever the scenario's needsVerify says.
-      if (!chat.verified) {
-        this.audit(actor, "chat.reveal_denied", chatId, { field, reason: "verify_identity_required" });
+      const tag = inquiry >= 2 ? { inquiry } : {};
+      const v = viewOf(this.ctx, chat, inquiry);
+      if (!v) throw new HttpError(404, `Inquiry ${inquiry} is not in this chat`);
+      // Every field needs a passed identity check, whatever the scenario's needsVerify says. A third party also needs the holder's authorisation.
+      if (needsAuthorisation(v)) {
+        this.audit(actor, "chat.reveal_denied", chatId, { field, reason: "authorisation_required", ...tag });
+        throw new HttpError(403, "authorisation_required: the account holder must authorise before this field is revealed");
+      }
+      if (!v.verified) {
+        this.audit(actor, "chat.reveal_denied", chatId, { field, reason: "verify_identity_required", ...tag });
         throw new HttpError(403, "verify_identity_required: verify the customer's identity before revealing this field");
       }
-      const c = this.ctx.db.select().from(schema.customers).where(eq(schema.customers.id, chat.customerId)).get();
-      if (!c) throw new HttpError(404, "Customer not found");
+      const c = v.customer;
       const value = field === "name" ? c.nameFull : field === "nric" ? c.nricFull : c.phoneFull;
       const now = Date.now();
       const prev = this.revealed.get(chatId);
       const endedPrevious = prev && prev.until > now ? prev.field : null;
       this.revealed.set(chatId, { field, until: now + REVEAL_TTL_MS });
-      const auditId = this.audit(actor, "chat.field_revealed", chatId, { field, ttlSeconds: 3, endedPrevious, customerId: c.id });
+      const auditId = this.audit(actor, "chat.field_revealed", chatId, { field, ttlSeconds: 3, endedPrevious, customerId: c.id, ...tag });
       return RevealResponse.parse({ field, value, ttlSeconds: 3, auditId });
     });
   }

@@ -178,6 +178,39 @@ export function createSimulator(opts: SimulatorOptions) {
     }
   }
 
+  /**
+   * Added inquiries (docs/multi-inquiry.md section 5): the API says whether the customer owes a token answer for one, or the account holder
+   * owes an approval. Tokens are posted through the webhook like any other message; the approval goes through the simulator-only route.
+   * Returns true when it acted, so the scripted step is left alone.
+   */
+  async function inquiryReply(chatId: string, sc: ChatScenario): Promise<boolean> {
+    let acted = false;
+    for (let i = 0; i < 4 && !stopped; i++) {
+      let turn: { action: string; inquiry?: number; text?: string };
+      try {
+        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiry-turn`);
+        if (!res.ok) return acted;
+        turn = (await res.json()) as typeof turn;
+      } catch {
+        return acted;
+      }
+      if (turn.action === "authorise" && turn.inquiry) {
+        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiries/${turn.inquiry}/authorise`, { method: "POST" });
+        log(`${sc.customer.fullName} · inquiry ${turn.inquiry} · account holder approval ${res.ok ? "sent" : `answered ${res.status}`}`);
+        return true;
+      }
+      if (turn.action !== "answer" || !turn.text) return acted;
+      if (await heldQuiet(chatId)) return true;
+      const id = `sim-inq-${chatId}-${Date.now().toString(36)}-${freeSeq++}`;
+      const post = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whatsappPayload(sc, id, turn.text)) });
+      if (!post.ok) return true;
+      log(`${sc.customer.fullName} · inquiry ${turn.inquiry} · answer posted`);
+      acted = true;
+      await sleep(t.gapMs);
+    }
+    return acted;
+  }
+
   /** Answer the chat's current step with the scripted lines not yet sent. The API says which step that is. */
   async function replyTo(chatId: string) {
     const sc = scenarios.find((s) => s.chatId === chatId);
@@ -189,6 +222,7 @@ export function createSimulator(opts: SimulatorOptions) {
       log(`${sc.customer.fullName} · customer is quiet, reply held`);
       return;
     }
+    if (await inquiryReply(chatId, sc)) return;
     if (await freeTextOn()) return freeReply(chatId);
     const res = await fetch(`${api}/v1/chats/${chatId}/airis`);
     if (!res.ok) return;

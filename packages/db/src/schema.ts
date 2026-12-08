@@ -27,6 +27,11 @@ export const customers = sqliteTable("customers", {
   phoneFull: text("phone_full").notNull(),
   account: text("account").notNull(),
   address: text("address"),
+  /** Multiple inquiries (docs/multi-inquiry.md section 2). All simulated: KM- and 8 digits, @example.com, K0000 and 4 digits. */
+  accountNo: text("account_no"),
+  email: text("email"),
+  passportMasked: text("passport_masked"),
+  passportFull: text("passport_full"),
 });
 
 export const tickets = sqliteTable("tickets", {
@@ -72,6 +77,28 @@ export const messages = sqliteTable("messages", {
   tag: text("tag"),
   checkResult: text("check_result"),
   sentAt: text("sent_at").notNull(),
+  /** The inquiry (2 and up) this message belongs to. Null means the chat in general, or inquiry 1 with no other inquiry added. */
+  inquiry: integer("inquiry"),
+});
+
+/**
+ * Inquiries added to a chat (docs/multi-inquiry.md section 2). Inquiry 1 is not stored: it is read from chats and the scenario.
+ * verify_passed counts identity-check answers (tokens only, never the answers).
+ */
+export const chatInquiries = sqliteTable("chat_inquiries", {
+  id: text("id").primaryKey(),
+  chatId: text("chat_id").notNull().references(() => chats.id),
+  number: integer("number").notNull(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  topic: text("topic").notNull(),
+  relation: text("relation", { enum: ["same_owner", "third_party"] }).notNull(),
+  sourceMessageId: text("source_message_id"),
+  verifyRequested: integer("verify_requested", { mode: "boolean" }).notNull().default(false),
+  verifyPassed: integer("verify_passed").notNull().default(0),
+  verified: integer("verified", { mode: "boolean" }).notNull().default(false),
+  authorisation: text("authorisation", { enum: ["not_needed", "requested", "granted"] }).notNull().default("not_needed"),
+  createdAt: text("created_at").notNull(),
+  createdBy: text("created_by").notNull(),
 });
 
 export const interventions = sqliteTable("interventions", {

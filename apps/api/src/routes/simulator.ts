@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { CustomerTurnRequest, CustomerTurnResponse, SimulatorQuiet, SimulatorQuietResponse } from "@dairis/contracts";
+import { CustomerTurnRequest, CustomerTurnResponse, SimulatorAnotherAccountResponse, SimulatorAuthoriseResponse, SimulatorInquiryTurn, SimulatorQuiet, SimulatorQuietResponse, WebhookResponse } from "@dairis/contracts";
 import { PlayCustomerOut, type PlayCustomerInput } from "../ai/types.js";
 import { freeTextOn } from "../ai/service.js";
 import { writeAudit, redact } from "../audit/index.js";
@@ -9,6 +9,7 @@ import { recentTranscript } from "../airis/check.js";
 import { scenarioOf } from "../airis/panel.js";
 import { parseHandover } from "../airis/scripts.js";
 import { patchState, stateOf } from "../airis/state.js";
+import { randomUUID } from "node:crypto";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { actorOf, sessionOf } from "../quality/format.js";
@@ -78,5 +79,48 @@ export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
     // Open Workbenches refetch the chat, and the simulator picks up a chat that may talk again.
     if (quiet !== before) ctx.bus.publish({ type: "airis.updated", chatId: chat.id });
     return SimulatorQuietResponse.parse({ chatId: chat.id, quiet });
+  });
+  /** Simulator mode only: a Live Production session (or a server with Live Production on and no session) is refused. */
+  const simulatorOnly = (req: Parameters<typeof sessionOf>[1], what: string) => {
+    const session = sessionOf(ctx, req);
+    if (session?.mode === "production" || (!session && ctx.env.LIVE_PRODUCTION_ENABLED === "true")) throw new HttpError(403, `${what} is a demo control. Use Simulator mode.`);
+  };
+
+  /**
+   * POST /v1/simulator/chats/:id/another-account: Customer Asks About Another Account (Demo). The simulated customer sends the scenario's
+   * anotherAccount line through the same WhatsApp webhook as every other simulated message. Offline-safe: nothing leaves the API process.
+   */
+  app.post<{ Params: { id: string } }>("/v1/simulator/chats/:id/another-account", async (req) => {
+    simulatorOnly(req, "Customer Asks About Another Account");
+    const chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, req.params.id)).get();
+    if (!chat) throw new HttpError(404, `Chat ${req.params.id} not found`);
+    if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
+    if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
+    const sc = scenarioOf(ctx, chat);
+    if (!sc?.anotherAccount) throw new HttpError(409, "This customer has no other account to ask about");
+    const from = sc.customer.phoneFull.replace(/\D/g, "");
+    const messageId = `sim-another-${chat.id}-${randomUUID()}`;
+    const payload = { entry: [{ changes: [{ value: { contacts: [{ wa_id: from, profile: { name: sc.customer.fullName } }], messages: [{ id: messageId, from, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: sc.anotherAccount.text } }] } }] }] };
+    const res = await app.inject({ method: "POST", url: "/v1/channels/whatsapp/webhook", payload });
+    if (res.statusCode !== 200) throw new HttpError(res.statusCode === 404 ? 409 : 502, "The simulated message was not accepted");
+    WebhookResponse.parse(res.json());
+    writeAudit(ctx.db, { actor: actorOf(ctx, req), action: "simulator.another_account", target: chat.id, payload: { messageId, length: sc.anotherAccount.text.length } });
+    return SimulatorAnotherAccountResponse.parse({ chatId: chat.id, messageId });
+  });
+
+  /** GET /v1/simulator/chats/:id/inquiry-turn: what the simulated customer does next for an added inquiry. Tokens only; changes nothing. */
+  app.get<{ Params: { id: string } }>("/v1/simulator/chats/:id/inquiry-turn", async (req) => {
+    simulatorOnly(req, "The inquiry simulator");
+    if (!ctx.db.select({ id: schema.chats.id }).from(schema.chats).where(eq(schema.chats.id, req.params.id)).get()) throw new HttpError(404, `Chat ${req.params.id} not found`);
+    return SimulatorInquiryTurn.parse(ctx.engine.inquiryTurn(req.params.id));
+  });
+
+  /** POST /v1/simulator/chats/:id/inquiries/:number/authorise: the simulated account holder approves. Audited inquiry.authorisation_granted. */
+  app.post<{ Params: { id: string; number: string } }>("/v1/simulator/chats/:id/inquiries/:number/authorise", async (req) => {
+    simulatorOnly(req, "Account holder approval");
+    const number = Number(req.params.number);
+    if (!Number.isInteger(number)) throw new HttpError(400, "Invalid request. params.number: must be a whole number");
+    await ctx.engine.grantAuthorisation(req.params.id, number, "simulator");
+    return SimulatorAuthoriseResponse.parse({ chatId: req.params.id, number, authorisation: "granted" });
   });
 }

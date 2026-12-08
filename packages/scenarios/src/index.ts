@@ -13,6 +13,13 @@ export const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "dat
 
 const Msg = z.object({ from: z.enum(["customer", "customer_token", "agent", "airis"]), text: z.string(), tag: z.string().optional() });
 
+/** Fields for accounts and inquiries (docs/multi-inquiry.md section 2). Every one is simulated and checked here. */
+export const AccountNo = z.string().regex(/^KM-\d{8}$/, "account numbers are KM- and 8 digits");
+export const Email = z.string().regex(/^[^@\s]+@example\.com$/i, "simulated emails end with @example.com");
+export const Passport = z.string().regex(/^[A-Z]0000\d{4}$/, "simulated passports are a letter, 0000 and 4 digits");
+const SimPhone = z.string().regex(/-000 /, "simulated phone numbers use a 000 block");
+const SimNric = z.string().regex(/^\d{6}-(18|19|20)-\d{4}$/, "simulated NRICs use unissued place-of-birth codes 18, 19 or 20");
+
 export const ChatScenario = z.object({
   id: z.string(),
   chatId: z.string(),
@@ -21,13 +28,21 @@ export const ChatScenario = z.object({
     maskedName: z.string(),
     initials: z.string(),
     phoneMasked: z.string(),
-    phoneFull: z.string().regex(/-000 /, "simulated phone numbers use a 000 block"),
+    phoneFull: SimPhone,
     nricMasked: z.string(),
-    nricFull: z.string().regex(/^\d{6}-(18|19|20)-\d{4}$/, "simulated NRICs use unissued place-of-birth codes 18, 19 or 20"),
+    nricFull: SimNric,
     account: z.record(z.string()),
+    accountNo: AccountNo,
+    email: Email,
+    passportFull: Passport.optional(),
+    passportMasked: z.string().optional(),
     /** How fast this customer answers: the simulator scales its reply wait by 0.5, 1 or 2. */
     replyPace: z.enum(["fast", "normal", "slow"]).default("normal"),
   }),
+  /** The label of inquiry 1, such as "WiFi Drops". */
+  inquiryTopic: z.string().min(1),
+  /** The line the simulated customer sends for the presenter control Customer Asks About Another Account (Demo). */
+  anotherAccount: z.object({ text: z.string().min(1) }).optional(),
   /** Agent Brief "Now" line per Gold Case scenario id this chat can be classified as. */
   briefTopics: z.record(z.string()).optional(),
   needsVerify: z.boolean(),
@@ -57,6 +72,48 @@ export const ChatScenario = z.object({
   ),
 });
 export type ChatScenario = z.infer<typeof ChatScenario>;
+
+/** accounts.yaml: accounts that are not chats, the inquiry topics and the wording for added inquiries. */
+export const AccountsFile = z.object({
+  directory: z
+    .array(
+      z.object({
+        id: z.string().regex(/^cus-/),
+        fullName: z.string(),
+        maskedName: z.string(),
+        nricMasked: z.string(),
+        nricFull: SimNric,
+        phoneMasked: z.string(),
+        phoneFull: SimPhone,
+        accountName: z.string(),
+        accountNo: AccountNo,
+        email: Email,
+        passportMasked: z.string().optional(),
+        passportFull: Passport.optional(),
+        address: z.string().optional(),
+      }),
+    )
+    .min(3),
+  topics: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        keywords: z.array(z.string().min(1)),
+        briefNow: z.string().refine((t) => t.includes("{topic}") && t.includes("{account}"), "briefNow must contain {topic} and {account}"),
+        briefNext: z.string().min(1),
+        briefDone: z.string().min(1),
+        articleId: z.string().optional(),
+      }),
+    )
+    .min(1),
+  verifyQuestion: z.string().refine((t) => t.includes("{account}") && t.includes("{phone}"), "verifyQuestion must contain {account} and {phone}"),
+  authorisation: z.object({
+    requestNote: z.string().refine((t) => t.includes("{account}") && t.includes("{phone}"), "requestNote must contain {account} and {phone}"),
+    approvedNote: z.string().refine((t) => t.includes("{account}"), "approvedNote must contain {account}"),
+  }),
+  simulatorAnswers: z.array(z.string().regex(/^\[answer:[^\]]*\]$/i, "answers are [Answer: ...] tokens")).length(3),
+});
+export type AccountsFile = z.infer<typeof AccountsFile>;
 
 export const SurveyFile = z.object({
   askTemplate: z.string(),
@@ -334,6 +391,15 @@ export function loadScenarios() {
   for (const c of chats) if (!queues.has(c.queue)) throw new Error(`${c.id}: queue "${c.queue}" is not a business number queue in ${WA_COST_STAFF_TEXT}`);
   for (const p of waCost.periods) for (const q of p.pilotQueues ?? []) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: pilot queue "${q}" is unknown`);
   for (const q of Object.values(waCost.generator.conversations).flatMap((m) => Object.keys(m))) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: generator queue "${q}" is unknown`);
+  const accounts = AccountsFile.parse(read("accounts.yaml"));
+  const gold = GoldFile.parse(read("gold-cases.yaml"));
+  const known = new Set(gold.knowledgeArticles.map((k) => k.id));
+  for (const t of accounts.topics) if (t.articleId && !known.has(t.articleId)) throw new Error(`accounts.yaml: topic "${t.name}" cites unknown article ${t.articleId}`);
+  const all = [...chats.map((c) => c.customer), ...accounts.directory];
+  for (const key of ["accountNo", "phoneFull", "email"] as const) {
+    const values = all.map((a) => a[key].toLowerCase());
+    if (new Set(values).size !== values.length) throw new Error(`Two accounts share the same ${key} (chat scenarios and accounts.yaml)`);
+  }
   const issues = airisTextIssues(chats, reminders, replyListsOf(waCost), waCost.exceptions);
   if (issues.length) throw new Error(`Airis texts break the reply rules (FR7): ${issues.join(" | ")}`);
   return {
@@ -344,6 +410,7 @@ export function loadScenarios() {
     quality: QualityFile.parse(read("quality.yaml")),
     metrics: MetricsFile.parse(read("metrics.yaml")),
     metricsData: MetricsData.parse(read("metrics.yaml")),
-    gold: GoldFile.parse(read("gold-cases.yaml")),
+    gold,
+    accounts,
   };
 }

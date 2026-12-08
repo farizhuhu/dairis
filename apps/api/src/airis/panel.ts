@@ -7,6 +7,7 @@ import { airisOf, DEFAULTS, expectedReplies, parseHandover, parseScen, splitPair
 import { ticketStatusOf } from "./cases.js";
 import { stateOf } from "./state.js";
 import { buildBrief } from "../gold/brief.js";
+import { inquiryBrief, inquiryViews, panelInquiry } from "./inquiries.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 
@@ -58,9 +59,12 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     surveyOnClose: null,
     suggestedCloseReason: sc ? suggestedCloseReason(sc) : null,
     brief: null,
+    inquiry: null,
     openedCase: state.openedCase ? { ticketId: state.openedCase.ticketId, action: state.openedCase.action, status: ticketStatusOf(ctx, state.openedCase.ticketId) ?? "open" } : null,
   };
-  const withBrief = (p: AirisPanel): AirisPanel => AirisPanel.parse({ ...p, brief: buildBrief(ctx, chat, state, { handoverText: sc?.handoverSummary ?? "", briefTopics: sc?.briefTopics, airisNext: p.task?.title ?? p.nextAgentAction }) });
+  // An added inquiry (2 and up) is active: its card, and a brief from the topic. Inquiry 1 is read exactly as before.
+  const added = state.activeInquiry >= 2 ? inquiryViews(ctx, chat, state).find((v) => v.number === state.activeInquiry) : undefined;
+  const withBrief = (p: AirisPanel): AirisPanel => AirisPanel.parse({ ...p, inquiry: added ? panelInquiry(added) : null, brief: added ? inquiryBrief(ctx, added) : buildBrief(ctx, chat, state, { handoverText: sc?.handoverSummary ?? "", briefTopics: sc?.briefTopics, airisNext: p.task?.title ?? p.nextAgentAction }) });
   if (!sc) return withBrief(base);
 
   const live = sc.steps[chat.step];

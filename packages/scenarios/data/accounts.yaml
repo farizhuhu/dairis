@@ -1,0 +1,84 @@
+# Accounts that are not chats, plus the wording for added inquiries (docs/multi-inquiry.md). Fictional, simulated data only.
+# Phones use a 000 block, NRICs use unissued place-of-birth codes 18, 19 or 20, passports match K0000 + 4 digits, emails end in @example.com.
+directory:
+  - id: cus-acc-30004411
+    fullName: Tan Mei Ling
+    maskedName: Mei Ling T.
+    nricMasked: 950611-19-••••
+    nricFull: 950611-19-5084
+    phoneMasked: +60 12-••• 4411
+    phoneFull: +60 12-000 4411
+    accountName: Kirana Postpaid 98
+    accountNo: KM-30004411
+    email: mei.ling.tan.postpaid@example.com
+    address: 56000 Cheras, Kuala Lumpur
+  - id: cus-acc-30005521
+    fullName: Ahmad Faizal bin Hassan
+    maskedName: Ahmad F.
+    nricMasked: 870214-18-••••
+    nricFull: 870214-18-6621
+    phoneMasked: +60 16-••• 5521
+    phoneFull: +60 16-000 5521
+    accountName: Kirana Postpaid 68
+    accountNo: KM-30005521
+    email: ahmad.faizal@example.com
+    address: 50450 Kuala Lumpur
+  - id: cus-acc-30007782
+    fullName: Lim Chee Keong
+    maskedName: Chee Keong L.
+    nricMasked: 780903-20-••••
+    nricFull: 780903-20-5517
+    phoneMasked: +60 14-••• 7782
+    phoneFull: +60 14-000 7782
+    accountName: Kirana Postpaid 129
+    accountNo: KM-30007782
+    email: lim.cheekeong@example.com
+    passportMasked: K0000••••
+    passportFull: K00004120
+    address: 11900 Bayan Lepas, Pulau Pinang
+
+# What the inquiry is about. keywords pick the suggestion from the customer's message. briefNow and briefNext fill the Agent Brief while
+# the inquiry is active ({topic}, {account}); briefNext is used until the checks are done, briefDone after.
+topics:
+  - name: Bill Query
+    keywords: [bill, billing, charge, charged, invoice, statement, overcharged]
+    briefNow: "{topic} on {account}"
+    briefNext: Verify, then check the bill
+    briefDone: Check the bill with the customer
+    articleId: KB-3402
+  - name: Network
+    keywords: [wifi, signal, slow, drops, coverage, network, internet, connection]
+    briefNow: "{topic} on {account}"
+    briefNext: Verify, then check the line
+    briefDone: Run the line check with the customer
+    articleId: KB-3201
+  - name: Roaming
+    keywords: [roaming, roam, travel, travelling, abroad, overseas, trip]
+    briefNow: "{topic} on {account}"
+    briefNext: Verify, then check the roaming add-on
+    briefDone: Check the roaming add-on with the customer
+    articleId: KB-3101
+  - name: Plan Change
+    keywords: [plan, upgrade, downgrade, switch]
+    briefNow: "{topic} on {account}"
+    briefNext: Verify, then compare plans
+    briefDone: Compare plans with the customer
+    articleId: KB-3501
+  - name: Other
+    keywords: []
+    briefNow: "{topic} on {account}"
+    briefNext: Verify, then find out what is needed
+    briefDone: Find out what the customer needs
+
+# Airis asks this when the agent chooses Verify Identity on an added inquiry. {account} is the account name, {phone} its masked number.
+verifyQuestion: "For {account} ({phone}) I need three quick checks: date of birth, last 4 digits of the NRIC and billing postcode for that account."
+
+authorisation:
+  requestNote: "Authorisation requested from the account holder of {account} at {phone}. Simulated: no message is sent. Checks start once the holder approves."
+  approvedNote: "The account holder of {account} ({phone}) approved. Simulated approval. You can verify identity for this inquiry now."
+
+# The three tokens the simulated customer sends for an added inquiry, one per pause. Tokens only, never real answers.
+simulatorAnswers:
+  - "[Answer: date of birth]"
+  - "[Answer: NRIC last 4]"
+  - "[Answer: postcode]"

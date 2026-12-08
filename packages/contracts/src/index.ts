@@ -42,10 +42,11 @@ export const WhatsAppWebhook = z.object({
   ),
 });
 
-export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity"]), auto: z.boolean().optional() });
+/** inquiry: the inquiry (2 and up) the action is for; omitted or 1 is the chat's own account. See docs/multi-inquiry.md. */
+export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity", "request_authorisation"]), auto: z.boolean().optional(), inquiry: z.number().int().min(1).max(20).optional() });
 /** sendAnyway: send a greeting-only reply in warn mode (refused in block mode). See docs/reply-consolidation.md section 3. */
 export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional() });
-export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]) });
+export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]), /** Which inquiry's customer to reveal. Default 1. */ inquiry: z.number().int().min(1).max(20).optional() });
 /** no_response: the customer did not reply after the reminders (Airis closes it), or the agent chose No Response. */
 export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]) });
 export const ReviewOutcome = z.object({ outcome: z.enum(["upheld", "overridden"]), reason: z.string().optional() });
@@ -70,7 +71,7 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.assigned"), chatId: z.string(), agentId: z.string(), section: ChatSection }),
   z.object({ type: z.literal("message.received"), chatId: z.string(), from: z.enum(["customer", "agent", "airis"]), text: z.string() }),
   z.object({ type: z.literal("airis.pulse_sent"), chatId: z.string() }),
-  z.object({ type: z.literal("airis.verified"), chatId: z.string(), passed: z.number(), of: z.number() }),
+  z.object({ type: z.literal("airis.verified"), chatId: z.string(), passed: z.number(), of: z.number(), inquiry: z.number().int().optional() }),
   z.object({ type: z.literal("airis.check"), chatId: z.string(), check: MessageCheck }),
   z.object({ type: z.literal("airis.abuse_warning"), chatId: z.string(), number: z.union([z.literal(1), z.literal(2)]) }),
   z.object({ type: z.literal("airis.supervisor_alerted"), chatId: z.string(), reason: z.string() }),
@@ -156,6 +157,32 @@ export const WebhookResponse = z.object({
   results: z.array(z.object({ messageId: z.string(), chatId: z.string(), duplicate: z.boolean(), assignedTo: z.string().nullable() })),
 });
 
+// ---------- Multiple inquiries and Find an Account (docs/multi-inquiry.md section 3) ----------
+export const SearchType = z.enum(["any", "phone", "account_no", "nric", "passport", "email", "ticket"]);
+export type SearchType = z.infer<typeof SearchType>;
+export const DetectedType = z.enum(["phone", "account_no", "nric", "passport", "email", "ticket", "unknown"]);
+export const InquiryRelation = z.enum(["primary", "same_owner", "third_party"]);
+export const InquiryAuthorisation = z.enum(["not_needed", "requested", "granted"]);
+
+/** One inquiry of a chat: one account plus one topic. Masked values only. Inquiry 1 is the chat's own customer account. */
+export const Inquiry = z.object({
+  number: z.number().int().min(1),
+  topic: z.string(),
+  accountName: z.string(),
+  accountNoMasked: z.string(),
+  nameMasked: z.string(),
+  nricMasked: z.string(),
+  phoneMasked: z.string(),
+  relation: InquiryRelation,
+  verified: z.boolean(),
+  verifyPassed: z.number().int().min(0).max(3),
+  of: z.literal(3),
+  verifyRequested: z.boolean(),
+  authorisation: InquiryAuthorisation,
+  sourceMessageId: z.string().nullable(),
+});
+export type Inquiry = z.infer<typeof Inquiry>;
+
 export const ChatMessage = z.object({
   id: z.string(),
   sender: z.enum(["customer", "agent", "airis"]),
@@ -164,6 +191,10 @@ export const ChatMessage = z.object({
   sentAt: z.string(),
   /** Workbench Option 1: set on a customer message that answers an identity check, e.g. "Date of birth". The text stays a placeholder; answers never reach the browser. */
   verificationCheck: z.string().nullable().optional(),
+  /** The inquiry this message belongs to; null means the chat in general. */
+  inquiry: z.number().int().nullable().default(null),
+  /** A customer message that names a phone, account number, NRIC, passport, email or ticket no inquiry of this chat holds yet. query is the customer's own text. Computed by the API. */
+  accountHint: z.object({ query: z.string(), type: DetectedType.exclude(["unknown"]) }).nullable().default(null),
 });
 
 /** One inbox row. Customer fields are masked; full values only leave through POST /v1/chats/{id}/reveal. */
@@ -201,6 +232,10 @@ export const ChatDetail = ChatSummary.extend({
   messages: z.array(ChatMessage),
   /** Demo control (Simulator mode): while true the simulator sends no customer replies for this chat. */
   customerQuiet: z.boolean().default(false),
+  /** Inquiry 1 first, then the ones the agent added. */
+  inquiries: z.array(Inquiry).default([]),
+  /** The selected inquiry (default 1). */
+  activeInquiry: z.number().int().min(1).default(1),
   /** Reply consolidation: the agent's held reply, if any. */
   hold: z.lazy(() => HeldReply).nullable().default(null),
   /** Reply consolidation is on for this chat's queue. */
@@ -309,6 +344,37 @@ export const CHAT_TIMING_DEFAULTS: ChatTimingSettings = { remindersEnabled: true
 export const SimulatorQuiet = z.object({ quiet: z.boolean() });
 export const SimulatorQuietResponse = z.object({ chatId: z.string(), quiet: z.boolean() });
 
+/** POST /v1/chats/{id}/accounts/search. The query is never stored or audited. */
+export const AccountSearch = z.object({ query: z.string().trim().min(3).max(64), type: SearchType, messageId: z.string().optional() });
+export const AccountMatch = z.object({
+  /** Opaque, valid for 10 minutes, only from a search. */
+  ref: z.string(),
+  accountName: z.string(),
+  accountNoMasked: z.string(),
+  phoneMasked: z.string(),
+  nameMasked: z.string(),
+  relation: z.enum(["same_owner", "third_party", "in_this_chat"]),
+  inquiryNumber: z.number().int().nullable(),
+  /** A topic name from the topic keywords, applied to the message's text (else the latest customer message). */
+  suggestedTopic: z.string().nullable(),
+});
+export const AccountSearchResponse = z.object({ type: SearchType, detectedType: DetectedType, matches: z.array(AccountMatch).max(5) });
+/** POST /v1/chats/{id}/inquiries: adds the next inquiry, makes it active and returns ChatDetail. */
+export const AddInquiry = z.object({ ref: z.string().min(1), topic: z.string().min(1), messageId: z.string().optional() });
+/** POST /v1/chats/{id}/inquiries/active: selects the inquiry and returns the AirisPanel. */
+export const SelectInquiry = z.object({ number: z.number().int().min(1).max(20) });
+
+/** POST /v1/simulator/chats/{id}/another-account (Simulator mode only; 403 in Live Production): the simulated customer asks about another account. */
+export const SimulatorAnotherAccountResponse = z.object({ chatId: z.string(), messageId: z.string() });
+/** GET /v1/simulator/chats/{id}/inquiry-turn: what the simulated customer does next for an added inquiry. Tokens only. */
+export const SimulatorInquiryTurn = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("answer"), inquiry: z.number().int(), text: z.string() }),
+  z.object({ action: z.literal("authorise"), inquiry: z.number().int() }),
+  z.object({ action: z.literal("none") }),
+]);
+/** POST /v1/simulator/chats/{id}/inquiries/{number}/authorise: the simulated account holder approves. */
+export const SimulatorAuthoriseResponse = z.object({ chatId: z.string(), number: z.number().int(), authorisation: z.literal("granted") });
+
 /** POST /v1/chats/{id}/interventions */
 export const Intervention = z.object({ type: z.literal("abuse_warning"), number: z.union([z.literal(1), z.literal(2)]) });
 
@@ -354,6 +420,24 @@ export const AirisPanel = z.object({
   openedCase: z.object({ ticketId: z.string(), action: CaseAction, status: TicketStatus }).nullable().optional(),
   /** Proactive playbook guidance: the Agent Brief at the top of the Airis column. See AgentBrief below. */
   brief: z.lazy(() => AgentBrief).nullable().optional(),
+  /** The selected inquiry's card while an added inquiry (2 and up) is active; null while inquiry 1 is active. */
+  inquiry: z
+    .object({
+      number: z.number().int().min(2),
+      /** For example "Inquiry 2 · Verify First", "Inquiry 3 · Authorisation First", "Inquiry 2 · Verified". */
+      title: z.string(),
+      topic: z.string(),
+      accountName: z.string(),
+      relation: InquiryRelation,
+      steps: z.array(z.object({ id: z.enum(["authorisation", "checks"]), label: z.string(), done: z.boolean() })),
+      passed: z.number().int().min(0).max(3),
+      of: z.literal(3),
+      verified: z.boolean(),
+      authorisation: InquiryAuthorisation,
+      nextAction: z.enum(["request_authorisation", "verify_identity"]).nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type AirisPanel = z.infer<typeof AirisPanel>;
 

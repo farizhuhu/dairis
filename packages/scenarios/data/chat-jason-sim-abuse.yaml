@@ -10,10 +10,13 @@ customer:
   phoneFull: +60 16-000 7350
   nricMasked: 880730-20-••••
   nricFull: 880730-20-5317
+  accountNo: KM-30007350
+  email: jason.lim@example.com
   replyPace: fast
   account:
     Account: Kirana Prepaid
     Delivery Address: 10400 George Town, Pulau Pinang
+inquiryTopic: Late SIM Delivery
 needsVerify: false
 arrivesAt: 9:46
 closeLabel: Chat Closed by Airis · Abuse Policy
