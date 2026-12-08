@@ -542,6 +542,29 @@ describe("the Mock provider as the customer", () => {
     expect((await post("/v1/simulator/customer-turn", { chatId: await telcoChat() })).statusCode).toBe(409);
   });
 
+  it("offers Verify Identity once the customer has written, asks the YAML question, and unmasks one field after 3 of 3", async () => {
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
+    const live = await liveToken();
+    await goAvailable(live);
+    const a = LiveNextResponse.parse(await app.ctx.live.next());
+    await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+    const panel = () => get(`/v1/chats/${a.chatId}/airis`, live).then((r) => r.json());
+    expect((await panel()).nextAgentAction).toBe("Verify Identity");
+    expect((await post(`/v1/chats/${a.chatId}/reveal`, { field: "nric" }, live)).statusCode).toBe(403);
+
+    expect((await post(`/v1/chats/${a.chatId}/actions`, { type: "verify_identity" }, live)).statusCode).toBe(200);
+    const detail = ChatDetail.parse((await get(`/v1/chats/${a.chatId}`, live)).json());
+    expect(detail.messages.some((m) => m.sender === "airis" && m.text === app.ctx.scenarios.live.brand.verifyQuestion)).toBe(true);
+    expect((await panel()).nextAgentAction).toBeNull();
+
+    // The Live customer answers with the step's tokens, as liveCustomerTurn does.
+    for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"]) await post("/v1/channels/whatsapp/webhook", waPayload(a.from, t));
+    expect((await panel()).verification).toMatchObject({ required: true, passed: 3, of: 3, verified: true });
+    const shown = await post(`/v1/chats/${a.chatId}/reveal`, { field: "nric" }, live);
+    expect(shown.statusCode).toBe(200);
+    expect(shown.json().value).toMatch(/^\d{6}-(18|19|20)-\d{4}$/);
+  });
+
   it("answers an identity check with a token and the Agent Brief names a Sutera Pay article", async () => {
     await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
     const live = await liveToken();
