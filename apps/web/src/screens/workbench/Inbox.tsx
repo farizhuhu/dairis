@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ChatSummaryT } from "../../api/types";
 import { StatusPill, sentenceCase, titleCase } from "../../ui";
-import { ChannelIcon, Chevron, Search, SentimentIcon, Sparkle, channelName } from "./icons";
+import { ChannelIcon, Chevron, Search, Sparkle, channelName } from "./icons";
 import { StateMessage } from "./StateMessage";
 import { emotionTone } from "./tone";
 import { MoodAvatar } from "./MoodAvatar";
-import { waitLabel } from "./waitLabel";
+import { waitLabel, waitShort } from "./waitLabel";
+import { REPLY_HINT, replyLabel } from "./replyLabel";
 
 export const initialsOf = (name: string) => {
   const parts = name.split(/\s+/).map((p) => p.replace(/[^A-Za-z]/g, "")).filter(Boolean);
@@ -54,28 +55,37 @@ function useNow() {
   return now;
 }
 
+/** Under the face: the m:ss counter while the chat waits on the agent; the amber pill from overdue on. The level is the API's. */
+function WaitTimer({ c, on }: { c: ChatSummaryT; on: boolean }) {
+  const now = useNow();
+  if (c.waitingOn !== "agent" || !c.waitingSince) return null;
+  const secs = secondsSince(c.waitingSince, now);
+  return (
+    <span data-wait-timer data-level={c.waitLevel ?? "ok"} style={{ display: "flex", justifyContent: "center", fontSize: 13, color: on ? "#fff" : "var(--on-chrome-2)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+      {c.waitLevel === "overdue" ? <StatusPill tone="watch">{waitShort(secs)}</StatusPill>
+        : c.waitLevel === "critical" ? <span className="blink-amber wb-wait-critical">{waitShort(secs)}</span>
+        : mmss(secs)}
+    </span>
+  );
+}
+
 /**
- * The row's waiting line. The API says who we wait on and the level; the web only shows the timers, counted from the API's timestamps.
+ * The row's status line. The API says who we wait on; the timer under the face counts from the API's timestamps.
+ * The reply speed is the API's customerReplySec.
  */
 function WaitStatus({ c, on }: { c: ChatSummaryT; on: boolean }) {
   const now = useNow();
   const ink = on ? "#fff" : "var(--on-chrome-2)";
-  if (c.waitingOn === "agent" && c.waitingSince) {
-    const secs = secondsSince(c.waitingSince, now);
-    return (
-      <span data-wait="agent" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: ink }}>
-        <span style={{ fontVariantNumeric: "tabular-nums" }}>Waiting on you · {mmss(secs)}</span>
-        {c.waitLevel === "overdue" && <StatusPill tone="watch">{waitLabel(secs)}</StatusPill>}
-        {c.waitLevel === "critical" && <span className="blink-amber wb-wait-critical">{waitLabel(secs)}</span>}
-      </span>
-    );
+  const hint = c.customerReplySec == null ? undefined : REPLY_HINT;
+  if (c.waitingOn === "agent") {
+    return <span data-wait="agent" title={hint} style={{ fontSize: 13, color: ink }}>Waiting on you{replyLabel(c.customerReplySec)}</span>;
   }
   if (c.waitingOn === "customer") {
     const r = c.reminders;
     const line = r && r.sent > 0 ? `Reminder ${r.sent} of ${r.of}${r.closesAt ? ` · Closes in ${mmss(secondsUntil(r.closesAt, now))}` : ""}` : null;
     return (
       <span data-wait="customer" style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 13, color: ink }}>
-        <span>Waiting on customer</span>
+        <span title={hint}>Waiting on customer{replyLabel(c.customerReplySec)}</span>
         {line && <span data-reminder style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{line}</span>}
       </span>
     );
@@ -139,18 +149,20 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                   return (
                     <button key={c.id} type="button" data-chat-id={c.id} aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
                       style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
-                      <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={40} decorative />
+                      <span style={{ flex: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                        <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={40} decorative critical={emotionTone(c.emotion) === "critical"} />
+                        <WaitTimer c={c} on={on} />
+                      </span>
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                         <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                           <strong style={{ fontSize: 16, color: "#fff" }}>{c.customerName}</strong>
                           <span style={{ fontSize: 12.5, color: on ? "#F2F0FF" : "var(--on-chrome-3)", fontVariantNumeric: "tabular-nums" }}>{c.lastMessage ? clock(c.lastMessage.sentAt) : clock(c.createdAt)}</span>
                         </span>
                         <span style={{ color: sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.lastMessage?.text ?? ""}</span>
-                        <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <span style={{ display: "flex", gap: 6, flexWrap: "nowrap", alignItems: "center" }}>
                           <StatusPill tone="neutral"><ChannelIcon channel={c.channel} size={12} />{channelName(c.channel)}</StatusPill>
-                          {c.emotion && <StatusPill tone={emotionTone(c.emotion)}><SentimentIcon emotion={c.emotion} />{c.emotion}</StatusPill>}
                           {c.unread > 0 && (
-                            <span title={`${c.unread} unread`} style={{ marginLeft: "auto", minWidth: 22, height: 22, borderRadius: 999, background: "#fff", color: "#3B2A99", fontWeight: 700, fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 7px" }}>
+                            <span data-unread title={`${c.unread} unread`} style={{ minWidth: 22, height: 22, borderRadius: 999, background: "#fff", color: "#3B2A99", fontWeight: 700, fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 7px" }}>
                               {c.unread}<span className="sr-only"> unread</span>
                             </span>
                           )}

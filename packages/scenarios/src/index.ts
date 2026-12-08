@@ -25,6 +25,8 @@ export const ChatScenario = z.object({
     nricMasked: z.string(),
     nricFull: z.string().regex(/^\d{6}-(18|19|20)-\d{4}$/, "simulated NRICs use unissued place-of-birth codes 18, 19 or 20"),
     account: z.record(z.string()),
+    /** How fast this customer answers: the simulator scales its reply wait by 0.5, 1 or 2. */
+    replyPace: z.enum(["fast", "normal", "slow"]).default("normal"),
   }),
   /** Agent Brief "Now" line per Gold Case scenario id this chat can be classified as. */
   briefTopics: z.record(z.string()).optional(),

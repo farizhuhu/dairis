@@ -10,6 +10,7 @@ customer:
   phoneFull: +60 17-000 2096
   nricMasked: 950611-19-••••
   nricFull: 950611-19-5084
+  replyPace: normal
   account:
     Account: Kirana Fibre 300
     Service Address: 56000 Cheras, Kuala Lumpur

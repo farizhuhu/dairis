@@ -20,6 +20,9 @@ export interface SimTimings {
   surveyReplyMs: number;
 }
 
+/** Scales the configured reply wait by the customer's replyPace (scenario YAML), so the demo shows fast and slow customers. */
+export const PACE_SCALE = { fast: 0.5, normal: 1, slow: 2 } as const;
+
 export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 1500, replyMaxMs: 3500, gapMs: 400, reconnectMs: 1000, surveyReplyMs: 8000 };
 
 export function timingsFromEnv(env: Record<string, string | undefined> = process.env): SimTimings {
@@ -208,7 +211,8 @@ export function createSimulator(opts: SimulatorOptions) {
 
   function scheduleReply(chatId: string) {
     if (stopped || replyTimers.has(chatId)) return;
-    const wait = t.replyMinMs + Math.random() * Math.max(0, t.replyMaxMs - t.replyMinMs);
+    const pace = PACE_SCALE[scenarios.find((s) => s.chatId === chatId)?.customer.replyPace ?? "normal"];
+    const wait = (t.replyMinMs + Math.random() * Math.max(0, t.replyMaxMs - t.replyMinMs)) * pace;
     const timer = setTimeout(() => {
       replyTimers.delete(chatId);
       replyTo(chatId).catch((e) => log(`reply failed: ${(e as Error).message}`));

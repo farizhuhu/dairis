@@ -10,6 +10,7 @@ customer:
   phoneFull: +60 17-000 2290
   nricMasked: 950718-20-••••
   nricFull: 950718-20-5418
+  replyPace: slow
   account:
     Account: Kirana Postpaid 69
     Billing Postcode: 40150 Shah Alam

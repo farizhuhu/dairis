@@ -10,6 +10,7 @@ customer:
   phoneFull: +60 12-000 0123
   nricMasked: 900314-18-••••
   nricFull: 900314-18-5126
+  replyPace: fast
   account:
     Account: Kirana Postpaid 89
     Billing Postcode: 50450 Kuala Lumpur

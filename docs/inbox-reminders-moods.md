@@ -27,7 +27,10 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Null emotion shows Neutral.
   - With `prefers-reduced-motion` it shows the still and swaps without a transition.
   - Alt text: `Customer mood: Concerned`. The mood pill beside it shows the same word.
-- **Inbox rows** show the same MoodAvatar in place of the initials circle (40 px high, sized by height only), with the same transition behaviour per chat. Its alt text is empty there, because the row's mood pill already carries the word. The demo owner asked for this on 7 Dec 2026.
+- **Inbox rows** show the same MoodAvatar in place of the initials circle (40 px high, sized by height only), with the same transition behaviour per chat. The demo owner asked for this on 7 Dec 2026.
+  - On 8 Dec 2026 the demo owner asked for a new row layout. The mood pill is gone from inbox rows (the chat header pill stays), so the face carries the word in its alt text: `Customer mood: Concerned`.
+  - Angry rows give the face tile the bold critical border, which blinks only while the admin blink setting is on, so the critical cue is not lost.
+  - Layout: the face on the left with the wait timer centred under it; on the right the name and time, the last message, then one row with the channel pill and, right after it, the unread count badge; then the status line.
 - **Pill tones** (pastel traffic light, text always shown):
   - Angry: critical. Bold, and blinking only when the admin blink setting is on, as today.
   - Frustrated: alert.
@@ -42,19 +45,29 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - `waitingSince` is the time of that last message.
   - `lastCustomerAt` is the time of the customer's last message.
   - `waitLevel` applies only when `waitingOn` is agent. It is `overdue` at the alert time (default 2 min) or more, and `critical` at twice that. Otherwise it is `ok`.
+  - `customerReplySec` is the customer's average reply time in this chat, in whole seconds, over their last 3 replies. A reply is a customer message whose previous customer-facing message was from the agent or from Airis to Customer; its time is the gap between the two. A second customer message in a row is not a reply. It is null until there is a reply.
   - `reminders` is `{ sent, of, nextAt, closesAt }` while waiting on the customer and reminders are on; otherwise null. `closesAt` is set once the final reminder is sent.
 - **Live updates.** The scheduler publishes `chat.waiting_changed { chatId, waitingOn, waitLevel }` when either changes. Open inboxes refetch `GET /v1/chats` on it and on `chat.reminder_sent`. The web shows the `0:42` and `Closes in 0:20` timers from the timestamps; it never works out a level itself.
 - **Order** (`GET /v1/chats`):
-  - Waiting on the agent comes first, by `lastCustomerAt` newest first, so the most active customers are on top.
+  - Waiting on the agent comes first. Overdue chats stay on top so nobody is forgotten, and the customers who reply fastest come next:
+    - critical first, then overdue, each with the longest waiting on top (`waitingSince` oldest first);
+    - then the ok chats by `customerReplySec`, fastest first, with chats that have no reply yet last;
+    - ties go to the newest `lastCustomerAt`, then to the chat created first in the database.
   - Waiting on the customer comes next, by `waitingSince` newest first.
   - Unassigned and ended chats come after, newest first, as today.
   - The web app keeps the API order inside each section. React does not sort.
 - **Filter buttons** at the top of the inbox, under search: **All (n)**, **Waiting on Agent (n)** and **Waiting on Customer (n)**. They filter every section except Ended Chats, which always shows.
-- **Row status line**
-  - Waiting on the agent: `Waiting on you · 0:42`.
-    - Overdue: a pastel amber pill reading `Waiting 3 Min`.
-    - Critical: a bold amber pill that blinks only when the blink setting is on.
-  - Waiting on the customer: `Waiting on customer`, plus `Reminder 1 of 2 · Closes in 0:20` once reminders have started.
+- **Row status line** (the layout was asked for on 8 Dec 2026)
+  - The wait timer sits directly under the mood face, centred on it, and only for chats waiting on the agent:
+    - ok: the `0:42` counter, ticking up from `waitingSince`.
+    - Overdue: a pastel amber pill with the short text, such as `3 Min` or `47 Sec`.
+    - Critical: a bold amber pill with the same text, blinking only when the blink setting is on.
+    - The level is the API's `waitLevel`; React never works one out. Chats waiting on the customer show no timer under the face.
+  - Waiting on the agent: `Waiting on you · Replies in 0:20`. The reply speed shows only when `customerReplySec` is not null. It uses m:ss under an hour and `1 h 5 min` from an hour on. Hovering it reads "Customer's average reply time over their last 3 replies".
+  - Waiting on the customer: `Waiting on customer · Replies in 0:20` (same rule), plus `Reminder 1 of 2 · Closes in 0:20` once reminders have started.
+
+- **Simulated reply speed.** Each chat YAML has `customer.replyPace` (`fast`, `normal` or `slow`, default `normal`). The simulator scales its reply wait by 0.5, 1 or 2. Nadia and Jason are fast, Mei Ling is normal and Priya is slow.
+- The demo owner asked for this on 8 Dec 2026.
 
 ## 3. Reminders and auto-close
 

@@ -85,7 +85,7 @@ describe("waitLevel", () => {
 });
 
 describe("order", () => {
-  it("puts Waiting on Agent first (latest customer message on top), then Waiting on Customer (latest first), then the rest newest first", async () => {
+  it("puts Waiting on Agent first (these are all critical on the real clock, so longest waiting on top), then Waiting on Customer (latest first), then the rest newest first", async () => {
     // Waiting on the agent
     h.mkChat("A1", "cus-nadia", { createdAt: at(1) });
     h.msg("A1", "customer", 50);
@@ -108,7 +108,7 @@ describe("order", () => {
     h.mkChat("E1", "cus-kumar", { section: "ended", createdAt: at(300) });
     h.msg("E1", "customer", 1);
     h.msg("E1", "agent", 400, "Passed by Airis");
-    expect((await h.list()).map((c) => c.id)).toEqual(["A2", "A3", "A1", "C2", "C1", "E1", "Q1"]);
+    expect((await h.list()).map((c) => c.id)).toEqual(["A1", "A3", "A2", "C2", "C1", "E1", "Q1"]);
   });
 
   it("falls back to newest-created-first, then rowid, so equal times keep a stable order", async () => {
@@ -131,7 +131,7 @@ describe("order", () => {
     h.mkChat("A3", "cus-jason");
     h.msg("A3", "customer", 30);
     const mine = (await h.app.inject("/v1/chats?agent=chiew")).json().chats.map((c: { id: string }) => c.id);
-    expect(mine).toEqual(["A3", "A1"]);
+    expect(mine).toEqual(["A1", "A3"]); // both critical on the real clock: longest waiting first
   });
 });
 
@@ -162,5 +162,59 @@ describe("chat.waiting_changed", () => {
     h.app.ctx.db.update((await import("@dairis/db")).schema.chats).set({ section: "ended" }).run();
     await tick(h.app.ctx, new Date(at(2)));
     expect(changes().at(-1)).toEqual({ type: "chat.waiting_changed", chatId: "T-1", waitingOn: null, waitLevel: null });
+  });
+});
+
+describe("customerReplySec", () => {
+  it("is null with no reply, and ignores a second customer message in a row", async () => {
+    h.mkChat("T-1", "cus-nadia");
+    h.msg("T-1", "customer", 0);
+    h.msg("T-1", "customer", 5);
+    expect((await h.list())[0].customerReplySec).toBeNull();
+    h.msg("T-1", "agent", 10);
+    h.msg("T-1", "customer", 40);
+    h.msg("T-1", "customer", 41); // not a reply
+    expect((await h.list())[0].customerReplySec).toBe(30);
+  });
+
+  it("ignores internal Airis cards and counts Airis to Customer messages", async () => {
+    h.mkChat("T-1", "cus-nadia");
+    h.msg("T-1", "airis", 0, GREETING, "Hello");
+    h.msg("T-1", "airis", 8, null, "Case check: new case"); // agent-only card
+    h.msg("T-1", "customer", 20);
+    expect((await h.list())[0].customerReplySec).toBe(20);
+  });
+
+  it("averages only the last 3 replies, rounded to whole seconds", async () => {
+    h.mkChat("T-1", "cus-nadia");
+    let t = 0;
+    for (const gap of [100, 10, 20, 31]) {
+      h.msg("T-1", "agent", t);
+      t += gap;
+      h.msg("T-1", "customer", t);
+      t += 1;
+    }
+    expect((await h.list())[0].customerReplySec).toBe(20); // (10 + 20 + 31) / 3 = 20.33
+  });
+});
+
+describe("inbox order inside Waiting on Agent", () => {
+  it("puts critical, then overdue (longest waiting first), then ok by fastest reply, then no reply yet", async () => {
+    const { sortInbox } = await import("./chats/views.js");
+    const mk = (id: string, level: "ok" | "overdue" | "critical", since: string, replySec: number | null, lastCustomerAt: string, rowid: number) => ({
+      rowid,
+      summary: { id, waitingOn: "agent", waitLevel: level, waitingSince: since, customerReplySec: replySec, lastCustomerAt, createdAt: since } as never,
+    });
+    const items = [
+      mk("ok-null", "ok", at(50), null, at(50), 1),
+      mk("ok-slow", "ok", at(51), 90, at(51), 2),
+      mk("overdue-new", "overdue", at(20), 5, at(20), 3),
+      mk("ok-fast", "ok", at(52), 10, at(52), 4),
+      mk("critical", "critical", at(10), 300, at(10), 5),
+      mk("overdue-old", "overdue", at(15), 400, at(15), 6),
+      mk("ok-fast-tie-newer", "ok", at(60), 10, at(60), 7),
+    ];
+    const order = sortInbox(items).map((i) => (i.summary as unknown as { id: string }).id);
+    expect(order).toEqual(["critical", "overdue-old", "overdue-new", "ok-fast-tie-newer", "ok-fast", "ok-slow", "ok-null"]);
   });
 });

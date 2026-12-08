@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { airisTextIssues, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
+import { airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
 
   it("loads the four chat scenarios in arrival order", () => {
     expect(s.chats.map((c) => c.customer.fullName)).toEqual(["Nadia Aziz", "Tan Mei Ling", "Jason Lim", "Priya Nair"]);
+  });
+
+  it("sets each customer's reply pace, defaulting to normal, and rejects an unknown pace", () => {
+    expect(s.chats.map((c) => [c.customer.fullName, c.customer.replyPace])).toEqual([["Nadia Aziz", "fast"], ["Tan Mei Ling", "normal"], ["Jason Lim", "fast"], ["Priya Nair", "slow"]]);
+    const { replyPace: _drop, ...rest } = s.chats[0].customer;
+    expect(ChatScenario.shape.customer.parse(rest).replyPace).toBe("normal");
+    expect(() => ChatScenario.shape.customer.parse({ ...rest, replyPace: "instant" })).toThrow();
   });
 
   it("covers new, reopened and follow-up case verdicts", () => {

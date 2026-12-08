@@ -32,6 +32,22 @@ export function reminderTagPattern(tagTemplate: string): RegExp {
   return re;
 }
 
+/**
+ * The customer's average reply time in whole seconds over their last 3 replies, or null with none. A reply is a customer
+ * message whose previous customer-facing message was from the agent or Airis to Customer; its time is the gap between the two.
+ * A second customer message in a row is not a reply. Messages must be oldest first.
+ */
+export function customerReplySecOf(messages: WaitMessage[]): number | null {
+  const facing = messages.filter(isCustomerFacing);
+  const gaps: number[] = [];
+  for (let i = 1; i < facing.length; i++) {
+    if (facing[i].sender !== "customer" || facing[i - 1].sender === "customer") continue;
+    gaps.push(Math.max(0, Date.parse(facing[i].sentAt) - Date.parse(facing[i - 1].sentAt)));
+  }
+  const last = gaps.slice(-3);
+  return last.length ? Math.round(last.reduce((a, b) => a + b, 0) / last.length / 1000) : null;
+}
+
 export interface Wait {
   waitingOn: "agent" | "customer" | null;
   /** Agent wait: the customer's last message. Customer wait: the silence start (last customer-facing message that is not a reminder). */

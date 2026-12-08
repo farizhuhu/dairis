@@ -21,7 +21,7 @@ const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}.png` })
 test.describe.configure({ mode: "serial" });
 test.setTimeout(300_000);
 
-type Summary = { id: string; customerName: string; section: string; queued: boolean; waitingOn: "agent" | "customer" | null; waitingSince: string | null; lastCustomerAt: string | null; waitLevel: string | null; reminders: { sent: number; of: number; closesAt: string | null } | null };
+type Summary = { id: string; customerName: string; section: string; queued: boolean; waitingOn: "agent" | "customer" | null; waitingSince: string | null; lastCustomerAt: string | null; customerReplySec: number | null; waitLevel: string | null; reminders: { sent: number; of: number; closesAt: string | null } | null };
 
 /** Calls the Airis API from the signed-in page, with the session token the page holds. */
 async function api<R = unknown>(method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<{ status: number; json: R }> {
@@ -86,9 +86,9 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(header().getByText("Neutral", { exact: true }).first()).toBeVisible();
   const box = await avatar().boundingBox();
   expect(Math.round(box?.height ?? 0)).toBe(64);
-  await expect(row(page, NADIA)).toContainText("Neutral");
-  // The inbox row shows the face too, with empty alt text because its pill carries the word.
-  await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "");
+  // The inbox row shows the face too. It has no mood pill any more, so the face carries the word in its alt text.
+  await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "Customer mood: Neutral");
+  await expect(row(page, NADIA).getByText("Neutral", { exact: true }), "no mood pill in inbox rows").toHaveCount(0);
   await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("data-mood", "Neutral");
   expect(Math.round((await row(page, NADIA).locator("img[data-mood]").boundingBox())?.height ?? 0)).toBe(40);
   await shot("mood-neutral");
@@ -98,7 +98,8 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await clickAction(page, "Use Suggested Reply");
   await expect(avatar()).toHaveAttribute("alt", "Customer mood: Concerned", { timeout: T });
   await expect(header().getByText("Concerned", { exact: true }).first()).toBeVisible();
-  await expect(row(page, NADIA)).toContainText("Concerned");
+  await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "Customer mood: Concerned", { timeout: T });
+  await expect(row(page, NADIA).getByText("Concerned", { exact: true }), "no mood pill in inbox rows").toHaveCount(0);
   await expect(avatar()).toHaveAttribute("data-phase", "loop", { timeout: 6000 });
   await expect(thread(page).getByText(/How much is it/)).toBeVisible({ timeout: T });
   await shot("mood-concerned");
@@ -110,7 +111,7 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(avatar()).toHaveAttribute("alt", /^Customer mood: (Frustrated|Neutral|Reassured)$/);
 });
 
-test("Filters and order: counts follow the API, the filters cut every section but Ended Chats, and the most active customer is on top", async () => {
+test("Filters and order: counts follow the API, the filters cut every section but Ended Chats, and overdue chats lead, then the fastest repliers", async () => {
   await expect(row(page, JASON)).toBeVisible({ timeout: T });
   await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
   await expect(row(page, PRIYA)).toBeVisible({ timeout: T });
@@ -124,12 +125,15 @@ test("Filters and order: counts follow the API, the filters cut every section bu
   await expect(filterButton(/^Waiting on Customer \(/)).toHaveText(`Waiting on Customer (${count("customer")})`);
   expect(count("agent"), "someone is waiting on Chiew").toBeGreaterThan(0);
 
-  // Order: the DOM follows the API. Waiting on Agent comes first, newest customer message on top.
+  // Order: the DOM follows the API. Waiting on Agent: critical, then overdue (longest waiting first), then ok by fastest reply (none last).
   const domIds = await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")));
   const waitingAgent = list.filter((c) => c.waitingOn === "agent");
-  const byActivity = [...waitingAgent].sort((a, b) => Date.parse(b.lastCustomerAt ?? "") - Date.parse(a.lastCustomerAt ?? "")).map((c) => c.id);
-  expect(waitingAgent.map((c) => c.id), "API order: most active first").toEqual(byActivity);
-  expect(domIds.filter((id) => byActivity.includes(id!)), "inbox order: most active first").toEqual(byActivity);
+  const rank = (c: Summary) => (c.waitLevel === "critical" ? 0 : c.waitLevel === "overdue" ? 1 : 2);
+  const byRule = [...waitingAgent].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Date.parse(a.waitingSince ?? "") - Date.parse(b.waitingSince ?? "") : (a.customerReplySec ?? Infinity) - (b.customerReplySec ?? Infinity) || Date.parse(b.lastCustomerAt ?? "") - Date.parse(a.lastCustomerAt ?? ""))).map((c) => c.id);
+  const byActivity = byRule;
+  expect(waitingAgent.map((c) => c.id), "API order: overdue first, then fastest repliers").toEqual(byRule);
+  expect(domIds.filter((id) => byRule.includes(id!)), "inbox order follows the API").toEqual(byRule);
+  await expect(inbox().getByText(/Replies in \d+:\d\d|Replies in \d+ h/).first(), "a row shows the reply speed").toBeVisible({ timeout: T });
   const listIds = list.map((c) => c.id);
   expect(domIds.filter((id) => listIds.includes(id!)).length).toBe(list.length);
 
@@ -146,22 +150,51 @@ test("Filters and order: counts follow the API, the filters cut every section bu
   await filterButton(/^All/).click();
   await expect(row(page, PRIYA)).toBeVisible();
   await shot("inbox-filters");
+
+  // Row layout: no mood pill; the unread badge sits on the channel pill's row; the timer is under the face on waiting-on-agent rows only.
+  const MOODS = ["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"];
+  for (const c of list.filter((x) => x.section !== "ended")) {
+    const r = page.locator(`[data-chat-id="${c.id}"]`);
+    for (const m of MOODS) await expect(r.getByText(m, { exact: true }), `no mood pill on ${c.customerName}`).toHaveCount(0);
+    await expect(r.locator("img[data-mood]")).toHaveAttribute("alt", /^Customer mood: /);
+    await expect(r.locator("[data-wait-timer]")).toHaveCount(c.waitingOn === "agent" ? 1 : 0);
+    if (c.waitingOn === "agent") {
+      const face = (await r.locator("img[data-mood]").boundingBox())!;
+      const timer = (await r.locator("[data-wait-timer]").boundingBox())!;
+      expect(timer.y, "timer under the face").toBeGreaterThanOrEqual(face.y + face.height - 1);
+      expect(Math.abs(timer.x + timer.width / 2 - (face.x + face.width / 2)), "timer centred on the face").toBeLessThan(4);
+      await expect(r.locator("[data-wait]")).toContainText(/^Waiting on you/);
+      await expect(r.locator("[data-wait]"), "the timer is not repeated in the status line").not.toContainText(/^Waiting on you · \d+:\d{2}/);
+    }
+    if (c.waitingOn === "customer") await expect(r.locator("[data-wait]")).toContainText(/^Waiting on customer/);
+  }
+  const badged = page.locator("[data-chat-id] [data-unread]");
+  if ((await badged.count()) > 0) {
+    const sameParent = await badged.first().evaluate((b) => b.previousElementSibling?.textContent?.includes("WhatsApp") === true && b.parentElement === b.previousElementSibling?.parentElement);
+    expect(sameParent, "the unread badge sits right after the channel pill").toBe(true);
+    const pillBox = (await badged.first().locator("xpath=preceding-sibling::*[1]").boundingBox())!;
+    const badgeBox = (await badged.first().boundingBox())!;
+    expect(Math.abs(pillBox.y + pillBox.height / 2 - (badgeBox.y + badgeBox.height / 2)), "badge vertically centred with the pill").toBeLessThan(2);
+  }
   const faces = await inbox().locator("img[data-mood]").evaluateAll((els) => els.map((e) => e.getAttribute("data-mood")));
   expect(new Set(faces).size, `rows show different mood faces: ${faces}`).toBeGreaterThanOrEqual(3);
   await inbox().evaluate((el) => { el.scrollTop = 0; });
   await shot("inbox-moods");
 });
 
-test("Overdue: a chat waiting on the agent past the alert time gets the amber Waiting pill, and the row timer ticks", async () => {
+test("Overdue: a chat waiting on the agent past the alert time gets the amber pill under its face, and the timer ticks", async () => {
   // agentWaitAlertMin is 0.5 (set in the Settings test): the pill shows 30 s after the customer's last message.
-  const pill = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting \d+ (Min|Sec)$/).first();
+  const pill = inbox().locator('[data-wait-timer][data-level="overdue"], [data-wait-timer][data-level="critical"]').first();
   await expect(pill).toBeVisible({ timeout: 90_000 });
-  const line = page.getByRole("navigation", { name: "My chats" }).getByText(/^Waiting on you · \d+:\d{2}$/).first();
-  await expect(line).toBeVisible();
-  const a = await line.textContent();
-  await expect.poll(async () => line.textContent(), { timeout: 5000 }).not.toBe(a);
+  await expect(pill).toHaveText(/^\d+ (Min|Sec)$/);
+  const a = await pill.textContent();
+  await expect.poll(async () => pill.textContent(), { timeout: 5000 }).not.toBe(a);
   const w = (await chats()).filter((c) => c.waitingOn === "agent");
   expect(w.some((c) => c.waitLevel === "overdue" || c.waitLevel === "critical")).toBe(true);
+  expect(w.length, "two or more chats wait on the agent for the reply-speed shot").toBeGreaterThanOrEqual(2);
+  await expect(inbox().getByText(/^Waiting on you · Replies in /).first()).toBeVisible();
+  await inbox().evaluate((el) => { el.scrollTop = 0; });
+  await shot("inbox-reply-speed");
   await shot("inbox-overdue");
 });
 

@@ -6,7 +6,7 @@ import type { AppContext, Db } from "../context.js";
 import { stateOf } from "../airis/state.js";
 import { consolidationOn } from "../replies/context.js";
 import { readChatTiming } from "./timing.js";
-import { computeWait, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
+import { computeWait, customerReplySecOf, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
 type Summary = z.infer<typeof ChatSummary>;
 type Detail = z.infer<typeof ChatDetail>;
@@ -90,13 +90,40 @@ function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): S
     waitingOn: wait.waitingOn,
     waitingSince: wait.waitingSince,
     lastCustomerAt: wait.lastCustomerAt,
+    customerReplySec: customerReplySecOf(msgs),
     waitLevel: wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, env.now, env.timing) : null,
     reminders,
   });
 }
 
-/** Waiting on the agent first (most recent customer message on top), then waiting on the customer (longest-quiet last), then the rest newest first. */
+/** Waiting on the agent first, then waiting on the customer (longest-quiet last), then the rest newest first. */
 const group = (c: Summary) => (c.waitingOn === "agent" ? 0 : c.waitingOn === "customer" ? 1 : 2);
+
+/**
+ * Inside Waiting on Agent: critical, then overdue (each longest waiting first), then the ok chats with the fastest
+ * repliers first and chats with no reply yet last. Ties go to the newest customer message.
+ */
+const LEVEL_RANK = { critical: 0, overdue: 1, ok: 2 } as const;
+export function compareWaitingOnAgent(a: Summary, b: Summary): number {
+  const la = LEVEL_RANK[a.waitLevel ?? "ok"];
+  const lb = LEVEL_RANK[b.waitLevel ?? "ok"];
+  if (la !== lb) return la - lb;
+  if (la < 2) return (a.waitingSince ?? "").localeCompare(b.waitingSince ?? "");
+  const ra = a.customerReplySec ?? Infinity;
+  const rb = b.customerReplySec ?? Infinity;
+  if (ra !== rb) return ra < rb ? -1 : 1;
+  return (b.lastCustomerAt ?? "").localeCompare(a.lastCustomerAt ?? "");
+}
+
+export function sortInbox<T extends { rowid: number; summary: Summary }>(items: T[]): T[] {
+  const stamp = (c: Summary) => (group(c) === 1 ? c.waitingSince : c.createdAt) ?? "";
+  return items.sort(
+    (a, b) =>
+      group(a.summary) - group(b.summary) ||
+      (group(a.summary) === 0 ? compareWaitingOnAgent(a.summary, b.summary) : stamp(b.summary).localeCompare(stamp(a.summary))) ||
+      b.rowid - a.rowid,
+  );
+}
 
 export function listChats(ctx: AppContext, agent?: string, now: Date = new Date()): Summary[] {
   const env = viewEnv(ctx, now);
@@ -107,10 +134,7 @@ export function listChats(ctx: AppContext, agent?: string, now: Date = new Date(
     .where(agent ? eq(schema.chats.agentId, agent) : undefined)
     .all();
   const items = rows.map((r) => ({ rowid: r.rowid, summary: toSummary(ctx.db, r.chat, r.name, env) }));
-  const stamp = (c: Summary) => (group(c) === 0 ? c.lastCustomerAt : group(c) === 1 ? c.waitingSince : c.createdAt) ?? "";
-  // Newest first inside each group; a final rowid tie-break keeps the order stable.
-  items.sort((a, b) => group(a.summary) - group(b.summary) || stamp(b.summary).localeCompare(stamp(a.summary)) || b.rowid - a.rowid);
-  return items.map((i) => i.summary);
+  return sortInbox(items).map((i) => i.summary);
 }
 
 export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date()): Detail | null {
