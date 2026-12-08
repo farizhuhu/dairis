@@ -114,6 +114,19 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(avatar()).toHaveAttribute("alt", /^Customer mood: (Frustrated|Neutral|Reassured)$/);
 });
 
+test("Angry: Jason's inbox tile gets the bold critical border (#D13417), never white", async () => {
+  const tile = row(page, JASON).locator("[data-mood-tile]");
+  await expect(tile).toHaveAttribute("data-critical", "true", { timeout: 120_000 });
+  const border = () => tile.evaluate((el) => { const c = getComputedStyle(el); return { color: c.borderTopColor, width: c.borderTopWidth, style: c.borderTopStyle }; });
+  const b = await border();
+  expect(b.color, "the bold critical colour").toBe("rgb(209, 52, 23)");
+  expect(b.color).not.toBe("rgb(255, 255, 255)");
+  expect([b.width, b.style]).toEqual(["3px", "solid"]);
+  // A tile that is not critical keeps a transparent border.
+  const calm = row(page, NADIA).locator("[data-mood-tile]");
+  if ((await calm.getAttribute("data-critical")) === null) expect(await calm.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("Order and layout: no filter buttons, overdue chats lead, then the fastest repliers; arrow, name and reply time share the top line", async () => {
   await expect(row(page, JASON)).toBeVisible({ timeout: T });
   await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
