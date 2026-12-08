@@ -194,10 +194,10 @@ test("Case Check: Open a New Case opens DEMO-104233 and the journey still shows 
   await expect(check).toContainText(/Confidence \d+%/);
   await expect(check).toContainText("Previous Case DEMO-103871");
   await expect(check.getByText("Resolved", { exact: true })).toBeVisible();
-  // The Agent Brief is first in the Airis column and Case Check comes right after it
+  // The Articulator AI reader card tops the Airis column (docs/articulator.md section 1); the Agent Brief follows, then Case Check
   const order = await airis(page).locator("section").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.querySelector("h2")?.textContent ?? ""));
-  expect(order[0]).toBe("Agent Brief");
-  expect(order[1]).toBe("Case Check");
+  expect(order[0]).toMatch(/^How .+ Reads$/);
+  expect(order.slice(1, 3)).toEqual(["Agent Brief", "Case Check"]);
 
   await airis(page).getByRole("button", { name: "Open a New Case", exact: true }).click();
   await expect(check.getByText(/Case DEMO-\d+ Opened/)).toBeVisible({ timeout: T });

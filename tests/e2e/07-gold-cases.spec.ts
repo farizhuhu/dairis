@@ -90,10 +90,10 @@ test("Tokyo 1, Agent Brief: Nadia's chat opens with Now, So Far, Next and the ro
   // Handover Summary sits inside the brief, with View Full Timeline directly below it
   await expect(brief().getByRole("group", { name: "Handover Summary" })).toBeVisible();
   await expect(brief().getByRole("button", { name: "View Full Timeline" })).toBeVisible();
-  // The brief is first in the Airis column and Case Check comes right after it
+  // The Articulator AI reader card tops the Airis column (docs/articulator.md section 1); the brief follows, then Case Check
   const order = await airis(page).locator("section").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
-  expect(order.indexOf("Agent Brief")).toBe(0);
-  expect(order.indexOf("Case Check")).toBe(1);
+  expect(order[0]).toMatch(/^How .+ Reads$/);
+  expect(order.slice(1, 3)).toEqual(["Agent Brief", "Case Check"]);
 });
 
 test("Tokyo 2, price inquiry: after Nadia asks about cost the brief classifies it and recommends the Roaming Price Inquiry playbook", async () => {
