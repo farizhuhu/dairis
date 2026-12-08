@@ -17,15 +17,14 @@ container only. Simulated data only.
 
 ## Environment
 ```
-DEMO_PASSWORD=<a password for the whole site>
 AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=<your key>
 LIVE_PRODUCTION_ENABLED=true
 LIVE_USERNAME=<from live:setup>
 LIVE_PASSWORD_HASH=scrypt:<salt>:<hash>
 ```
-- `DEMO_PASSWORD`: browser sign-in (user `DEMO_USER`, default `demo`) in front of the whole site,
-  ahead of the demo's own sign-in. `/health` stays open. Leave it empty only on a private network.
+- The site opens straight on the Daisy · Airis sign-in page, where visitors choose Simulator or
+  Live. Simulator needs no password; Live needs `LIVE_USERNAME` and its password.
 - Live sign-in: on a laptop run `pnpm live:setup --env live.env`. Copy `LIVE_USERNAME`, and copy
   `LIVE_PASSWORD_HASH` with each `$` changed to `:` (both forms work; the colon form survives
   hosts that read `$` as a variable). Delete `live.env` afterwards.

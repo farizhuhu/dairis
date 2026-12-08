@@ -30,7 +30,6 @@ import { makeEnrich } from "./live/enrich.js";
 import { livePersonaScenarios } from "./live/world.js";
 import { liveRoutes } from "./routes/live.js";
 import { Engine } from "./airis/engine.js";
-import { registerDemoGate } from "./demo-gate.js";
 
 export type App = FastifyInstance & { ctx: AppContext };
 
@@ -43,9 +42,6 @@ export interface BuildOptions {
   liveModels?: Models;
   /** Built web app (apps/web/dist). When set, the API serves it on its own port, as in the container. */
   webDistDir?: string;
-  /** Hosted demo only: browser sign-in in front of everything but /health (see demo-gate.ts). */
-  demoPassword?: string;
-  demoUser?: string;
 }
 
 /** Builds the Airis API without listening, so tests can use app.inject. */
@@ -107,7 +103,6 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     return reply.status(status).send({ error: status < 500 ? (err as Error).message : "Something went wrong" });
   });
-  registerDemoGate(app, opts.demoPassword, opts.demoUser);
   const webRoot = opts.webDistDir ? resolve(opts.webDistDir) : undefined;
   if (webRoot) {
     if (!existsSync(resolve(webRoot, "index.html"))) throw new Error(`WEB_DIST_DIR has no index.html: ${webRoot}`);

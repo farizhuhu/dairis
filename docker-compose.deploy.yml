@@ -9,8 +9,6 @@ services:
       # Tunnel target: http://localhost:${APP_PORT}. Change APP_PORT if 4000 is taken on the server.
       - "${APP_PORT:-4000}:4000"
     environment:
-      DEMO_USER: ${DEMO_USER:-demo}
-      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       RESET_DB_ON_START: ${RESET_DB_ON_START:-false}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       AI_CONFIDENCE_THRESHOLD: ${AI_CONFIDENCE_THRESHOLD:-0.80}

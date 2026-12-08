@@ -13,8 +13,6 @@ const host = process.env.API_HOST || "127.0.0.1";
 const app = await buildApp({
   logger: { level: process.env.LOG_LEVEL ?? "info" },
   webDistDir: process.env.WEB_DIST_DIR || undefined,
-  demoPassword: process.env.DEMO_PASSWORD || undefined,
-  demoUser: process.env.DEMO_USER || undefined,
 });
 // The reminder and waiting scheduler runs here only: tests call tick() themselves with explicit times.
 let stopScheduler = () => {};
