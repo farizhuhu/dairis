@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import fastifyStatic from "@fastify/static";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { ZodError } from "zod";
 import { loadScenarios } from "@dairis/scenarios";
 import { openDb } from "@dairis/db";
@@ -27,6 +30,7 @@ import { makeEnrich } from "./live/enrich.js";
 import { livePersonaScenarios } from "./live/world.js";
 import { liveRoutes } from "./routes/live.js";
 import { Engine } from "./airis/engine.js";
+import { registerDemoGate } from "./demo-gate.js";
 
 export type App = FastifyInstance & { ctx: AppContext };
 
@@ -37,6 +41,11 @@ export interface BuildOptions {
   logger?: boolean | { level: string };
   /** Tests only: replaces the models that serve e-wallet chats (a fake provider), so the live path runs without a key. */
   liveModels?: Models;
+  /** Built web app (apps/web/dist). When set, the API serves it on its own port, as in the container. */
+  webDistDir?: string;
+  /** Hosted demo only: browser sign-in in front of everything but /health (see demo-gate.ts). */
+  demoPassword?: string;
+  demoUser?: string;
 }
 
 /** Builds the Airis API without listening, so tests can use app.inject. */
@@ -98,7 +107,17 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     return reply.status(status).send({ error: status < 500 ? (err as Error).message : "Something went wrong" });
   });
-  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: "Not found" }));
+  registerDemoGate(app, opts.demoPassword, opts.demoUser);
+  const webRoot = opts.webDistDir ? resolve(opts.webDistDir) : undefined;
+  if (webRoot) {
+    if (!existsSync(resolve(webRoot, "index.html"))) throw new Error(`WEB_DIST_DIR has no index.html: ${webRoot}`);
+    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
+  }
+  // With the web app served here, unknown non-API GETs are app routes and get index.html; /v1 stays JSON.
+  app.setNotFoundHandler((req, reply) => {
+    if (webRoot && req.method === "GET" && !req.url.startsWith("/v1/")) return reply.type("text/html").sendFile("index.html");
+    return reply.status(404).send({ error: "Not found" });
+  });
 
   await app.register(cors, { origin: [`http://localhost:${ctx.env.WEB_PORT ?? 5173}`], methods: ["GET", "HEAD", "POST", "PUT", "OPTIONS"] });
   await app.register(healthRoutes, ctx);

@@ -1,0 +1,59 @@
+# Hosted demo for Dokploy (Compose service, compose path: ./docker-compose.deploy.yml).
+# The app is the only thing a Cloudflare Tunnel should point at. Mailpit stays internal.
+# Set the variables below in Dokploy's Environment tab; never commit real values.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Tunnel target: http://localhost:${APP_PORT}. Change APP_PORT if 4000 is taken on the server.
+      - "${APP_PORT:-4000}:4000"
+    environment:
+      DEMO_USER: ${DEMO_USER:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      RESET_DB_ON_START: ${RESET_DB_ON_START:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_CONFIDENCE_THRESHOLD: ${AI_CONFIDENCE_THRESHOLD:-0.80}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      ANTHROPIC_REFERENCE_MODEL: ${ANTHROPIC_REFERENCE_MODEL:-}
+      ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_REFERENCE_MODEL: ${OPENAI_REFERENCE_MODEL:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-20000}
+      USD_TO_MYR: ${USD_TO_MYR:-4.40}
+      FREE_TEXT_MODE: ${FREE_TEXT_MODE:-false}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAILPIT_API: http://mailpit:8025
+      SURVEY_FROM: ${SURVEY_FROM:-caira-survey@kirana.demo}
+      SIM_ARRIVAL_SECONDS: ${SIM_ARRIVAL_SECONDS:-6}
+      SIM_REPLY_MIN_SECONDS: ${SIM_REPLY_MIN_SECONDS:-5}
+      SIM_REPLY_MAX_SECONDS: ${SIM_REPLY_MAX_SECONDS:-10}
+      SIM_SURVEY_REPLY_MS: ${SIM_SURVEY_REPLY_MS:-8000}
+      # Live mode (docs/live-ewallet.md). Off unless set. Make the two sign-in values with
+      # `pnpm live:setup --env live.env` on a laptop and copy them over (see docs/DEPLOY.md).
+      LIVE_PRODUCTION_ENABLED: ${LIVE_PRODUCTION_ENABLED:-false}
+      LIVE_USERNAME: ${LIVE_USERNAME:-}
+      LIVE_PASSWORD_HASH: ${LIVE_PASSWORD_HASH:-}
+      AI_PROVIDER_LIVE: ${AI_PROVIDER_LIVE:-}
+      LIVE_MAX_CUSTOMERS: ${LIVE_MAX_CUSTOMERS:-12}
+      LIVE_DAILY_BUDGET_RM: ${LIVE_DAILY_BUDGET_RM:-10}
+    volumes:
+      - airis-data:/app/data
+    depends_on:
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 5000
+    volumes:
+      - mailpit-data:/data
+    # No ports: only the app talks to Mailpit, over the compose network.
+
+volumes:
+  airis-data:
+  mailpit-data:
