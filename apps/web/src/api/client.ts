@@ -4,7 +4,7 @@ import {
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   ChatTimingSettings, SimulatorQuietResponse, AccountSearchResponse, SimulatorAnotherAccountResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
-  ArticulatorKeepResponse, ArticulatorQuality,
+  ArticulatorKeepResponse, ArticulatorQuality, SetWaitingResponse,
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
@@ -83,6 +83,8 @@ export const putSettings = (s: z.infer<typeof DisplaySettingsUpdate>) => call("/
 // ---------- Workbench Option 1 routes ----------
 export const checkDraft = (id: string, text: string) => post(`/v1/chats/${enc(id)}/messages/check`, { text }, CheckDraftResponse);
 export const keepArticulator = (id: string, draftHash: string) => post(`/v1/chats/${enc(id)}/articulator/keep`, { draftHash }, ArticulatorKeepResponse);
+/** Waiting for Agent / Waiting for Customer switch: the API stores it and returns whose turn it is now. */
+export const setWaiting = (id: string, waitingOn: "agent" | "customer") => post(`/v1/chats/${enc(id)}/waiting`, { waitingOn }, SetWaitingResponse);
 export const getArticulatorQuality = () => call("/v1/quality/articulator", { schema: ArticulatorQuality });
 export const openCase = (id: string, action: z.infer<typeof CaseAction>) => post(`/v1/chats/${enc(id)}/case`, { action }, OpenCaseResponse);
 

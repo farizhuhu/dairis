@@ -227,6 +227,8 @@ export const ChatSummary = z.object({
   waitLevel: z.enum(["ok", "overdue", "critical"]).nullable().default(null),
   /** Only while waitingOn is customer and reminders are on. nextAt is the next reminder; closesAt is set once the final reminder is sent. */
   reminders: z.object({ sent: z.number().int().min(0).max(3), of: z.number().int().min(0).max(3), nextAt: z.string().nullable(), closesAt: z.string().nullable() }).nullable().default(null),
+  /** When the agent set whose turn it is (docs/waiting-switch.md). Null while the last-message rule decides. */
+  waitingSetAt: z.string().nullable().default(null),
 });
 export const ChatList = z.object({ chats: z.array(ChatSummary) });
 
@@ -1800,6 +1802,11 @@ export type ArticulatedSend = z.infer<typeof ArticulatedSend>;
 /** POST /v1/chats/{id}/articulator/keep: Keep Mine. */
 export const ArticulatorKeep = z.object({ draftHash: z.string().min(1).max(64) });
 export const ArticulatorKeepResponse = z.object({ ok: z.literal(true) });
+
+/** POST /v1/chats/{id}/waiting: the agent says whose turn it is. setAt is null when the request matched the last-message rule and cleared the switch. */
+export const SetWaiting = z.object({ waitingOn: z.enum(["agent", "customer"]) });
+export const SetWaitingResponse = z.object({ chatId: z.string(), waitingOn: z.enum(["agent", "customer"]), waitingSince: z.string().nullable(), setAt: z.string().nullable() });
+export type SetWaiting = z.infer<typeof SetWaiting>;
 
 /** On a customer message that shows confusion. explain is the text Explain Simply puts in the reply box. */
 export const ArticulatorHint = z.object({ term: z.string().nullable(), text: z.string(), explain: z.string() });

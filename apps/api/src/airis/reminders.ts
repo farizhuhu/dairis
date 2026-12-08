@@ -31,9 +31,9 @@ function situationOf(ctx: AppContext, chatId: string): Situation | null {
   if (!chat || !chat.agentId || chat.section === "ended") return null;
   const timing = readChatTiming(ctx);
   if (!timing.remindersEnabled) return null;
-  const wait = computeWait(chat, messagesOf(ctx.db, chat.id), reminderTagPattern(ctx.scenarios.reminders.tag));
-  if (wait.waitingOn !== "customer" || !wait.waitingSince) return null;
   const state = stateOf(chat);
+  const wait = computeWait(chat, messagesOf(ctx.db, chat.id), reminderTagPattern(ctx.scenarios.reminders.tag), state.waitSet);
+  if (wait.waitingOn !== "customer" || !wait.waitingSince) return null;
   return { chat, timing, since: wait.waitingSince, plan: reminderPlan(timing, state.quiet, wait.waitingSince, state.reminders) };
 }
 

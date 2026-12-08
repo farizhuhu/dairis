@@ -95,6 +95,10 @@ The customer's mood shows as a 64 px animated face in the chat header (the DAISY
   5. Customer Replies Again (Demo) lets the customer talk again.
 - **Check it.** `tests/e2e/08-inbox-moods.spec.ts` runs on its own stack; the backup video runbook includes the quiet-customer walk.
 
+## Waiting for Agent / Waiting for Customer
+
+Airis works out whose turn it is from the last message. The agent can override it with the **Waiting for** switch in the chat header (Agent or Customer). Use Customer when the customer said they will come back, and Agent when you owe them a reply. The switch stops the wait timer or the reminders, moves the chat to the right part of the inbox, and lasts until the next customer or agent message (Airis messages do not end it). Choosing the side the last message already gives puts the chat back to automatic. The API stores it in the chat state (`POST /v1/chats/{id}/waiting`, audited as `chat.waiting_set`). Design: `docs/waiting-switch.md`. Spec: `tests/e2e/14-waiting-switch.spec.ts`.
+
 ## WhatsApp Reply Consolidation
 
 Agents' replies to a WhatsApp customer are held for a few seconds and merged, so the customer gets one message instead of several. The design is in `docs/reply-consolidation.md`. Simulated data only: the business numbers use the 000 block and the invoices are fictional.

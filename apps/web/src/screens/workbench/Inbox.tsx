@@ -128,7 +128,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                         <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                           <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
-                            <TurnArrow waitingOn={c.waitingOn} />
+                            <TurnArrow waitingOn={c.waitingOn} setByAgent={!!c.waitingSetAt} />
                             <strong style={{ fontSize: 16, color: "#fff", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.customerName}</strong>
                             {replyBrief(c.customerReplySec) && <span data-reply-speed title={REPLY_HINT} style={{ flex: "none", whiteSpace: "nowrap", fontSize: 13, color: on ? "#F2F0FF" : "var(--on-chrome-2)", fontVariantNumeric: "tabular-nums" }}>{replyBrief(c.customerReplySec)}<span className="sr-only"> average reply time</span></span>}
                           </span>

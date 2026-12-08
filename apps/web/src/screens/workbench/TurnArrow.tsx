@@ -7,10 +7,13 @@ import type { ChatSummaryT } from "../../api/types";
  */
 export const TURN_LABEL = { agent: "Waiting on you", customer: "Waiting on customer" } as const;
 
-export function TurnArrow({ waitingOn, size = 18 }: { waitingOn: ChatSummaryT["waitingOn"]; size?: number }) {
+/** The inbox row adds this when the agent set the turn by hand. */
+export const SET_BY_AGENT = " · Set by agent";
+
+export function TurnArrow({ waitingOn, size = 18, setByAgent = false }: { waitingOn: ChatSummaryT["waitingOn"]; size?: number; setByAgent?: boolean }) {
   if (!waitingOn) return null;
   const down = waitingOn === "agent";
-  const label = TURN_LABEL[waitingOn];
+  const label = TURN_LABEL[waitingOn] + (setByAgent ? SET_BY_AGENT : "");
   return (
     <span data-turn={waitingOn} role="img" aria-label={label} title={label} style={{ flex: "none", display: "inline-flex", width: size, height: size, lineHeight: 0 }}>
       <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 18 18">

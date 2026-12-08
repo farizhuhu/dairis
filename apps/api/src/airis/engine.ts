@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { schema } from "@dairis/db";
-import { AccountSearchResponse, CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
+import { AccountSearchResponse, CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, SetWaitingResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import { AbuseOut, CaseCheckOut, ContextAnalysisOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
@@ -23,6 +23,9 @@ import { logIntervention } from "../replies/history.js";
 import { detectException, holdDue, judge, mergeParts, missingQuestions, topicChanged, type HoldPart } from "../replies/rules.js";
 import { readReplySettings } from "../replies/settings.js";
 import { redact } from "../audit/index.js";
+import { readChatTiming } from "../chats/timing.js";
+import { messagesOf } from "../chats/views.js";
+import { computeWait, reminderTagPattern, waitLevelOf } from "../chats/waiting.js";
 import { fillAccount, inquiryRows, inquiryViews, needsAuthorisation, relationOf, searchAccounts, RefStore, viewOf, waitingInquiry, MAX_ADDED, accountsOf } from "./inquiries.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
@@ -788,6 +791,29 @@ export class Engine {
     return this.lock(chatId, () => {
       keepDraft(this.ctx, this.live(chatId), draftHash, actor);
       return { ok: true as const };
+    });
+  }
+
+  /**
+   * POST /v1/chats/:id/waiting (docs/waiting-switch.md): the agent says whose turn it is. Asking for the side the last-message rule
+   * already gives clears the switch. Audited chat.waiting_set; publishes chat.waiting_changed at once.
+   */
+  setWaiting(chatId: string, on: "agent" | "customer", actor: string) {
+    return this.lock(chatId, () => {
+      const chat = this.live(chatId);
+      const tag = reminderTagPattern(this.ctx.scenarios.reminders.tag);
+      const msgs = messagesOf(this.ctx.db, chatId);
+      const auto = computeWait(chat, msgs, tag, null);
+      if (!auto.waitingOn) throw new HttpError(409, "Nothing has been said in this chat yet");
+      const cleared = on === auto.waitingOn;
+      patchState(this.ctx.db, chatId, { waitSet: cleared ? null : { on, at: new Date().toISOString(), by: chat.agentId ?? actor } });
+      const next = this.mustChat(chatId);
+      const wait = computeWait(next, msgs, tag, stateOf(next).waitSet);
+      this.audit(actor, "chat.waiting_set", chatId, { waitingOn: on, automatic: auto.waitingOn, cleared });
+      const timing = readChatTiming(this.ctx);
+      const waitLevel = wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, new Date(), timing) : null;
+      this.ctx.bus.publish({ type: "chat.waiting_changed", chatId, waitingOn: wait.waitingOn, waitLevel });
+      return SetWaitingResponse.parse({ chatId, waitingOn: wait.waitingOn, waitingSince: wait.waitingSince, setAt: wait.setAt });
     });
   }
 

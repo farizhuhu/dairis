@@ -71,8 +71,8 @@ function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): S
   const last = msgs.at(-1);
   let unread = 0;
   for (let i = msgs.length - 1; i >= 0 && msgs[i].sender === "customer"; i--) unread++;
-  const wait = computeWait(chat, msgs, env.reminderTag);
   const state = stateOf(chat);
+  const wait = computeWait(chat, msgs, env.reminderTag, state.waitSet);
   const reminders =
     wait.waitingOn === "customer" && wait.waitingSince && env.timing.remindersEnabled
       ? (({ sent, of, nextAt, closesAt }) => ({ sent, of, nextAt, closesAt }))(reminderPlan(env.timing, state.quiet, wait.waitingSince, state.reminders))
@@ -96,6 +96,7 @@ function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): S
     customerReplySec: customerReplySecOf(msgs),
     waitLevel: wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, env.now, env.timing) : null,
     reminders,
+    waitingSetAt: wait.setAt,
   });
 }
 

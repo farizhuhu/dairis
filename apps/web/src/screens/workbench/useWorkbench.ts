@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, ArticulatedSend, Event, Journey } from "@dairis/contracts";
-import { addInquiry, keepArticulator, askAboutAnotherAccount, chatAction, getAgent, selectInquiry, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { addInquiry, keepArticulator, askAboutAnotherAccount, chatAction, getAgent, selectInquiry, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus, setWaiting } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -33,6 +33,7 @@ export function useWorkbench(agentId: string) {
   const [revealNote, setRevealNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waitingNote, setWaitingNote] = useState<string | null>(null);
   // Send stays locked this long after a click (LM5). The API's setting; 2 s until it answers.
   const [debounceSeconds, setDebounceSeconds] = useState(2);
   const [chatsError, setChatsError] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function useWorkbench(agentId: string) {
 
   const customerId = chats?.find((c) => c.id === selectedId)?.customerId ?? null;
   useEffect(() => {
-    setRevealed(null); setRevealNote(null); setActionNote(null); setFinder(FINDER_CLOSED); setCaseState({ busy: false, error: null });
+    setRevealed(null); setRevealNote(null); setActionNote(null); setWaitingNote(null); setFinder(FINDER_CLOSED); setCaseState({ busy: false, error: null });
     if (!selectedId) { setDetail(idle()); setPanel(idle()); setJourney(idle()); return; }
     setDetail((d) => (d.data?.id === selectedId ? d : { state: "loading", data: null }));
     setPanel({ state: "loading", data: null });
@@ -186,6 +187,19 @@ export function useWorkbench(agentId: string) {
     const id = selected.current;
     if (!id) return;
     await keepArticulator(id, draftHash);
+  };
+
+  /** Waiting for Agent / Customer switch: the API stores it; the chat and the inbox are fetched again. A 409 shows its message under the header. */
+  const setWaitingOn = async (on: "agent" | "customer") => {
+    const id = selected.current;
+    if (!id) return;
+    setBusy(true);
+    setWaitingNote(null);
+    const r = await setWaiting(id, on);
+    setBusy(false);
+    if (!r.ok) setWaitingNote(r.unavailable ? "Not available yet" : r.error);
+    refreshSelected();
+    void loadChats();
   };
 
   /** Send Now on the held reply. */
@@ -325,5 +339,5 @@ export function useWorkbench(agentId: string) {
     void loadChats();
   };
 
-  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, keepMine, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
+  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, keepMine, setWaitingOn, waitingNote, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
 }

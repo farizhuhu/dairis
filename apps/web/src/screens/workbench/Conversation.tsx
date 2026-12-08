@@ -13,6 +13,7 @@ import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
 import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
 import { ArticulatorStrip } from "./ArticulatorStrip";
+import { WaitingSwitch } from "./WaitingSwitch";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
 import { useDraft } from "./useDraft";
@@ -170,8 +171,9 @@ export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
   onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean, articulated?: ArticulatedSend) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
   onSelectInquiry: (n: number) => void; onAddInquiry: () => void; onLookUp: (query: string, messageId: string) => void; onAnotherAccount: () => void; onKeep: (draftHash: string) => void;
+  onSetWaiting: (on: "agent" | "customer") => void; waitingNote: string | null;
 }) {
-  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet, onSelectInquiry, onAddInquiry, onLookUp, onAnotherAccount, onKeep } = props;
+  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet, onSelectInquiry, onAddInquiry, onLookUp, onAnotherAccount, onKeep, onSetWaiting, waitingNote } = props;
   const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
   const closedNow = !!p?.closed || detail.section === "ended";
@@ -273,6 +275,7 @@ export function Conversation(props: {
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
+          <WaitingSwitch waitingOn={detail.waitingOn} setAt={detail.waitingSetAt} busy={busy} note={waitingNote} onSet={onSetWaiting} />
           {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} technicalDraft={!!detail.articulatorDemoDraft} onTechnicalDraft={() => { setNotice(null); d.fill(detail.articulatorDemoDraft ?? ""); composerRef.current?.focus(); }} />}
         </span>
       </div>

@@ -54,19 +54,23 @@ export interface Wait {
   /** Agent wait: the customer's last message. Customer wait: the silence start (last customer-facing message that is not a reminder). */
   waitingSince: string | null;
   lastCustomerAt: string | null;
+  /** When the agent's switch applies: its time. Otherwise null. */
+  setAt: string | null;
 }
 
 /** messages must be in order (oldest first). Only assigned chats that have not ended are waiting on someone. */
-export function computeWait(chat: { agentId: string | null; section: string }, messages: WaitMessage[], reminderTag: RegExp): Wait {
+export function computeWait(chat: { agentId: string | null; section: string }, messages: WaitMessage[], reminderTag: RegExp, waitSet: ChatState["waitSet"] = null): Wait {
   const facing = messages.filter(isCustomerFacing);
   const lastCustomer = [...facing].reverse().find((m) => m.sender === "customer");
   const lastCustomerAt = lastCustomer?.sentAt ?? null;
   const last = facing.at(-1);
-  if (!last || !chat.agentId || chat.section === "ended") return { waitingOn: null, waitingSince: null, lastCustomerAt };
-  if (last.sender === "customer") return { waitingOn: "agent", waitingSince: last.sentAt, lastCustomerAt };
+  if (!last || !chat.agentId || chat.section === "ended") return { waitingOn: null, waitingSince: null, lastCustomerAt, setAt: null };
+  // The agent's switch holds until a customer or agent message comes after it (Airis messages do not end it).
+  if (waitSet && !facing.some((m) => m.sender !== "airis" && m.sentAt > waitSet.at)) return { waitingOn: waitSet.on, waitingSince: waitSet.at, lastCustomerAt, setAt: waitSet.at };
+  if (last.sender === "customer") return { waitingOn: "agent", waitingSince: last.sentAt, lastCustomerAt, setAt: null };
   // Reminders never restart the silence clock: measure from the last message that is not one.
   const silenceStart = [...facing].reverse().find((m) => !(m.sender === "airis" && m.tag !== null && reminderTag.test(m.tag))) ?? last;
-  return { waitingOn: "customer", waitingSince: silenceStart.sentAt, lastCustomerAt };
+  return { waitingOn: "customer", waitingSince: silenceStart.sentAt, lastCustomerAt, setAt: null };
 }
 
 /** ok below the alert time, overdue at agentWaitAlertMin, critical at twice that. Real minutes: demo speed does not apply to agent waits. */

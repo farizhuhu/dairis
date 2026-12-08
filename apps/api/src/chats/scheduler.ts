@@ -1,6 +1,7 @@
 import { schema } from "@dairis/db";
 import { dueAction, autoClose, sendReminder } from "../airis/reminders.js";
 import type { AppContext } from "../context.js";
+import { stateOf } from "../airis/state.js";
 import { messagesOf } from "./views.js";
 import { readChatTiming } from "./timing.js";
 import { computeWait, reminderTagPattern, waitLevelOf } from "./waiting.js";
@@ -21,7 +22,7 @@ export async function tick(ctx: AppContext, now: Date): Promise<void> {
   if (!seen) announced.set(ctx, (seen = new Map()));
 
   for (const chat of ctx.db.select().from(schema.chats).all()) {
-    const wait = computeWait(chat, messagesOf(ctx.db, chat.id), reminderTag);
+    const wait = computeWait(chat, messagesOf(ctx.db, chat.id), reminderTag, stateOf(chat).waitSet);
     const waitLevel = wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, now, timing) : null;
     const key = `${wait.waitingOn}|${waitLevel}`;
     if ((seen.get(chat.id) ?? "null|null") !== key) {

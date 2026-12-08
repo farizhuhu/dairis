@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse, SetWaiting, SetWaitingResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -55,6 +55,13 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     const { draftHash } = parseInput(ArticulatorKeep, req.body);
     const chat = mustChat(req.params.id);
     return ArticulatorKeepResponse.parse(await ctx.engine.articulatorKeep(chat.id, draftHash, chat.agentId ?? "unassigned"));
+  });
+
+  /** Waiting for Agent / Waiting for Customer switch (docs/waiting-switch.md). Audited chat.waiting_set. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/waiting", async (req) => {
+    const body = parseInput(SetWaiting, req.body);
+    const chat = mustChat(req.params.id);
+    return SetWaitingResponse.parse(await ctx.engine.setWaiting(chat.id, body.waitingOn, chat.agentId ?? "unassigned"));
   });
 
   /**
