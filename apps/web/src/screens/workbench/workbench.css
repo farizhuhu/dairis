@@ -13,7 +13,9 @@
 .wb-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--purple-200); border-top-color: var(--purple); animation: wb-spin 0.9s linear infinite; }
 @keyframes wb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wb-spin { animation: none; } }
-.wb-wait-critical { display: inline-flex; align-items: center; white-space: nowrap; border-radius: 999px; padding: 2px 12px; font-size: 13px; line-height: 20px; font-weight: 700; background: var(--status-watch-strong); color: #fff; }
+/* The timer pills under the face are compact, so they fit the 48 px face column. */
+.wb-wait-overdue { display: inline-flex; align-items: center; white-space: nowrap; border-radius: 999px; padding: 1px 6px; font-size: 12px; line-height: 18px; font-weight: 600; background: var(--status-watch-bg); color: var(--status-watch-ink); }
+.wb-wait-critical { display: inline-flex; align-items: center; white-space: nowrap; border-radius: 999px; padding: 1px 6px; font-size: 12px; line-height: 18px; font-weight: 700; background: var(--status-watch-strong); color: #fff; }
 /* Bold amber blink, only when the administrator has blinking on. */
 @keyframes wb-blink-amber { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(224, 165, 38, 0.65); } 50% { opacity: 0.7; box-shadow: 0 0 0 5px rgba(224, 165, 38, 0); } }
 [data-blink="on"] .blink-amber { animation: wb-blink-amber 1s ease-in-out infinite; }

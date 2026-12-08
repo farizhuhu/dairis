@@ -153,12 +153,9 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await beat(page, 4000);
   await goTo(page, "Workbench");
   await select(page, PRIYA);
-  await caption(page, "Priya: the face shows her mood, and the inbox filters sort who is waiting on whom");
+  await caption(page, "Priya: the face shows her mood, and the arrow before each name shows whose turn it is");
   await expect(page.getByRole("button", { name: "Use Suggested Reply", exact: true })).toBeVisible({ timeout: T });
   await beat(page, 4000);
-  await page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name: /^Waiting on Customer/ }).click();
-  await beat(page, 3000);
-  await page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name: /^All/ }).click();
   await caption(page, "Presenter control: Customer Goes Quiet, so the simulated customer stops replying");
   await page.getByRole("button", { name: "More Chat Actions" }).click();
   await beat(page, 2500);

@@ -1,4 +1,4 @@
-# Customer Mood, Inbox Waiting Filters and Chat Reminders
+# Customer Mood, Inbox Order and Chat Reminders
 
 The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts: `packages/contracts` (`Emotion`, `ChatSummary` waiting fields,
 `ChatTimingSettings`, `CloseChat` reason `no_response`, `SimulatorQuiet`, events `chat.reminder_sent` and `chat.waiting_changed`). Wording: `packages/scenarios/data/reminders.yaml`.
@@ -28,7 +28,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Null emotion shows Neutral.
   - With `prefers-reduced-motion` it shows the still and swaps without a transition.
   - Alt text: `Customer mood: Concerned`. The mood pill beside it shows the same word.
-- **Inbox rows** show the same MoodAvatar in place of the initials circle, with the same transition behaviour per chat. The demo owner asked for this on 7 Dec 2026. Since 8 Dec 2026 the face is 52 px high (30% bigger), sized by height only; the tile is 59 px wide and centred, so it cuts off only the empty see-through sides and the row keeps its width.
+- **Inbox rows** show the same MoodAvatar in place of the initials circle, with the same transition behaviour per chat. The demo owner asked for this on 7 Dec 2026. Since 8 Dec 2026 the face is 52 px high (30% bigger), sized by height only; the tile is 42 px wide (30% narrower than the earlier 59 px, asked for on 8 Dec 2026) and centred, so it cuts off only the see-through sides; in some animation frames up to 0.6 px of a soft edge. The face column is a fixed 48 px (tile plus border), so the text starts at the same place on every row.
   - On 8 Dec 2026 the demo owner asked for a new row layout. The mood pill is gone from inbox rows (the chat header pill stays), so the face carries the word in its alt text: `Customer mood: Concerned`.
   - Angry rows give the face tile the bold critical border, which blinks only while the admin blink setting is on, so the critical cue is not lost.
   - Layout: the face on the left with the wait timer centred under it; on the right the name and time, the last message, then one row with the channel pill and, right after it, the unread count badge; then the status line.
@@ -57,14 +57,14 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Waiting on the customer comes next, by `waitingSince` newest first.
   - Unassigned and ended chats come after, newest first, as today.
   - The web app keeps the API order inside each section. React does not sort.
-- **Filter buttons** at the top of the inbox, under search: **All (n)**, **Waiting on Agent (n)** and **Waiting on Customer (n)**. They filter every section except Ended Chats, which always shows.
+- **No filter buttons.** The All, Waiting on Agent and Waiting on Customer filters were removed on 8 Dec 2026 at the demo owner's request; every chat shows in its section, and the turn arrow says whose turn it is.
 - **Row layout** (asked for on 8 Dec 2026)
-  - Top line: the customer's name, then the turn arrow right after it, then the clock time on the right. The name truncates with an ellipsis; the arrow and the time never wrap or clip.
+  - Top line, left to right: the turn arrow, the customer's name, the customer's average reply time in brackets, such as `(0:20)` (when `customerReplySec` is not null; m:ss under an hour, `(1 h 5 min)` from an hour on; hovering reads "Customer's average reply time over their last 3 replies"), then the clock time on the right. The name truncates with an ellipsis; the arrow, the reply time and the clock time never wrap or clip.
   - Clock time: `9:32 am` (12-hour, lower-case am/pm, no leading zero, Kuala Lumpur time), so it cannot be mistaken for the wait timer. It comes from the shared `timeLabel` helper in `screens/shared/load.ts`, which the "7 Dec, 10:20 am" labels use too. Message times in the chat thread are unchanged.
-  - Bottom line: details only, `Replies in 0:20` (when `customerReplySec` is not null; m:ss under an hour, `1 h 5 min` from an hour on; hovering reads "Customer's average reply time over their last 3 replies"). Rows waiting on the customer add `Reminder 1 of 2 · Closes in 0:20` once reminders have started. A row with no details shows no bottom line.
+  - Bottom line: only on rows waiting on the customer once reminders have started, `Reminder 1 of 2 · Closes in 0:20`. Otherwise there is no bottom line.
   - The wait timer sits directly under the mood face, centred on it, and only for chats waiting on the agent:
     - ok: the `0:42` counter, ticking up from `waitingSince`.
-    - Overdue: a pastel amber pill with the short text, such as `3 Min` or `47 Sec`.
+    - Overdue: a compact pastel amber pill (12 px text) with the short text, such as `3 Min` or `47 Sec`, so it fits the 48 px face column.
     - Critical: a bold amber pill with the same text, blinking only when the blink setting is on.
     - The level is the API's `waitLevel`; React never works one out. Chats waiting on the customer show no timer under the face.
 - **Turn arrows.** A small round icon (inline SVG, 18 px) chosen only by the API's `waitingOn`:
@@ -73,7 +73,6 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - null: no arrow. No green and no red.
   - Animation (CSS only, no timers): only the arrow glyph moves, the circle stays still, and nothing blinks. Down: the arrow glides down about 4 px while fading out, then restarts from the top, 1.5 s per cycle, ease-in-out, infinite. Up: the same movement upwards, 2.5 s per cycle.
   - The arrows are still under `prefers-reduced-motion: reduce`, and when the **Animate Turn Arrows** setting is off (they keep their direction and colour). The page root carries `data-turn-arrows="on|off"` and the animation rules key off it.
-- **Filter buttons** show the same arrows, without animation, before the words: `↓ Waiting on Agent (3)` and `↑ Waiting on Customer (1)`. The icons are hidden from assistive technology, so the accessible names stay "Waiting on Agent (3)" and "Waiting on Customer (1)".
 - **Setting: Animate Turn Arrows** (`turnArrowsAnimated`, default on). It sits next to Blinking Alerts in the header Settings menu, with the caption "Arrows beside each chat move to show whose turn it is." It is part of `GET` and `PUT /v1/settings` (`DisplaySettings`, `DisplaySettingsUpdate`); a change writes audit `settings.updated` with target `turnArrowsAnimated`, like blink.
 - The demo owner asked for this on 8 Dec 2026.
 
@@ -142,4 +141,4 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - the quiet flag stops simulator replies
   - mood values through the scenarios and the emotion task
 - **Web unit:** the MoodAvatar state machine (loop, transition and back to loop, reduced motion, chat switch) using the manifest durations.
-- **e2e** (`tests/e2e/08-inbox-moods.spec.ts`): the mood transition on Nadia's price question, the filter counts, most-active-first order, the overdue pill, and Priya's quiet demo with fast settings through to auto-close. Screenshots at 1366×768 go to `<E2E_OUT_DIR>/moods/`.
+- **e2e** (`tests/e2e/08-inbox-moods.spec.ts`): the mood transition on Nadia's price question, no filter buttons, overdue-first then fastest-replier order, the row layout (arrow, name, reply time, clock time), the overdue pill, and Priya's quiet demo with fast settings through to auto-close. Screenshots at 1366×768 go to `<E2E_OUT_DIR>/moods/`.

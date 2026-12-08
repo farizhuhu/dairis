@@ -4,7 +4,7 @@ import { JASON, MEI, NADIA, PRIYA, SCRATCH, T, action, airis, clickAction, compo
 import { MOODS_WEB, PORTS, startStack, type Stack } from "./moods-stack";
 
 /**
- * Customer moods, the inbox waiting filters and chat reminders (docs/inbox-reminders-moods.md section 5).
+ * Customer moods, the inbox order and row layout, and chat reminders (docs/inbox-reminders-moods.md section 5).
  * It runs on its own stack (see moods-stack.ts) with CHAT_REMINDERS=off; the quiet-customer walk turns reminders on
  * through PUT /v1/settings/chat-timing. The people only click what the UI offers; the browser may ask only this machine.
  * Screenshots (1366 x 768, deviceScaleFactor 2) go to <E2E_OUT_DIR>/moods.
@@ -35,7 +35,6 @@ const chats = async () => (await api<{ chats: Summary[] }>("GET", "/v1/chats")).
 const inbox = () => page.getByRole("navigation", { name: "My chats" });
 const header = () => page.locator("main").first();
 const avatar = () => page.locator("main img[data-mood]");
-const filterButton = (name: RegExp) => page.getByRole("group", { name: "Filter Chats" }).getByRole("button", { name });
 
 test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
@@ -115,45 +114,32 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(avatar()).toHaveAttribute("alt", /^Customer mood: (Frustrated|Neutral|Reassured)$/);
 });
 
-test("Filters and order: counts follow the API, the filters cut every section but Ended Chats, and overdue chats lead, then the fastest repliers", async () => {
+test("Order and layout: no filter buttons, overdue chats lead, then the fastest repliers; arrow, name and reply time share the top line", async () => {
   await expect(row(page, JASON)).toBeVisible({ timeout: T });
   await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: T });
   await expect(row(page, PRIYA)).toBeVisible({ timeout: T });
-  await expect(filterButton(/^All \(4\)$/)).toBeVisible({ timeout: T });
+  await expect.poll(async () => (await chats()).filter((c) => c.section !== "ended").length, { timeout: T }).toBe(4);
 
+  // The All, Waiting on Agent and Waiting on Customer filters are gone; every chat shows in its section.
+  await expect(page.getByRole("group", { name: "Filter Chats" })).toHaveCount(0);
+  await expect(inbox().getByRole("button", { name: /^(All|Waiting on Agent|Waiting on Customer)\b/ })).toHaveCount(0);
   const list = await chats();
-  const live = list.filter((c) => c.section !== "ended");
-  const count = (w: "agent" | "customer") => live.filter((c) => c.waitingOn === w).length;
-  await expect(filterButton(/^All \(/)).toHaveText(`All (${live.length})`);
-  await expect(filterButton(/^Waiting on Agent \(/)).toHaveText(`Waiting on Agent (${count("agent")})`, { timeout: T });
-  await expect(filterButton(/^Waiting on Customer \(/)).toHaveText(`Waiting on Customer (${count("customer")})`);
-  expect(count("agent"), "someone is waiting on Chiew").toBeGreaterThan(0);
+  expect(list.filter((c) => c.waitingOn === "agent").length, "someone is waiting on Chiew").toBeGreaterThan(0);
 
   // Order: the DOM follows the API. Waiting on Agent: critical, then overdue (longest waiting first), then ok by fastest reply (none last).
   const domIds = await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")));
   const waitingAgent = list.filter((c) => c.waitingOn === "agent");
   const rank = (c: Summary) => (c.waitLevel === "critical" ? 0 : c.waitLevel === "overdue" ? 1 : 2);
   const byRule = [...waitingAgent].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Date.parse(a.waitingSince ?? "") - Date.parse(b.waitingSince ?? "") : (a.customerReplySec ?? Infinity) - (b.customerReplySec ?? Infinity) || Date.parse(b.lastCustomerAt ?? "") - Date.parse(a.lastCustomerAt ?? ""))).map((c) => c.id);
-  const byActivity = byRule;
   expect(waitingAgent.map((c) => c.id), "API order: overdue first, then fastest repliers").toEqual(byRule);
   expect(domIds.filter((id) => byRule.includes(id!)), "inbox order follows the API").toEqual(byRule);
-  await expect(inbox().getByText(/Replies in \d+:\d\d|Replies in \d+ h/).first(), "a row shows the reply speed").toBeVisible({ timeout: T });
+  await expect(inbox().locator("[data-reply-speed]").first(), "a row shows the reply speed after the name").toHaveText(/^\((\d+:\d\d|\d+ h( \d+ min)?)\)/, { timeout: T });
+  await expect(inbox().getByText(/Replies in/), "the old Replies in line is gone").toHaveCount(0);
   const listIds = list.map((c) => c.id);
   expect(domIds.filter((id) => listIds.includes(id!)).length).toBe(list.length);
 
-  // Waiting on Agent keeps only those chats; Priya (kept warm, not assigned) goes; Ended Chats stays as a section.
-  await filterButton(/^Waiting on Agent/).click();
-  await expect(filterButton(/^Waiting on Agent/)).toHaveAttribute("aria-pressed", "true");
-  const shown = await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")));
-  expect(shown.sort()).toEqual(byActivity.slice().sort());
-  await expect(row(page, PRIYA)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Ended Chats/ })).toBeVisible();
-  await filterButton(/^Waiting on Customer/).click();
-  const cust = list.filter((c) => c.waitingOn === "customer").map((c) => c.id).sort();
-  expect((await page.locator("[data-chat-id]").evaluateAll((els) => els.map((e) => e.getAttribute("data-chat-id")))).sort()).toEqual(cust);
-  await filterButton(/^All/).click();
-  await expect(row(page, PRIYA)).toBeVisible();
-  await shot("inbox-filters");
+  await shot("inbox-order");
 
   // Row layout: no mood pill; the unread badge sits on the channel pill's row; the timer is under the face on waiting-on-agent rows only.
   const MOODS = ["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"];
@@ -168,13 +154,31 @@ test("Filters and order: counts follow the API, the filters cut every section bu
       expect(timer.y, "timer under the face").toBeGreaterThanOrEqual(face.y + face.height - 1);
       expect(Math.abs(timer.x + timer.width / 2 - (face.x + face.width / 2)), "timer centred on the face").toBeLessThan(4);
       await expect(r.getByRole("img", { name: "Waiting on you", exact: true })).toHaveCount(1);
-      await expect(r.locator("[data-wait]"), "the arrow says whose turn it is; the line keeps details only").not.toContainText(/Waiting on/);
+      await expect(r.locator("[data-wait]"), "no bottom line on waiting-on-you rows; the arrow says whose turn it is").toHaveCount(0);
     }
     if (c.waitingOn === "customer") {
       await expect(r.getByRole("img", { name: "Waiting on customer", exact: true })).toHaveCount(1);
-      await expect(r.locator("[data-wait]")).not.toContainText(/Waiting on/);
+      if (c.reminders && c.reminders.sent > 0) await expect(r.locator("[data-wait]")).not.toContainText(/Waiting on/);
+      else await expect(r.locator("[data-wait]"), "no bottom line before reminders start").toHaveCount(0);
     }
     if (!c.waitingOn) await expect(r.locator("[data-turn]")).toHaveCount(0);
+    // Top line, left to right: turn arrow, name, (m:ss) reply time, then the clock time on the right.
+    const name = (await r.locator("strong").boundingBox())!;
+    const time = (await r.locator("[data-row-time]").boundingBox())!;
+    if (c.waitingOn) {
+      const arrow = (await r.locator("[data-turn]").boundingBox())!;
+      expect(arrow.x + arrow.width, `arrow before the name on ${c.customerName}`).toBeLessThanOrEqual(name.x + 1);
+      expect(Math.abs(arrow.y + arrow.height / 2 - (name.y + name.height / 2)), "arrow level with the name").toBeLessThan(3);
+    }
+    const speed = r.locator("[data-reply-speed]");
+    await expect(speed).toHaveCount(c.customerReplySec == null ? 0 : 1);
+    if (c.customerReplySec != null) {
+      await expect(speed).toHaveAttribute("title", "Customer's average reply time over their last 3 replies");
+      const sp = (await speed.boundingBox())!;
+      expect(sp.x, `reply time after the name on ${c.customerName}`).toBeGreaterThanOrEqual(name.x + name.width - 1);
+      expect(sp.x + sp.width, "reply time before the clock time").toBeLessThanOrEqual(time.x + 1);
+    }
+    await expect(r.getByText(/Replies in/)).toHaveCount(0);
     await expect(r.locator("[data-row-time]"), "the clock time reads 9:32 am").toHaveText(/^\d{1,2}:\d{2} (am|pm)$/);
   }
   const badged = page.locator("[data-chat-id] [data-unread]");
@@ -185,13 +189,18 @@ test("Filters and order: counts follow the API, the filters cut every section bu
     const badgeBox = (await badged.first().boundingBox())!;
     expect(Math.abs(pillBox.y + pillBox.height / 2 - (badgeBox.y + badgeBox.height / 2)), "badge vertically centred with the pill").toBeLessThan(2);
   }
+  // The face tile is 42 px wide (30% narrower than 59 px), plus its 3 px border each side; the text beside it starts at the same place on every row.
+  const tiles = await inbox().locator("[data-mood-tile]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(new Set(tiles), `face tiles: ${tiles}`).toEqual(new Set([48]));
+  const textStarts = await inbox().locator("[data-chat-id]").evaluateAll((els) => els.map((e) => Math.round((e.children[1] as HTMLElement).getBoundingClientRect().left)));
+  expect(new Set(textStarts).size, `text columns line up: ${textStarts}`).toBe(1);
   const faces = await inbox().locator("img[data-mood]").evaluateAll((els) => els.map((e) => e.getAttribute("data-mood")));
   expect(new Set(faces).size, `rows show different mood faces: ${faces}`).toBeGreaterThanOrEqual(3);
   await inbox().evaluate((el) => { el.scrollTop = 0; });
   await shot("inbox-moods");
 });
 
-test("Turn arrows: down on waiting-on-you rows, up on waiting-on-customer rows, animated only while the setting is on, and the filter buttons carry still arrows", async () => {
+test("Turn arrows: down on waiting-on-you rows, up on waiting-on-customer rows, before the name, animated only while the setting is on", async () => {
   const list = await chats();
   const waiting = list.filter((c) => c.waitingOn === "agent");
   expect(waiting.length).toBeGreaterThan(0);
@@ -206,12 +215,12 @@ test("Turn arrows: down on waiting-on-you rows, up on waiting-on-customer rows, 
   await expect(arrowOf(a.id)).toHaveAttribute("title", "Waiting on you");
   expect(await animation(a.id), "setting on: the down arrow runs its animation").toBe("wb-turn-down");
   expect(await glyph(a.id).evaluate((el) => getComputedStyle(el).animationDuration)).toBe("1.5s");
-  // The arrow sits right after the name and before the clock time; nothing wraps or clips.
+  // The arrow sits right before the name; nothing wraps or clips.
   const r = (await page.locator(`[data-chat-id="${a.id}"]`).boundingBox())!;
   const arrow = (await arrowOf(a.id).boundingBox())!;
   const name = (await page.locator(`[data-chat-id="${a.id}"] strong`).boundingBox())!;
-  expect(arrow.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
-  expect(arrow.x + arrow.width).toBeLessThanOrEqual(r.x + r.width);
+  expect(arrow.x + arrow.width).toBeLessThanOrEqual(name.x + 1);
+  expect(arrow.x).toBeGreaterThanOrEqual(r.x);
   expect(arrow.width).toBeGreaterThanOrEqual(16);
   expect(arrow.width).toBeLessThanOrEqual(18);
   await expect(page.locator(`[data-chat-id="${a.id}"] strong`)).toHaveCSS("text-overflow", "ellipsis");
@@ -223,15 +232,6 @@ test("Turn arrows: down on waiting-on-you rows, up on waiting-on-customer rows, 
     expect(await animation(up.id)).toBe("wb-turn-up");
     expect(await glyph(up.id).evaluate((el) => getComputedStyle(el).animationDuration)).toBe("2.5s");
   }
-
-  // Filter buttons: the same arrows, still, before the words, and the names keep the words.
-  for (const [re, dir] of [[/^Waiting on Agent \(/, "agent"], [/^Waiting on Customer \(/, "customer"]] as const) {
-    const b = filterButton(re);
-    await expect(b.locator(`[data-turn="${dir}"]`)).toHaveCount(1);
-    await expect(b.locator(`[data-turn="${dir}"] .wb-turn-glyph`)).toHaveCSS("animation-name", "none");
-    await expect(b.locator("[data-turn]")).toHaveAttribute("aria-hidden", "true");
-  }
-  await expect(page.getByRole("button", { name: /^Waiting on Agent \(\d+\)$/ })).toBeVisible();
 
   // Admin switch off: the arrows keep direction and colour but stop moving.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -269,7 +269,9 @@ test("Overdue: a chat waiting on the agent past the alert time gets the amber pi
   const w = (await chats()).filter((c) => c.waitingOn === "agent");
   expect(w.some((c) => c.waitLevel === "overdue" || c.waitLevel === "critical")).toBe(true);
   expect(w.length, "two or more chats wait on the agent for the reply-speed shot").toBeGreaterThanOrEqual(2);
-  await expect(inbox().getByText(/^Replies in \d+:\d{2}$/).first()).toBeVisible();
+  await expect(inbox().locator("[data-reply-speed]").first()).toHaveText(/^\(\d+:\d{2}\)/);
+  // The compact pill fits the 48 px face column, so the name does not move along.
+  expect((await pill.boundingBox())!.width).toBeLessThanOrEqual(48);
   await inbox().evaluate((el) => { el.scrollTop = 0; });
   await shot("inbox-reply-speed");
   await shot("inbox-overdue");
@@ -323,10 +325,6 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
   await expect(page.getByText("Chat Closed · No Response").first()).toBeVisible({ timeout: T });
   await expect(composer(page)).toBeDisabled();
   expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'chat.closed_no_response' AND target = ?", priyaId)[0].n).toBe(1);
-  // Ended Chats always show, whatever the filter says.
-  await filterButton(/^Waiting on Agent/).click();
-  await expect(ended.locator(`[data-chat-id="${priyaId}"]`)).toBeVisible();
-  await filterButton(/^All/).click();
   await ended.locator(`[data-chat-id="${priyaId}"]`).scrollIntoViewIfNeeded();
   await shot("closed-no-response");
 });

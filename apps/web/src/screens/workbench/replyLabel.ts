@@ -10,5 +10,5 @@ export const replyTime = (seconds: number): string => {
 
 export const REPLY_HINT = "Customer's average reply time over their last 3 replies";
 
-/** "Replies in 0:20" for the row's bottom line, or null when the customer has not replied yet. */
-export const replyText = (seconds: number | null | undefined): string | null => (seconds == null ? null : `Replies in ${replyTime(seconds)}`);
+/** "(0:20)" after the customer's name, or null when the customer has not replied yet. */
+export const replyBrief = (seconds: number | null | undefined): string | null => (seconds == null ? null : `(${replyTime(seconds)})`);
