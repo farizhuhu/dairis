@@ -90,7 +90,7 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "Customer mood: Neutral");
   await expect(row(page, NADIA).getByText("Neutral", { exact: true }), "no mood pill in inbox rows").toHaveCount(0);
   await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("data-mood", "Neutral");
-  expect(Math.round((await row(page, NADIA).locator("img[data-mood]").boundingBox())?.height ?? 0)).toBe(40);
+  expect(Math.round((await row(page, NADIA).locator("img[data-mood]").boundingBox())?.height ?? 0), "inbox faces are 30% bigger than the first 40 px").toBe(52);
   // The faces are the see-through copies, with no white tile behind them in the row (asked for on 8 Dec 2026).
   await expect(avatar()).toHaveAttribute("src", /05_Neutral[^/]*\.webp/);
   const tileBg = await row(page, NADIA).locator("[data-mood-tile]").evaluate((el) => getComputedStyle(el).backgroundColor);

@@ -28,7 +28,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Null emotion shows Neutral.
   - With `prefers-reduced-motion` it shows the still and swaps without a transition.
   - Alt text: `Customer mood: Concerned`. The mood pill beside it shows the same word.
-- **Inbox rows** show the same MoodAvatar in place of the initials circle (40 px high, sized by height only), with the same transition behaviour per chat. The demo owner asked for this on 7 Dec 2026.
+- **Inbox rows** show the same MoodAvatar in place of the initials circle, with the same transition behaviour per chat. The demo owner asked for this on 7 Dec 2026. Since 8 Dec 2026 the face is 52 px high (30% bigger), sized by height only; the tile is 59 px wide and centred, so it cuts off only the empty see-through sides and the row keeps its width.
   - On 8 Dec 2026 the demo owner asked for a new row layout. The mood pill is gone from inbox rows (the chat header pill stays), so the face carries the word in its alt text: `Customer mood: Concerned`.
   - Angry rows give the face tile the bold critical border, which blinks only while the admin blink setting is on, so the critical cue is not lost.
   - Layout: the face on the left with the wait timer centred under it; on the right the name and time, the last message, then one row with the channel pill and, right after it, the unread count badge; then the status line.

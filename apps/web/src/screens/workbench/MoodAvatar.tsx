@@ -17,7 +17,7 @@ const M = manifest as unknown as Manifest;
 const transitionMs = (from: Emotion, to: Emotion) => M.transitions[`${from}>${to}`]?.ms;
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** The customer mood face: 64 px in the chat header, 40 px in the inbox rows (`decorative` tile). Sized by height only. */
+/** The customer mood face: 64 px in the chat header, 52 px in the inbox rows (`decorative` tile). Sized by height only. */
 export function MoodAvatar({ chatId, emotion, height = 64, decorative = false, critical = false }: { chatId: string; emotion: string | null | undefined; height?: number; decorative?: boolean; critical?: boolean }) {
   const [frame, setFrame] = useState<MoodFrame>({ phase: "loop", mood: moodOf(emotion), still: reduced(), play: 0 });
   const machine = useRef<ReturnType<typeof createMoodMachine>>();
@@ -33,7 +33,8 @@ export function MoodAvatar({ chatId, emotion, height = 64, decorative = false, c
   const key = frame.phase === "transition" ? `t-${frame.play}` : `l-${frame.mood}`;
   const img = <img key={key} src={src} alt={`Customer mood: ${mood}`} data-mood={mood} data-phase={frame.phase} style={{ height, width: "auto", flex: "none", display: "block" }} />;
   // Rows: the face sits straight on the row, with no background (the demo owner asked for this on 8 Dec 2026).
+  // The tile is narrower than the image and centred, so only the empty see-through sides are cut off and the row keeps its width.
   // `critical` (Angry in the inbox) puts the bold critical border round it; it blinks only while the admin blink setting is on.
-  if (decorative) return <span className={critical ? "blink" : undefined} data-critical={critical ? "true" : undefined} data-mood-tile="" style={{ flex: "none", display: "inline-flex", background: "transparent", borderRadius: 10, overflow: "hidden", height, boxSizing: "content-box", border: critical ? "3px solid var(--status-critical-ink)" : "3px solid transparent" }}>{img}</span>;
+  if (decorative) return <span className={critical ? "blink" : undefined} data-critical={critical ? "true" : undefined} data-mood-tile="" style={{ flex: "none", display: "inline-flex", justifyContent: "center", width: Math.round(height * 1.14), background: "transparent", borderRadius: 10, overflow: "hidden", height, boxSizing: "content-box", border: critical ? "3px solid var(--status-critical-ink)" : "3px solid transparent" }}>{img}</span>;
   return img;
 }

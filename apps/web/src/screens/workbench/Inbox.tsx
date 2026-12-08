@@ -149,7 +149,7 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                     <button key={c.id} type="button" data-chat-id={c.id} aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
                       style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
                       <span style={{ flex: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                        <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={40} decorative critical={emotionTone(c.emotion) === "critical"} />
+                        <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={52} decorative critical={emotionTone(c.emotion) === "critical"} />
                         <WaitTimer c={c} on={on} />
                       </span>
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
