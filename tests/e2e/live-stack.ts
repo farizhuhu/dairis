@@ -22,7 +22,7 @@ const hashOf = (password: string) => {
   return `scrypt$${salt.toString("hex")}$${scryptSync(password, salt, 32, { N: 16384, r: 8, p: 1 }).toString("hex")}`;
 };
 
-const env = (hash: string): NodeJS.ProcessEnv => ({
+const env = (hash: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
   ...process.env,
   API_PORT: String(PORTS.api),
   SIM_PORT: String(PORTS.sim),
@@ -33,6 +33,8 @@ const env = (hash: string): NodeJS.ProcessEnv => ({
   // Test stacks never read the owner's .env (keys, Live sign-in, providers).
   DAIRIS_NO_DOTENV: "1",
   AI_PROVIDER_LIVE: "",
+  ANTHROPIC_API_KEY: "",
+  OPENAI_API_KEY: "",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
@@ -59,6 +61,7 @@ const env = (hash: string): NodeJS.ProcessEnv => ({
   NO_PROXY: "127.0.0.1,localhost",
   NETWORK_GUARD_LOG: GUARD,
   NODE_OPTIONS: `--import ${process.cwd()}/tests/support/network-guard.mjs`,
+  ...extra,
 });
 
 async function waitFor(url: string, ms = 60_000) {
@@ -72,9 +75,10 @@ async function waitFor(url: string, ms = 60_000) {
 
 export interface Stack { stop: () => void }
 
-export async function startStack(): Promise<Stack> {
+/** extra overrides the environment of every process (the gaps spec turns No Next Step on and sets LIVE_PERSONA_ORDER). */
+export async function startStack(extra: Record<string, string> = {}): Promise<Stack> {
   for (const f of [DB, `${DB}-wal`, `${DB}-shm`, GUARD]) rmSync(f, { force: true });
-  const e = env(hashOf(LIVE_PASSWORD));
+  const e = env(hashOf(LIVE_PASSWORD), extra);
   const reset = spawnSync("pnpm", ["-s", "db:reset"], { env: e, encoding: "utf8" });
   if (reset.status !== 0) throw new Error(`db:reset failed: ${reset.stderr}`);
   const procs: ChildProcess[] = [];

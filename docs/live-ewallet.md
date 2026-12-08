@@ -134,6 +134,12 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
   - Its message check keeps today's rules.
   - Tests and offline runs need no network.
 
+### Case Check, No Next Step and a fixed persona order
+
+- **Case Check.** `GET /v1/customers/{id}/journey` finds a Live customer's scenario from their chat (`findScenario`), so the card shows the persona's verdict, reasons and confidence. `caseCheckOf` also reads the persona's `caseCheck` for Live chats, so the button always matches what Open a New Case accepts. Open a New Case writes a simulated `DEMO-…` ticket to the local database only, and Agent Brief So Far lists it. Every Live verdict is `New Case`: a Live customer has no earlier case to link. `waiver_repeat` says why in its reasons: the second late fee waiver request in 4 months needs supervisor approval.
+- **No Next Step.** Every persona has a `nextStep` block (`mustMention`, `demoDraft`, `verified { label, text, source, insert }`) written from its own `facts` and KB articles only, and `liveScenario` puts it on step 0 and step 1. The check is **verified only, until given**: it runs only after Verify Identity has passed, and only until a sent reply has covered the next step (`nextStepGiven` in the chat state, audited `chat.next_step_given`). A reply sent with Send Anyway never counts. The Simulator is unchanged. `liveIssues` checks that every `insert` satisfies its own `mustMention`, that its `demoDraft` does not, that the insert makes no promise the message check would block, and that `source` cites one of the persona's own articles. Details: docs/next-step-audit-trail.md.
+- **`LIVE_PERSONA_ORDER`.** An optional comma-separated list of persona ids, for tests and filming. When set, Live arrivals take the Nth id for the Nth Live chat ever created (counted from the database, so a restart carries on), round and round, instead of the weighted pick. Unset keeps the weighted pick exactly. An unknown id stops the API at startup, naming the id and the known ids.
+
 ## 5. Tests
 
 ### Unit
@@ -158,6 +164,13 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
 - A Simulator sign-in in a second context still shows the Kirana chats only.
 - Nothing leaves this machine and the page throws no errors.
 - Screenshots (1366 x 768, deviceScaleFactor 2) to `<E2E_OUT_DIR>/live`: `01-login`, `02-inbox`, `03-chat`, `04-article`.
+
+### e2e (`tests/e2e/18-live-gaps.spec.ts`, the same live stack with `NEXT_STEP_CHECK=on` and `LIVE_PERSONA_ORDER=waiver_paylater,abusive_reload,scam_victim,inquiry_duitnow`)
+- Case Check shows the persona's verdict, and Open a New Case gives "Case DEMO-… Opened" with Agent Brief So Far listing it.
+- A reply with an unconfirmed promise is blocked, and Use Rewrite sends the rewrite.
+- No Next Step: not flagged before Verify Identity; after it the demoDraft is flagged, then Find Verified Details, Add to Reply and Send; the next incomplete reply is not flagged.
+- The abusive customer: Respectful Warning 1, Warning 2 with the supervisor alert, then the polite close under policy.
+- Screenshots to `<E2E_OUT_DIR>/live-gaps`.
 
 ## 6. Done means
 - `pnpm typecheck` shows 0 errors and `pnpm test` passes.

@@ -68,6 +68,12 @@ Both features show only what the system really did. The audit trail reads real `
   - It is 404 when the current step has no `nextStep`.
   - It writes audit `chat.next_step_details_retrieved` with `{ source, ruleVersion }`. The details are simulated case data, not masked fields, so this is not a reveal.
 
+### Live mode (Sutera Pay)
+- Every Live persona carries a `nextStep` block in `live-ewallet.yaml`, in the same shape as a Simulator step, from its own facts and KB articles only (`source` is "Sutera Pay policy KB-SP-nn"). `liveScenario` puts it on step 0 and step 1; a verified Live chat is on step 1.
+- **Verified only, until given.** The check runs in a Live chat only after Verify Identity has passed, and only until a sent reply has covered the next step. That is kept as `nextStepGiven` in the chat state and audited `chat.next_step_given`. A reply sent with Send Anyway never sets it, so the check keeps going. Before verification, and after it is given, there is no flag, the Draft Check row carries no `nextStep` field, and `nextStepDemoDraft` is null. A Simulator chat is always checked, as before.
+- Find Verified Details, Add to Reply, Send Anyway and their audit rows (`chat.next_step_details_retrieved`, `chat.next_step_flagged`, `chat.next_step_overridden`) work as in the Simulator.
+- `liveIssues` (in `packages/scenarios/src/live.ts`) fails the YAML load when a persona's `insert` misses its own `mustMention`, its `demoDraft` does not miss it, the insert makes a promise the message check would block, or the source cites an article the persona does not have.
+
 ### Setting
 - `DisplaySettings` (`GET` / `PUT /v1/settings`) gains `nextStepCheck: boolean`.
   - Default true. The env `NEXT_STEP_CHECK=off` makes the default false.

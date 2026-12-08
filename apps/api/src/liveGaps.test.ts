@@ -170,6 +170,19 @@ describe("No Next Step in Live", () => {
   });
 });
 
+describe("a blocked reply in Live", () => {
+  it("blocks an unconfirmed promise, offers a rewrite, and the rewrite passes the check so Use Rewrite can be sent", async () => {
+    const { live, a } = await arriveAs("waiver_paylater");
+    const blocked = (await post(`/v1/chats/${a.chatId}/messages`, { text: "I guarantee the late fee will be waived." }, live)).json();
+    expect(blocked.message).toBeNull();
+    expect(blocked.check).toMatchObject({ result: "blocked", reason: "unconfirmed_promise" });
+    const rewrite = blocked.check.rewrite as string;
+    expect((await post(`/v1/chats/${a.chatId}/messages/check`, { text: rewrite }, live)).json().check.result).toBe("passed");
+    const sent = (await post(`/v1/chats/${a.chatId}/messages`, { text: "ignored", useRewrite: true }, live)).json();
+    expect(sent.message.text).toBe(rewrite);
+  });
+});
+
 describe("a verified Live chat is on step 1", () => {
   it("keeps the suggested reply and the mood, and runs No Next Step there until a reply gives it", async () => {
     const { live, a, chat, persona } = await arriveAs("inquiry_duitnow", ON);

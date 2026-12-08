@@ -95,7 +95,8 @@ export class MockAirisModel implements AirisModel {
       case "message_check": {
         const text = (input as MessageCheckInput).text ?? "";
         const block = sc ? scriptedBlock(sc) : null;
-        const blocked = (block && norm(block.original) === norm(text)) || PROMISE.test(text);
+        // The Mock's own default rewrite says "can't promise", so it must pass its own check or Use Rewrite could never be sent.
+        const blocked = (block && norm(block.original) === norm(text)) || (PROMISE.test(text) && norm(text) !== norm(DEFAULTS.rewrite));
         if (!blocked && UNPROFESSIONAL.test(text)) return { output: { result: "blocked", reason: "unprofessional_language", rewrite: PROFESSIONAL_REWRITE }, confidence: 0.95 };
         if (!blocked) return { output: { result: "passed" }, confidence: 0.98 };
         return { output: { result: "blocked", reason: "unconfirmed_promise", rewrite: block?.rewrite ?? DEFAULTS.rewrite }, confidence: 0.96 };
