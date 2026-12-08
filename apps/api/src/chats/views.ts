@@ -8,7 +8,7 @@ import { consolidationOn } from "../replies/context.js";
 import { accountHintsFor, detailInquiries } from "../airis/inquiries.js";
 import { demoDraftOf } from "../articulator/service.js";
 import { readChatTiming } from "./timing.js";
-import { computeWait, customerReplySecOf, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
+import { computeWait, customerReplySecOf, isCustomerFacing, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
 type Summary = z.infer<typeof ChatSummary>;
 type Detail = z.infer<typeof ChatDetail>;
@@ -158,7 +158,7 @@ export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date(
     ...toSummary(db, row.chat, row.c.nameMasked, viewEnv(ctx, now)),
     verified: row.chat.verified,
     customer: { id: row.c.id, nameMasked: row.c.nameMasked, nricMasked: row.c.nricMasked, phoneMasked: row.c.phoneMasked, account: row.c.account },
-    messages: msgs.map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text), inquiry: m.inquiry ?? null, accountHint: hints.get(m.id) ?? null, readerVerdict: m.sender === "agent" ? (art.verdicts[m.id] ?? null) : null, articulatorHint: m.sender === "customer" ? (art.hints[m.id] ?? null) : null })),
+    messages: msgs.map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text), inquiry: m.inquiry ?? null, accountHint: hints.get(m.id) ?? null, readerVerdict: m.sender === "agent" ? (art.verdicts[m.id] ?? null) : null, articulatorHint: m.sender === "customer" ? (art.hints[m.id] ?? null) : null, customerFacing: isCustomerFacing({ sender: m.sender, tag: m.tag ?? null, sentAt: m.sentAt }) })),
     ...detailInquiries(ctx, row.chat),
     customerQuiet: stateOf(row.chat).quiet,
     anotherAccountDemo: !!ctx.scenarios.chats.find((s) => s.id === row.chat.scenarioId)?.anotherAccount,

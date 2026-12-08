@@ -186,6 +186,12 @@ test("Nadia: a different owner's account needs authorisation first, then checks,
   const verify = airis(page).getByRole("region", { name: "Inquiry 2 · Verify First" });
   await expect(verify).toBeVisible({ timeout: 60_000 });
   await expect(chip(2)).toHaveAccessibleName(/Verify$/);
+  // The Airis notes about the authorisation were for the agent only, so they sit in the middle, on neither side of the conversation
+  const note = thread(page).locator('[data-airis-message="note"]').filter({ hasText: "Authorisation Requested" });
+  await expect(note).toBeVisible({ timeout: T });
+  const lane = (await thread(page).boundingBox())!;
+  const box = (await note.boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - (lane.x + lane.width / 2)), "the note is centred").toBeLessThan(20);
   await shot("09-authorised");
   await verify.getByRole("button", { name: "Verify Identity" }).click();
   await expect(airis(page).getByRole("region", { name: "Inquiry 2 · Verified" })).toContainText("3 of 3", { timeout: 60_000 });

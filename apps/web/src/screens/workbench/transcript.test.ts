@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessageT } from "../../api/types";
 import { buildTranscript, verificationCardChip } from "./transcript";
 
-const m = (id: string, sender: ChatMessageT["sender"], text: string, verificationCheck?: string): ChatMessageT => ({ id, sender, text, tag: null, sentAt: "2026-12-02T10:00:00Z", verificationCheck: verificationCheck ?? null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null });
+const m = (id: string, sender: ChatMessageT["sender"], text: string, verificationCheck?: string): ChatMessageT => ({ id, sender, text, tag: null, sentAt: "2026-12-02T10:00:00Z", verificationCheck: verificationCheck ?? null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null, customerFacing: true });
 
 describe("buildTranscript", () => {
   it("groups consecutive verification answers into one entry and never keeps their text", () => {

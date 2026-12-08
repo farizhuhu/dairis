@@ -348,8 +348,12 @@ describe("a different owner's account", () => {
     expect(p.inquiry).toMatchObject({ authorisation: "requested", nextAction: null });
     const note = (await h.chat(NADIA)).messages.at(-1)!;
     expect(h.messageCount(NADIA)).toBe(customerFacing + 1);
-    expect(note).toMatchObject({ sender: "airis", inquiry: 2 });
+    expect(note).toMatchObject({ sender: "airis", inquiry: 2, customerFacing: false });
     expect(note.tag).not.toMatch(/^Airis to Customer/);
+    // the transcript puts company-side messages on the right: the Airis greeting reached the customer, the note did not
+    const msgs = (await h.chat(NADIA)).messages;
+    expect(msgs.find((m) => m.tag?.startsWith("Airis to Customer · Pulse Check Greeting"))).toMatchObject({ sender: "airis", customerFacing: true });
+    expect(msgs.filter((m) => m.sender !== "airis").every((m) => m.customerFacing)).toBe(true);
     expect(note.text).toContain("+60 16-••• 5521");
     expect(h.app.ctx.db.select().from(schema.waServiceMessages).all().some((m) => m.text === note.text)).toBe(false);
     expect(h.audits("chat.inquiry_authorisation_requested")).toHaveLength(1);

@@ -109,8 +109,11 @@ function Entry({ e, customerName, agentName, verification, inquiries, onLookUp, 
     );
   }
   if (e.kind === "airis") {
+    // A message Airis sent to the customer is company-side, so it sits on the right with the agent's replies. An Airis note for the
+    // agent only (customerFacing false, from the API) sits in the middle: neither side of the conversation sent it.
+    const toCustomer = m.customerFacing;
     return (
-      <div style={{ alignSelf: "flex-start", width: "min(86%, 560px)", background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 14, padding: "9px 14px" }}>
+      <div data-airis-message={toCustomer ? "customer" : "note"} style={{ alignSelf: toCustomer ? "flex-end" : "center", width: toCustomer ? "min(80%, 560px)" : "min(86%, 560px)", background: "var(--airis-card)", border: `1.5px ${toCustomer ? "solid" : "dashed"} var(--purple-200)`, borderRadius: 14, padding: "9px 14px" }}>
         <span style={{ fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6, marginBottom: 3, color: "var(--status-info-ink)" }}>
           <Sparkle /> <span>Airis</span>{m.tag && <span style={{ fontWeight: 600, ...small }}>· {m.tag}</span>}
           <span style={{ marginLeft: "auto", fontWeight: 600, ...small }}>{time}</span>

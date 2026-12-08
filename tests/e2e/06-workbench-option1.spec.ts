@@ -81,6 +81,12 @@ test("Conversation header, collapsed Customer Details and speaker attribution", 
   // Airis speaks, labelled Airis with its tag
   await expect(thread(page).getByText("Airis", { exact: true }).first()).toBeVisible();
   await expect(thread(page).getByText(/Pulse Check Greeting/).first()).toBeVisible();
+  // Airis's greeting went to the customer, so it sits on the company side (right), level with the agent's replies, not the customer's
+  const greeting = thread(page).locator('[data-airis-message="customer"]').filter({ hasText: "Pulse Check Greeting" }).first();
+  const lane = (await thread(page).boundingBox())!;
+  const box = (await greeting.boundingBox())!;
+  expect(lane.x + lane.width - (box.x + box.width), "the greeting hugs the right edge").toBeLessThan(40);
+  expect(box.x - lane.x, "and leaves the customer's left side clear").toBeGreaterThan(80);
   // The customer replies; the first message of the run carries the masked name label
   await expect(thread(page).getByText("Yes, I’m here.")).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(NADIA).first()).toBeVisible();

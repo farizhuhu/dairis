@@ -199,6 +199,11 @@ export const ChatMessage = z.object({
   readerVerdict: z.lazy(() => ReaderVerdict).nullable().default(null),
   /** Articulator AI: on a customer message that shows confusion, the hint under it. Computed by the API. */
   articulatorHint: z.lazy(() => ArticulatorHint).nullable().default(null),
+  /**
+   * Whether the customer saw this message: the customer's own, every agent message, and Airis messages to the customer (greeting,
+   * reminders, warnings). False only for an Airis note written for the agent. The transcript puts company-side messages on the right.
+   */
+  customerFacing: z.boolean().default(true),
 });
 
 /** One inbox row. Customer fields are masked; full values only leave through POST /v1/chats/{id}/reveal. */

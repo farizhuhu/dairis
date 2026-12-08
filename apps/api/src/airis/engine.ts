@@ -568,7 +568,7 @@ export class Engine {
       if (!rc) {
         // Queue off: the reply goes out at once.
         const m = await this.postAgent(chatId, text, null, now, useRewrite ? "rewrite" : style ? "adjusted" : "plain");
-        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null };
+        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null, customerFacing: true };
         this.audit(actor, "chat.message_sent", chatId, { messageId: message.id, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
         return SendMessageResponse.parse({ message, check, consolidation: { status: "sent", rule: null, title: null, text: null, hold: null, delivered: [message] } });
       }
@@ -597,7 +597,7 @@ export class Engine {
     const m = postMessage(this.ctx, chatId, "agent", text, finalTag, "passed", now.toISOString());
     if (confuse) patchArticulator(this.ctx.db, chatId, () => ({ confused: true, pendingConfusion: { messageId: m.id } }));
     if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
-    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null };
+    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null, customerFacing: true };
   }
 
   private agentName(agentId: string | null) {
