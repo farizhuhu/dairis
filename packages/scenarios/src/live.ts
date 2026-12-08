@@ -30,7 +30,7 @@ export const LivePersona = z.object({
 export type LivePersona = z.infer<typeof LivePersona>;
 
 export const LiveFile = z.object({
-  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string() }),
+  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10) }),
   names: z.array(z.object({ group: z.string(), given: z.array(z.string().min(1)).min(1), family: z.array(z.string().length(1)).min(1) })).min(1),
   personas: z.array(LivePersona).min(1),
 });
@@ -166,7 +166,8 @@ const TOKENS = ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: ph
 
 /**
  * The scripted-chat shape the step engine reads, built for one Live customer. There is one step with the customer's opener, and the three
- * identity answers sit as tokens in a second step so Airis can verify them like in Simulator mode. No script reads it for chat text.
+ * identity answers sit as tokens in a second step so Airis can verify them like in Simulator mode. The first step offers the agent
+ * Verify Identity, and the second posts the brand's verifyQuestion from live-ewallet.yaml. No script reads it for any other chat text.
  */
 export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: LiveIdentity): ChatScenario {
   return {
@@ -197,8 +198,8 @@ export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: L
     caseCheck: p.caseCheck,
     surveyOnClose: { status: "Not Sent", tone: "neutral", explanation: "Caira surveys are not part of Live mode yet." },
     steps: [
-      { step: 0, trigger: "chat_assigned", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "" },
-      { step: 1, trigger: "agent_action", customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: {}, api: "" },
+      { step: 0, trigger: "chat_assigned", nextAgentAction: "Verify Identity", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "" },
+      { step: 1, trigger: "agent_action", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: {}, api: "" },
     ],
   };
 }

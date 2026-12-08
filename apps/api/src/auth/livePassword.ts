@@ -8,9 +8,12 @@ export function hashPassword(password: string, salt: Buffer = randomBytes(16)): 
   return `scrypt$${salt.toString("hex")}$${scryptSync(password, salt, KEYLEN, PARAMS).toString("hex")}`;
 }
 
-/** True when the password matches the stored hash. A malformed hash never matches. The comparison is constant time. */
+/**
+ * True when the password matches the stored hash. A malformed hash never matches. The comparison is constant time.
+ * Also accepts scrypt:<saltHex>:<hashHex>, for hosts (Dokploy, Docker Compose) that read `$` in an env value as a variable.
+ */
 export function verifyPassword(password: string, stored: string | undefined): boolean {
-  const [scheme, saltHex, hashHex] = (stored ?? "").split("$");
+  const [scheme, saltHex, hashHex] = (stored ?? "").split(/[$:]/);
   if (scheme !== "scrypt" || !/^[0-9a-f]+$/i.test(saltHex ?? "") || !/^[0-9a-f]+$/i.test(hashHex ?? "")) return false;
   const want = Buffer.from(hashHex, "hex");
   if (want.length !== KEYLEN) return false;
