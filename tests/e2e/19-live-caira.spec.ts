@@ -70,6 +70,7 @@ test("Closing a chat as Resolved shows the Survey On Close card, Sent by Email, 
   await expect(card).toContainText("Sent by Email", { timeout: T });
   await expect(card).toContainText(live.brand.survey.sent);
   await expect(airis(page).getByText("Chat Closed · Resolved", { exact: true })).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/01-survey-on-close.png`, animations: "disabled" });
 });
 

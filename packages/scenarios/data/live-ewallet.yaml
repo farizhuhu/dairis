@@ -14,13 +14,13 @@ brand:
     notResolved: Chat Closed · Not Resolved
     abusePolicy: Chat Closed by Airis · Abuse Policy
   # Caira's survey in Live. Its own sender address keeps the Live mailbox apart from the Simulator one (a fictional .demo domain).
-  # ask: first line is the subject ({case} is the ticket id, which is how a reply is matched), then a blank line and the body ({first} is the customer's first name).
+  # ask: first line is the subject ({case} is the ticket id, which is how a reply is matched), then a blank line and the body. No {first}: a Live name is masked down to its first letter, so the greeting uses no name.
   survey:
     from: caira-survey@suterapay.demo
     ask: |-
       Subject: How did we do? (Case {case})
 
-      Hi {first}, thank you for contacting Sutera Pay Care. Your case is now closed. Reply to this email with a score from 1 (poor) to 5 (excellent) and tell us why in your own words.
+      Hello, thank you for contacting Sutera Pay Care. Your case is now closed. Reply to this email with a score from 1 (poor) to 5 (excellent) and tell us why in your own words.
     heldReason: Held. The case is still open, so Caira sends no survey yet. The survey goes out when the case is resolved.
     sent: Case resolved, so Caira emailed the Sutera Pay survey to the customer. Caira reads the reply from the Live survey mailbox and links the score and comments to this case.
 

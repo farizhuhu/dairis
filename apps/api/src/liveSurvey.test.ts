@@ -92,6 +92,8 @@ describe("closing a Live chat", () => {
     expect(mail.To[0].Address).toMatch(/@customers\.kirana\.demo$/);
     expect(mail.Subject).toBe(`How did we do? (Case ${closed.ticketId})`);
     expect(mail.Text).toContain("thank you for contacting Sutera Pay Care");
+    // A Live name is masked down to its first letter, so the greeting carries no name and no mask dots.
+    expect(mail.Text).not.toContain("•");
     expect(mail.Text).toContain("score from 1 (poor) to 5 (excellent)");
     expect(mail.Text).not.toMatch(/kirana mobile/i);
     expect(auditRows("survey.sent").map((r) => r.target)).toEqual([closed.survey.surveyId]);
@@ -100,7 +102,7 @@ describe("closing a Live chat", () => {
     // The topic reads from the persona, not "General Enquiry".
     const item = SurveyItem.parse((await get(`/v1/surveys/${closed.survey.surveyId}`, live)).json());
     expect(item).toMatchObject({ topic: `${persona("inquiry_limit").label} · WhatsApp`, status: "sent", statusLabel: "Sent · Awaiting Reply" });
-    expect(item.email?.body).toContain("Hi ");
+    expect(item.email?.body).toMatch(/^Hello, /);
   });
 
   it("holds the survey while the case is open, with the Live reason and no email", async () => {

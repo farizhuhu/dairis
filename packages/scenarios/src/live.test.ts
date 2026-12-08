@@ -60,7 +60,7 @@ describe("Live mode data (Sutera Pay, fictional)", () => {
     expect(survey.from).toBe("caira-survey@suterapay.demo");
     expect(survey.from).not.toBe("caira-survey@kirana.demo");
     expect(survey.ask).toMatch(/^Subject: .*\{case\}/);
-    expect(survey.ask).toContain("{first}");
+    expect(survey.ask).not.toContain("{first}"); // a Live name is masked down to its first letter, so the greeting uses none
     expect(survey.ask).toContain("Sutera Pay");
     expect(`${survey.ask} ${survey.heldReason} ${survey.sent}`).not.toMatch(/kirana/i);
     expect(liveIssues(s.live, s.kb)).toEqual([]);
