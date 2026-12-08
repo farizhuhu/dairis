@@ -17,7 +17,7 @@ const M = manifest as unknown as Manifest;
 const transitionMs = (from: Emotion, to: Emotion) => M.transitions[`${from}>${to}`]?.ms;
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** The customer mood face: 64 px in the chat header, 52 px in the inbox rows (`decorative` tile). Sized by height only. */
+/** The customer mood face: 86 px in the chat header (64 px by default), 52 px in the inbox rows (`decorative` tile). Sized by height only. */
 export function MoodAvatar({ chatId, emotion, height = 64, decorative = false, critical = false }: { chatId: string; emotion: string | null | undefined; height?: number; decorative?: boolean; critical?: boolean }) {
   const [frame, setFrame] = useState<MoodFrame>({ phase: "loop", mood: moodOf(emotion), still: reduced(), play: 0 });
   const machine = useRef<ReturnType<typeof createMoodMachine>>();

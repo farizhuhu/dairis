@@ -44,6 +44,11 @@ export const mmss = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60
 const secondsSince = (iso: string, now: number) => Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
 /** The face column: the 42 px face tile plus its 3 px border each side. Fixed, so every name starts at the same place. */
 const FACE_COL = 48;
+/** The inbox face is 52 px tall. The drawn face starts 29.6% down its picture (40 of 135 px in every mood still), so the row lifts it by that much, less the name's own top space, to put the face level with the name. */
+const FACE_H = 52;
+const FACE_LIFT = -Math.round(FACE_H * (40 / 135)) + 2;
+/** The channel pill's height (StatusPill: 20 px line plus 2 px above and below); the unread badge matches it. */
+const PILL_H = 24;
 const secondsUntil = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
 
 function useNow() {
@@ -120,29 +125,31 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
                   const sub = on ? "#F2F0FF" : "var(--on-chrome-2)";
                   return (
                     <button key={c.id} type="button" data-chat-id={c.id} aria-pressed={on} onClick={() => onSelect(c.id)} className={on ? "wb-row wb-row-on" : "wb-row"}
-                      style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
-                      <span style={{ flex: "none", width: FACE_COL, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                        <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={52} decorative critical={emotionTone(c.emotion) === "critical"} />
-                        <WaitTimer c={c} on={on} />
+                      style={{ width: "100%", textAlign: "left", border: 0, borderBottom: "1px solid var(--chrome-line)", padding: "11px 14px", display: "grid", gridTemplateColumns: `${FACE_COL}px minmax(0, 1fr)`, columnGap: 10, rowGap: 5, alignItems: "start", fontSize: 14, background: on ? "var(--purple)" : "transparent", color: "var(--on-chrome)" }}>
+                      {/* Rows 1-2: the face, lifted by its see-through top so the drawn face starts level with the name. */}
+                      <span style={{ gridColumn: 1, gridRow: "1 / span 2", display: "flex", justifyContent: "center", marginTop: FACE_LIFT }}>
+                        <MoodAvatar key={c.id} chatId={c.id} emotion={c.emotion} height={FACE_H} decorative critical={emotionTone(c.emotion) === "critical"} />
                       </span>
-                      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-                        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
-                            <TurnArrow waitingOn={c.waitingOn} setByAgent={!!c.waitingSetAt} />
-                            <strong style={{ fontSize: 16, color: "#fff", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.customerName}</strong>
-                            {replyBrief(c.customerReplySec) && <span data-reply-speed title={REPLY_HINT} style={{ flex: "none", whiteSpace: "nowrap", fontSize: 13, color: on ? "#F2F0FF" : "var(--on-chrome-2)", fontVariantNumeric: "tabular-nums" }}>{replyBrief(c.customerReplySec)}<span className="sr-only"> average reply time</span></span>}
+                      <span style={{ gridColumn: 2, gridRow: 1, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 }}>
+                        <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                          <TurnArrow waitingOn={c.waitingOn} setByAgent={!!c.waitingSetAt} />
+                          <strong style={{ fontSize: 16, color: "#fff", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.customerName}</strong>
+                          {replyBrief(c.customerReplySec) && <span data-reply-speed title={REPLY_HINT} style={{ flex: "none", whiteSpace: "nowrap", fontSize: 13, color: on ? "#F2F0FF" : "var(--on-chrome-2)", fontVariantNumeric: "tabular-nums" }}>{replyBrief(c.customerReplySec)}<span className="sr-only"> average reply time</span></span>}
+                        </span>
+                        <span data-row-time style={{ flex: "none", whiteSpace: "nowrap", fontSize: 12.5, color: on ? "#F2F0FF" : "var(--on-chrome-3)", fontVariantNumeric: "tabular-nums" }}>{timeLabel(c.lastMessage ? c.lastMessage.sentAt : c.createdAt)}</span>
+                      </span>
+                      <span style={{ gridColumn: 2, gridRow: 2, minWidth: 0, color: sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.lastMessage?.text ?? ""}</span>
+                      {/* Row 3: the wait timer shares the channel pill's line, so the two are centred on each other. */}
+                      <span style={{ gridColumn: 1, gridRow: 3, alignSelf: "center", justifySelf: "center" }}><WaitTimer c={c} on={on} /></span>
+                      <span style={{ gridColumn: 2, gridRow: 3, display: "flex", gap: 6, flexWrap: "nowrap", alignItems: "center" }}>
+                        <StatusPill tone="neutral"><ChannelIcon channel={c.channel} size={12} />{channelName(c.channel)}</StatusPill>
+                        {c.unread > 0 && (
+                          <span data-unread title={`${c.unread} unread`} style={{ boxSizing: "border-box", minWidth: PILL_H, height: PILL_H, borderRadius: 999, background: "#fff", color: "#3B2A99", fontWeight: 700, fontSize: 13, lineHeight: "20px", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 8px" }}>
+                            {c.unread}<span className="sr-only"> unread</span>
                           </span>
-                          <span data-row-time style={{ flex: "none", whiteSpace: "nowrap", fontSize: 12.5, color: on ? "#F2F0FF" : "var(--on-chrome-3)", fontVariantNumeric: "tabular-nums" }}>{timeLabel(c.lastMessage ? c.lastMessage.sentAt : c.createdAt)}</span>
-                        </span>
-                        <span style={{ color: sub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.lastMessage?.text ?? ""}</span>
-                        <span style={{ display: "flex", gap: 6, flexWrap: "nowrap", alignItems: "center" }}>
-                          <StatusPill tone="neutral"><ChannelIcon channel={c.channel} size={12} />{channelName(c.channel)}</StatusPill>
-                          {c.unread > 0 && (
-                            <span data-unread title={`${c.unread} unread`} style={{ minWidth: 22, height: 22, borderRadius: 999, background: "#fff", color: "#3B2A99", fontWeight: 700, fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 7px" }}>
-                              {c.unread}<span className="sr-only"> unread</span>
-                            </span>
-                          )}
-                        </span>
+                        )}
+                      </span>
+                      <span style={{ gridColumn: 2, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                         <WaitStatus c={c} on={on} />
                         {meta && <span style={{ background: on ? "rgba(255,255,255,0.18)" : "var(--chrome-3)", color: on ? "#fff" : "var(--on-chrome-2)", borderRadius: 9, padding: "5px 10px", fontSize: 13 }}>{meta}</span>}
                       </span>

@@ -263,7 +263,8 @@ export function Conversation(props: {
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "var(--surface-convo)" }}>
       <div style={{ flex: "none", padding: "10px 16px", background: "#fff", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 12 }}>
-        <MoodAvatar key={detail.id} chatId={detail.id} emotion={p?.emotion ?? detail.emotion} />
+        {/* 35% bigger than the first 64 px (asked for on 8 Dec 2026). The picture's see-through top and bottom overlap the header's padding, so the header keeps its height. */}
+        <span style={{ flex: "none", display: "inline-flex", marginBlock: -11 }}><MoodAvatar key={detail.id} chatId={detail.id} emotion={p?.emotion ?? detail.emotion} height={86} /></span>
         <span style={{ flex: "0 1 auto", minWidth: 130, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
           <span style={{ fontSize: 19, lineHeight: "24px" }}>
             <RevealButton chatId={detail.id} field="name" masked={detail.customer.nameMasked} label="customer name" revealed={revealed} onReveal={onReveal} size={19} />

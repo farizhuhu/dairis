@@ -84,7 +84,7 @@ test("Mood: Nadia starts Neutral and moves to Concerned on her price question, i
   await expect(avatar()).toHaveAttribute("alt", "Customer mood: Neutral", { timeout: T });
   await expect(header().getByText("Neutral", { exact: true }).first()).toBeVisible();
   const box = await avatar().boundingBox();
-  expect(Math.round(box?.height ?? 0)).toBe(64);
+  expect(Math.round(box?.height ?? 0), "the header face is 35% bigger than the first 64 px").toBe(86);
   // The inbox row shows the face too. It has no mood pill any more, so the face carries the word in its alt text.
   await expect(row(page, NADIA).locator("img[data-mood]")).toHaveAttribute("alt", "Customer mood: Neutral");
   await expect(row(page, NADIA).getByText("Neutral", { exact: true }), "no mood pill in inbox rows").toHaveCount(0);
@@ -161,6 +161,9 @@ test("Order and layout: no filter buttons, overdue chats lead, then the fastest 
       const timer = (await r.locator("[data-wait-timer]").boundingBox())!;
       expect(timer.y, "timer under the face").toBeGreaterThanOrEqual(face.y + face.height - 1);
       expect(Math.abs(timer.x + timer.width / 2 - (face.x + face.width / 2)), "timer centred on the face").toBeLessThan(4);
+      // The timer shares the channel pill's line: their middles are level.
+      const pill = (await r.getByText(/^(WhatsApp|Email|Live Chat|Voice|Facebook|Self-Service)$/).first().boundingBox())!;
+      expect(Math.abs(timer.y + timer.height / 2 - (pill.y + pill.height / 2)), "timer level with the channel pill").toBeLessThan(1.5);
       await expect(r.getByRole("img", { name: "Waiting on you", exact: true })).toHaveCount(1);
       await expect(r.locator("[data-wait]"), "no bottom line on waiting-on-you rows; the arrow says whose turn it is").toHaveCount(0);
     }
@@ -177,6 +180,19 @@ test("Order and layout: no filter buttons, overdue chats lead, then the fastest 
       const arrow = (await r.locator("[data-turn]").boundingBox())!;
       expect(arrow.x + arrow.width, `arrow before the name on ${c.customerName}`).toBeLessThanOrEqual(name.x + 1);
       expect(Math.abs(arrow.y + arrow.height / 2 - (name.y + name.height / 2)), "arrow level with the name").toBeLessThan(3);
+    }
+    // The drawn face (40 of 135 px down its picture) starts level with the top of the name's capitals, about 5 px into its line.
+    {
+      const img = (await r.locator("img[data-mood]").boundingBox())!;
+      const nameBox = (await r.locator("strong").boundingBox())!;
+      expect(Math.abs(img.y + (img.height * 40) / 135 - (nameBox.y + 5)), `face level with the name on ${c.customerName}`).toBeLessThan(2);
+    }
+    // The unread badge is exactly as tall as the channel pill beside it.
+    if (c.unread > 0) {
+      const badge = (await r.locator("[data-unread]").boundingBox())!;
+      const pill = (await r.locator("[data-unread]").locator("xpath=preceding-sibling::span[1]").boundingBox())!;
+      expect(Math.abs(badge.height - pill.height), "the unread badge matches the channel pill's height").toBeLessThan(0.5);
+      expect(Math.abs(badge.y + badge.height / 2 - (pill.y + pill.height / 2))).toBeLessThan(0.5);
     }
     const speed = r.locator("[data-reply-speed]");
     await expect(speed).toHaveCount(c.customerReplySec == null ? 0 : 1);
