@@ -1,6 +1,6 @@
 # Airis with Daisy Demo: Build Plan
 
-7 December 2026 · Chiew Sin Kwang · Living copy: [Claude Doc](https://claude.ai/artifact/1EU6nynPFr2G4ctxnuVruF)
+8 December 2026 · Chiew Sin Kwang · Living copy: [Claude Doc](https://claude.ai/artifact/1EU6nynPFr2G4ctxnuVruF)
 
 ## Status
 
@@ -15,6 +15,20 @@
 | 6 | Quality and ROI | Done |
 | 7 | Real model and free text | Built against fake Claude and OpenAI servers (needs a real key to verify live) |
 | 8 | Demo hardening | Done: 23 acceptance tests green three runs in a row, offline check, `pnpm demo`, backup video (re-record on the demo laptop with real Mailpit) |
+| After 8 | Workbench redesign (Option 1) | Done: split inbox, dark header, blocked draft flow, open case and Airis column. See `README.md` (design notes) |
+| After 8 | Gold Cases and Playbooks | Done: Gold Case library and review, Playbooks, Agent Brief in the Airis column. See `docs/gold-cases.md` |
+| After 8 | WhatsApp reply consolidation and send pause | Done: quick follow-ups held and sent as one message, WhatsApp Cost tab, Message Sent and Send pause. See `docs/reply-consolidation.md`, `docs/send-pause.md` |
+| After 8 | Multiple inquiries and Find an Account | Done: several inquiries in one chat, each with its own checks. See `docs/multi-inquiry.md` |
+| After 8 | Articulator and the Articulate button | Done: writes for the customer, reader card, draft check, and an on-demand rewrite in Simulator and Live. See `docs/articulator.md`, `docs/articulate-button.md` |
+| After 8 | Waiting for Agent / Waiting for Customer switch | Done: one toggle beside Send. See `docs/waiting-switch.md` |
+| After 8 | Inbox reminders and moods | Done: nine moods, waiting filters, reminders, auto-close and realistic reply times. See `docs/inbox-reminders-moods.md`, `docs/realistic-replies.md` |
+| After 8 | No Next Step check and chat Audit Trail | Done: Airis asks for a next step before close; each chat has an Audit Trail. See `docs/next-step-audit-trail.md` |
+| After 8 | Live mode | Done: Sutera Pay AI customers, Live sign-in, knowledge base, Kept Warm messages, Live customers chase the agent. See `docs/live-ewallet.md` |
+| After 8 | Live gaps | Done: Case Check, No Next Step, Live tests and `pnpm live:smoke`. See `docs/live-ewallet.md` |
+| After 8 | Hosted deploy on Dokploy | Done: one container behind a Cloudflare Tunnel. See `docs/DEPLOY.md` |
+| After 8 | Caira surveys for Live | In progress: a Live chat that closes gets a Sutera Pay survey by email; the AI customer replies, Caira reads the reply, and a low score starts an Airis evaluation; the Caira screen opens in Live and shows Live surveys only |
+
+Phases 0 to 8 are the original plan and stay as written. Phase 7 is still verified only against fake servers until `pnpm live:smoke` runs once with a real key (see Open Items).
 
 ## Decisions and Scope
 
@@ -22,26 +36,27 @@ Build the Airis with Daisy demo as a fresh TypeScript repo (`skchiew-bot/dairis`
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Where it runs | Localhost, one laptop, Docker Desktop for Mailpit | No cloud approval needed; the same containers move to any cloud later |
+| Where it runs | Localhost, one laptop, Docker Desktop for Mailpit. This is the primary judged path | No cloud approval needed; the same containers move to any cloud later |
+| Hosted demo | One container on Dokploy behind a Cloudflare Tunnel, Mailpit inside it (see `docs/DEPLOY.md`). A secondary path | Lets judges try it from a browser; the laptop stays the path that works with Wi-Fi off |
 | Data | Simulated only: fictional Malaysian customers, scripted scenarios | Live Daisy, WhatsApp and ticketing need approval; the demo must never reach a real record |
 | Codebase | New repo, not the Daisy codebase | Keeps production code and approvals out of scope; the API contract mirrors Daisy's so it can be pointed at Daisy later |
 | Language and stack | TypeScript end to end: React + Vite web app, Fastify API, SQLite through Drizzle ORM | One language for Claude Code; SQLite needs no install and swaps to Postgres later |
 | Live updates | Server-Sent Events from API to browser | Simpler than WebSockets for one-way events; agent actions stay plain REST |
 | Email for Caira | Mailpit in Docker: real SMTP send, real mailbox read | The survey loop actually sends and reads email, locally |
 | AI | Provider interface with three adapters: Mock (default), OpenAI, Anthropic | Mock keeps the demo working offline; a key in `.env` switches to a real model |
-| Sign-in | Demo sign-in as Chiew, with the Simulator and Live Production choice | Live Production stays disabled until approved |
+| Sign-in | Demo sign-in as Chiew, with the Simulator and Live Production choice | Live Production was approved by the owner. It is switched on only by environment variables (`LIVE_PRODUCTION_ENABLED`, `LIVE_USERNAME`, `LIVE_PASSWORD_HASH`) and stays off by default (sign-in returns 403) |
 
 **In scope:** every screen in the mock-up (Login, Agent Workbench, Caira Survey Insights, Quality and ROI) and every feature in the APICTA submission, driven by a real API, database, event stream and simulator.
 
-**Out of scope:** connections to live Daisy, Meta WhatsApp, the ticketing system and real customer data; multi-tenancy; cloud deployment; load beyond one demo session.
+**Out of scope:** connections to live Daisy, Meta WhatsApp, the ticketing system and real customer data; multi-tenancy; load beyond one demo session. Live Production is still a simulation: its Sutera Pay customers are played by the model and every record is fictional. A hosted demo now exists (see Decisions) but only as a secondary path.
 
-**Effort estimate:** about 6 to 8 working days for one developer directing Claude Code. This is an estimate, not a measured figure.
+**Effort estimate:** about 6 to 8 working days for one developer directing Claude Code, for Phases 0 to 8. This is an estimate, not a measured figure. The work after Phase 8 was not estimated.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-  web["Web App · React + Vite · :5173<br/>Login · Agent Workbench · Caira Survey Insights · Quality and ROI"]
+  web["Web App · React + Vite · :5173<br/>Login · Agent Workbench · Gold Cases · Caira Survey Insights · Quality and ROI"]
   subgraph api["Airis API · Fastify · :4000"]
     chats["Chats and Routing<br/>slots, Pulse Check, verify"]
     live["Airis Live Checks<br/>message check, abuse policy"]
@@ -72,12 +87,18 @@ The web app only talks to the Airis API; everything else talks through the API, 
 | Mailpit SMTP and UI | 1025, 8025 | `docker compose up -d` |
 | SQLite | `./data/airis.db` | `pnpm db:reset` |
 
+**Two worlds.** The telco world (Kirana Mobile, scripted, Simulator sign-in) and the ewallet world (Sutera Pay, played by the model, Live sign-in) are separate. Each chat, route and event stream serves only the session's world, and slots are counted per world. Details are in `docs/live-ewallet.md`.
+
+**Hosted demo.** The Dockerfile builds one image that runs the web app (served by the API on port 4000), the API, the simulator and Mailpit. Mailpit listens inside the container only. See `docs/DEPLOY.md`; `docker-compose.deploy.yml` runs Mailpit as its own service instead.
+
 ## Repository Layout
 
 ```text
 dairis/
   CLAUDE.md                  rules for Claude Code
-  docker-compose.yml         Mailpit
+  docker-compose.yml         Mailpit (local)
+  docker-compose.deploy.yml  hosted demo with Mailpit as its own service
+  Dockerfile                 one-container hosted demo
   .env.example               ports, AI provider and keys, SMTP, simulator timing
   apps/
     web/                     React + Vite; src/brand holds tokens and logo files
@@ -90,12 +111,13 @@ dairis/
   docs/
     BUILD_PLAN.md            this file
     reference/               the four canvas screens
+    *.md                     one design note per feature added after Phase 8, plus DEPLOY.md
   data/                      airis.db (git-ignored)
 ```
 
 ## Data Model and Seed Data
 
-Thirteen tables. Personal fields are stored masked; the full value sits in a separate column read only through the audited reveal endpoint.
+Thirteen tables at the start; later features added more (settings, Gold Cases and Playbooks with versions, chat inquiries, WhatsApp service messages, reply interventions, review follow-ups). `packages/db/src/schema.ts` and `ddl.ts` are the source of truth. Personal fields are stored masked; the full value sits in a separate column read only through the audited reveal endpoint.
 
 | Table | Key Fields | Feeds |
 | --- | --- | --- |
@@ -121,7 +143,8 @@ Defined once in `packages/contracts` (zod); the API bar on each screen shows the
 
 | Method and Path | Does | Main Response or Event |
 | --- | --- | --- |
-| `POST /v1/auth/demo` | Demo sign-in as Chiew, simulator or production | session; production returns 403 until approved |
+| `POST /v1/auth/demo` | Demo sign-in as Chiew in Simulator mode | session; production mode always returns 403 and points to the Live sign-in |
+| `POST /v1/auth/live` | Live sign-in with username and password | session in the ewallet world; 403 when `LIVE_PRODUCTION_ENABLED` is not `true`; 401 on a wrong password; 429 after 5 failures in 10 minutes |
 | `POST /v1/agents/{id}/status` | Available or offline | `agent.status_changed` |
 | `POST /v1/channels/whatsapp/webhook` | Simulator delivers a customer message | `message.received`, `chat.assigned` |
 | `GET /v1/chats?agent=` | Inbox with sections | chats with section, emotion, last message |
@@ -139,6 +162,8 @@ Defined once in `packages/contracts` (zod); the API bar on each screen shows the
 | `POST /v1/reviews/{id}` | Uphold or override with reason | coaching item or calibration case |
 | `GET /v1/metrics/{coverage,spend,routing,improvements}` | Quality and ROI | figures for the month |
 | `GET /v1/events` | SSE stream for the signed-in agent | every event above |
+
+Routes added after Phase 8 (Gold Cases, inquiries, Articulator, reply consolidation and others) are listed in the doc for each feature.
 
 Already live from Phase 0: `GET /health`, `GET /v1/meta`, and `GET /v1/events` with a heartbeat.
 
@@ -188,6 +213,7 @@ interface AirisModel {
 - **Providers.** `mock` returns the scripted answer for the scenario step, so every run is identical. `openai` and `anthropic` use structured JSON output validated against the same zod schema; a failed validation counts as low confidence. Model names come from `.env`.
 - **Escalation.** Below the threshold (default 0.80) the task re-runs on the reference model; still below, it goes to the human review queue. High-risk recommendations always wait for human approval.
 - **Audit and spend.** Every call writes `ai_usage` and `audit_events`; Quality and ROI reads its figures from these rows, so with a real provider the numbers become measured.
+- **Live world.** Live chats run in the ewallet world (Sutera Pay), separate from the telco Simulator world. `AI_PROVIDER_LIVE` picks the provider for the customers and every AI task of Live chats; empty means the same as `AI_PROVIDER`. `LIVE_DAILY_BUDGET_RM` (default 10) is the day's Live AI spend at which new Live customers pause, and `LIVE_MAX_CUSTOMERS` (default 12) caps new customers per day. The Mock provider still plays the Live customers when there is no key, so Live opens with no model; its header pill then reads "AI Customers · Mock, No Model Key".
 - **Data to the model.** Only simulated data exists here. Live data to an outside model needs the same approval as the live systems, and sends masked values only.
 
 ## Build Phases for Claude Code
@@ -241,9 +267,23 @@ The 10-minute run: Login, choose Simulator (0:30) · go Available, three chats a
 | Real model answers differently live | Scenario breaks mid-demo | Mock for the scripted run; real model only in free-text mode |
 | Model key exposed | Unplanned spend, security finding | Key only in API `.env`, spend cap at the vendor, rotate after judging |
 | Demo drifts from the Daisy contract | Rework when going live | Review `packages/contracts` against Daisy's API before Phase 2 |
-| Live connection attempted without approval | Compliance breach | Hard rule in CLAUDE.md; Live Production returns 403 |
+| Live connection attempted without approval | Compliance breach | Hard rule in CLAUDE.md; Live Production returns 403 unless switched on by the owner; Live never connects to real Daisy, WhatsApp, ticketing or customer data |
+| Model key on a hosted server | Key leak, unplanned spend | Keep the key in the host's environment settings only, never in the image or the repo; rotate it after APICTA |
+| Spend on Live | Unplanned bill | Daily Live budget cap (`LIVE_DAILY_BUDGET_RM`) plus a spend cap set at the model provider |
+| Live sign-in reachable from the internet | Strangers spend the budget | Strong password; change it after APICTA; keep `LIVE_PRODUCTION_ENABLED=false` when not demoing |
+| Hosted demo down on the day | Nothing to show online | Run the local laptop path (Wi-Fi off, Mock provider) and keep the backup video |
 
-**Open question:** which Daisy API version should `packages/contracts` mirror? To be confirmed by the CTO before Phase 2.
+## Open Items
+
+- Run `pnpm live:smoke` once with a real key and keep the report (`out/live-smoke/report.md`).
+- Rehearse once on the demo laptop with real Mailpit (`docker compose up -d`) and Wi-Fi off, with all tests passing twice.
+- Re-record the backup video, including the reply consolidation walk.
+- Decide whether the Quality and ROI figures in `packages/scenarios/data/metrics.yaml` stay labelled Simulated Data or are replaced with real figures.
+- Finish Caira surveys for Live (see Status).
+- Live still lacks the Quality and ROI and Gold Cases screens, customer history (so Case Check is always New Case), WhatsApp cost tracking and the More Chat Actions menu.
+- Change the Live password and rotate the model key after APICTA.
+
+**Open question:** which Daisy API version should `packages/contracts` mirror? Still for the CTO to confirm; the contracts were built before it was answered.
 
 Chiew Sin Kwang
 Chief Executive Officer, Daythree AI Labs Sdn Bhd
