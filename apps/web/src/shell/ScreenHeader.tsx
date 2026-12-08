@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { getMeta } from "../api/client";
 import { Link, usePath } from "../router";
 import { AppHeader } from "../ui";
 import { useSession } from "../api/session";
@@ -19,13 +20,29 @@ const NAV: { to: string; label: string; icon: ReactNode }[] = [
  * Header for every signed-in screen: white logos, navigation pills, the one Simulated Data chip, Settings, agent chip.
  * `children` sit before Settings (the Workbench status control).
  */
+const PILL = { display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 700, color: "#E4E0FA", background: "#2D2766", border: "1px solid var(--chrome-line)", borderRadius: 999, padding: "4px 12px", whiteSpace: "nowrap" } as const;
+
+/** Live: the pill says AI customers are playing the chats, and when the model key is missing that the Mock provider plays them. */
+function LivePill() {
+  const [text, setText] = useState("AI Customers · Simulated");
+  useEffect(() => {
+    let on = true;
+    void getMeta().then((r) => { if (on && r.ok && r.data.liveAi && !r.data.liveAi.ready) setText("AI Customers · Mock, No Model Key"); });
+    return () => { on = false; };
+  }, []);
+  return <span title="Simulated customers played by AI. Nothing is real." style={PILL}>{text}</span>;
+}
+
 export function ScreenHeader({ children }: { children?: ReactNode }) {
   const path = usePath();
   const session = useSession();
+  const live = session?.world === "ewallet";
+  // Live is the Workbench only: Caira, Quality and ROI, and Gold Cases are simulation screens for now.
+  const nav = live ? NAV.filter((n) => n.to === "/workbench") : NAV;
   return (
     <AppHeader nav={
       <nav aria-label="Screens" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        {NAV.map((n) => {
+        {nav.map((n) => {
           const on = n.to === "/gold-cases" ? path.startsWith("/gold-cases") : path === n.to;
           return (
             <Link key={n.to} to={n.to} aria-current={on ? "page" : undefined}
@@ -36,8 +53,9 @@ export function ScreenHeader({ children }: { children?: ReactNode }) {
         })}
       </nav>
     }>
+      {live && <LivePill />}
       {session?.mode === "simulator" && (
-        <span title="Fictional Malaysian customers" style={{ display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 700, color: "#E4E0FA", background: "#2D2766", border: "1px solid var(--chrome-line)", borderRadius: 999, padding: "4px 12px", whiteSpace: "nowrap" }}>
+        <span title="Fictional Malaysian customers" style={PILL}>
           Simulated Data
         </span>
       )}

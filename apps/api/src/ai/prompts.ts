@@ -57,6 +57,26 @@ When the Gold Cases agree, write one ordinary step (kind "step", branches empty)
 escalateWhen and closeWhen are one or two plain sentences. Use only what the Gold Cases say; do not invent prices, limits or policy.`,
 };
 
+// ---- Live mode: Sutera Pay (docs/live-ewallet.md section 4) ----
+
+const EWALLET_COMMON = `You are Airis, the AI quality layer inside Daisy, a contact-centre workspace for Sutera Pay (a fictional Malaysian e-wallet). All data is simulated. Reply with one JSON object only: {"output": <the task result>, "confidence": <your own confidence from 0 to 1 that the output is right>}. Be honest about confidence: use a low value when the input is ambiguous, off-topic or you are guessing. Never include personal values such as full NRICs or phone numbers.`;
+
+/** Extra instructions per task for e-wallet chats. The input carries `articles`: Sutera Pay's fictional policy, best match first. */
+const EWALLET_EXTRA: Partial<Record<PromptTask, string>> = {
+  message_check: `
+For this chat the input holds "articles": Sutera Pay's fictional policy. Check the agent's words against them. Also block (unconfirmed_promise) a promise of a refund, a waiver or a time frame that the articles do not confirm, such as promising the money back after a scam.`,
+  suggest_reply: `
+For this chat the input holds "articles": Sutera Pay's fictional policy, best match first. Base the reply only on their facts. An article's agentAnswer is a reference reply you may adapt. Never promise a waiver or a refund before it is confirmed.`,
+  play_customer: `
+This is a Sutera Pay e-wallet chat. The input holds "persona": the customer's goal, temperament and facts. Play exactly that persona and use only those facts. The input's transcript may be empty: then write the customer's first message. Say goodbye once your goal is met, and push back politely or rudely, as the temperament says, when the agent stonewalls. An abusive persona may be rude and insult the agent, but never uses slurs, threats or remarks about protected groups.`,
+};
+
+/** The system prompt for a task. An input with world "ewallet" gets the Sutera Pay version; every other input gets the Kirana Mobile one, unchanged. */
+export function systemPromptFor(task: PromptTask, input?: unknown): string {
+  if ((input as { world?: unknown } | null)?.world !== "ewallet") return SYSTEM_PROMPTS[task];
+  return SYSTEM_PROMPTS[task].replace(COMMON, EWALLET_COMMON).replaceAll("Kirana Mobile", "Sutera Pay").replaceAll("roaming_activation", "raise_wallet_limit") + (EWALLET_EXTRA[task] ?? "");
+}
+
 // ---- JSON schemas (the envelope the model fills: {output, confidence}) ----
 // Hand-written so the adapters need no schema library. Every property is required and every object closed,
 // which both providers' strict structured-output modes need. Optional fields travel as empty strings.

@@ -12,6 +12,8 @@ import { signedIn } from "../gold/people.js";
 import { scenarioOf } from "../airis/panel.js";
 import { chatAuditTrail } from "../audit/trail.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
+import { sessionWorld, worldOfCustomerId } from "../live/world.js";
+import { sessionOf } from "../quality/format.js";
 
 /** Channel family for counting, by keyword: "WhatsApp self-service" → whatsapp, "Survey reply by email" → email, "Facebook comment" → facebook. */
 const CHANNEL_KEYWORDS: [RegExp, string][] = [[/whatsapp/i, "whatsapp"], [/e-?mail/i, "email"], [/live ?chat/i, "live_chat"], [/facebook/i, "facebook"], [/voice|call/i, "voice"], [/self.?service/i, "self_service"]];
@@ -24,9 +26,24 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     return chat;
   };
 
+  /** Live mode: a signed-in session serves one world, and a chat of the other world is 404 on every route. A request with no session (the simulator, tests) is not narrowed. */
+  app.addHook("preHandler", async (req) => {
+    const session = sessionOf(ctx, req);
+    if (!session) return;
+    const params = (req.params ?? {}) as { id?: string };
+    if (!params.id) return;
+    if (req.url.startsWith("/v1/chats/")) {
+      const chat = ctx.db.select({ w: schema.chats.world }).from(schema.chats).where(eq(schema.chats.id, params.id)).get();
+      if (chat && chat.w !== session.world) throw new HttpError(404, `Chat ${params.id} not found`);
+    } else if (req.url.startsWith("/v1/customers/")) {
+      if (worldOfCustomerId(params.id) !== session.world) throw new HttpError(404, `Customer ${params.id} not found`);
+    }
+  });
+
   app.get("/v1/chats", async (req) => {
     const { agent } = parseInput(z.object({ agent: z.string().min(1).optional() }), req.query, "query");
-    return ChatList.parse({ chats: listChats(ctx, agent) });
+    const world = sessionWorld(ctx, req);
+    return ChatList.parse({ chats: listChats(ctx, agent, new Date(), world), notice: world === "ewallet" ? ctx.live.notice() : null });
   });
 
   app.get<{ Params: { id: string } }>("/v1/chats/:id", async (req) => {
@@ -169,6 +186,12 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get<{ Params: { id: string } }>("/v1/knowledge/:id", async (req) => {
     signedIn(ctx, req);
+    if (sessionWorld(ctx, req) === "ewallet") {
+      const kb = ctx.scenarios.kb;
+      const k = kb.articles.find((x) => x.id === req.params.id);
+      if (!k) throw new HttpError(404, `Knowledge article ${req.params.id} not found`);
+      return KnowledgeArticle.parse({ id: k.id, title: k.title, version: 1, approvedAt: kb.approvedAt, owner: kb.owner, summary: k.summary, points: k.body, scenarioIds: [], caption: kb.caption });
+    }
     const a = ctx.scenarios.gold.knowledgeArticles.find((k) => k.id === req.params.id);
     if (!a) throw new HttpError(404, `Knowledge article ${req.params.id} not found`);
     return KnowledgeArticle.parse(a);

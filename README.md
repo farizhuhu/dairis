@@ -30,6 +30,17 @@ Set these in `.env`; the defaults are in `.env.example`.
 | `SIM_SURVEY_REPLY_MS` | `8000` | How long a late survey reply (Nadia's) waits before it arrives in Mailpit. |
 | `API_URL` | `http://127.0.0.1:4000` | Airis API address the simulator posts to. |
 
+## Live Mode
+
+Live is a second world inside the same demo: you are an agent for **Sutera Pay**, a fictional Malaysian e-wallet, and the customers are played by a real model instead of scripts (rude customers, plain questions, fee waiver requests). It is still a simulation: every customer is made up, and nothing connects to real Daisy, WhatsApp or a ticketing system. Simulator mode stays exactly as it was.
+
+1. Put the Anthropic key in `.env`: `ANTHROPIC_API_KEY=<your key>` and `AI_PROVIDER_LIVE=anthropic`.
+2. Run `pnpm live:setup`. It asks for a username and a password (typing is hidden) and saves only a hash of the password in `.env`.
+3. Run `pnpm demo`.
+4. On the sign-in page choose **Live Production**, then enter the username and password and press **Sign In**. Set yourself Available and the customers start to arrive.
+
+Without a key, Live still works: the Mock provider plays the customers from fixed lines and the header pill reads "AI Customers · Mock, No Model Key". New customers stop for the day at `LIVE_MAX_CUSTOMERS` (default 12) or when the day's Live AI cost reaches `LIVE_DAILY_BUDGET_RM` (default RM 10); the inbox then says so. The password is never written to the repository, the logs or the audit trail. Rotate the key after the demo.
+
 ## Real Model And Free-Text Mode (Optional)
 
 The scripted run uses the **Mock provider**: no key, no network, identical every time, and it works with Wi-Fi off. Keep it that way for the main demo. Turn on a real model only to show free-text mode, where the judge types any reply and the model plays the customer.

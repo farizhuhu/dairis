@@ -20,8 +20,8 @@ export function shortBody(value: unknown, max = 150): string {
   return text.length > max ? text.slice(0, max - 1) + "…" : text;
 }
 
-const HIDDEN = new Set(["token", "value"]);
-/** Replaces token and value fields (a session token, a revealed personal field) before they reach the bar. */
+const HIDDEN = new Set(["token", "value", "password"]);
+/** Replaces token, password and value fields (a session token, a sign-in password, a revealed personal field) before they reach the bar. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === "object") {

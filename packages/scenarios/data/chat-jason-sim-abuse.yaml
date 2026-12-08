@@ -1,5 +1,6 @@
 # Scenario C-1003: Jason Lim. Fictional customer, simulated data only.
 # Extracted from the canvas mock-up (docs/reference/Workspace.dc.html). Edit here, not in code.
+world: telco
 id: jason-sim-abuse
 chatId: C-1003
 customer:

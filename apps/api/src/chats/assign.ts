@@ -3,6 +3,8 @@ import { schema } from "@dairis/db";
 import type { Event } from "@dairis/contracts";
 import type { Db } from "../context.js";
 
+type World = "telco" | "ewallet";
+
 // ---- pure helpers (no db) ----
 
 export interface AgentLoad {
@@ -23,21 +25,22 @@ export function chooseAgent(agents: AgentLoad[]): string | null {
 // ---- db helpers (Phase 4 calls assignWaitingChats when a chat closes) ----
 
 /** Chats the agent holds whose section is not 'ended'. */
-export function activeCount(db: Db, agentId: string): number {
+export function activeCount(db: Db, agentId: string, world?: World): number {
   const row = db
     .select({ n: sql<number>`count(*)` })
     .from(schema.chats)
-    .where(and(eq(schema.chats.agentId, agentId), ne(schema.chats.section, "ended")))
+    .where(and(eq(schema.chats.agentId, agentId), ne(schema.chats.section, "ended"), world ? eq(schema.chats.world, world) : undefined))
     .get();
   return row?.n ?? 0;
 }
 
-export function agentLoads(db: Db): AgentLoad[] {
+/** Slots and Available are per world: the same person can be Available in Live and Offline in the Simulator. */
+export function agentLoads(db: Db, world: World = "telco"): AgentLoad[] {
   return db
     .select()
     .from(schema.agents)
     .all()
-    .map((a) => ({ id: a.id, status: a.status, maxSlots: a.maxSlots, active: activeCount(db, a.id) }));
+    .map((a) => ({ id: a.id, status: world === "ewallet" ? a.liveStatus : a.status, maxSlots: a.maxSlots, active: activeCount(db, a.id, world) }));
 }
 
 function assign(db: Db, chatId: string, agentId: string): Event {
@@ -49,21 +52,21 @@ function assign(db: Db, chatId: string, agentId: string): Event {
 export function tryAssign(db: Db, chatId: string): Event | null {
   const chat = db.select().from(schema.chats).where(eq(schema.chats.id, chatId)).get();
   if (!chat || chat.agentId || chat.section === "ended") return null;
-  const agentId = chooseAgent(agentLoads(db));
+  const agentId = chooseAgent(agentLoads(db, chat.world));
   return agentId ? assign(db, chatId, agentId) : null;
 }
 
 /** Fill free slots with waiting chats, oldest first. Optionally only for one agent. */
-export function assignWaitingChats(db: Db, onlyAgent?: string): Event[] {
+export function assignWaitingChats(db: Db, onlyAgent?: string, world: World = "telco"): Event[] {
   const waiting = db
     .select()
     .from(schema.chats)
-    .where(and(isNull(schema.chats.agentId), ne(schema.chats.section, "ended")))
+    .where(and(isNull(schema.chats.agentId), ne(schema.chats.section, "ended"), eq(schema.chats.world, world)))
     .orderBy(asc(schema.chats.createdAt), sql`rowid`)
     .all();
   const events: Event[] = [];
   for (const chat of waiting) {
-    const loads = agentLoads(db).filter((a) => !onlyAgent || a.id === onlyAgent);
+    const loads = agentLoads(db, world).filter((a) => !onlyAgent || a.id === onlyAgent);
     const agentId = chooseAgent(loads);
     if (!agentId) break;
     events.push(assign(db, chat.id, agentId));

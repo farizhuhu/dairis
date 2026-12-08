@@ -17,6 +17,7 @@ export async function healthRoutes(app: FastifyInstance, ctx: AppContext) {
       aiProviderReady: ai.ready,
       ...(ai.note ? { aiProviderNote: ai.note } : {}),
       freeTextMode: freeTextOn(ctx.env),
+      liveAi: ctx.ai.liveInfo,
     });
   });
 }

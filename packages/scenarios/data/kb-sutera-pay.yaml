@@ -1,0 +1,136 @@
+# Sutera Pay knowledge base for Live mode. FICTIONAL: written for the demo, not any real company's policy.
+# Sutera Pay is an invented Malaysian e-wallet. Names only real public infrastructure (MyKad, DuitNow, FPX, the National Scam Response Centre on 997).
+# Each article: title, summary, keywords (the rules that pick it from what the customer says), body (short points shown in the Open Article viewer)
+# and agentAnswer (a reply that uses only this article's facts; the Mock provider suggests it, the real provider may rephrase it).
+caption: "Sutera Pay policy · Fictional, for the demo"
+owner: Sutera Pay Care
+approvedAt: 2026-11-20
+articles:
+  - id: KB-SP-01
+    title: Wallet Tiers and Verification
+    summary: A Basic wallet needs only a phone number. A Verified wallet adds a MyKad check and a much higher limit.
+    keywords: [limit, tier, basic, verified, upgrade, ekyc, verify, verification, mykad, selfie, rent, raise, increase, higher]
+    body:
+      - "Basic wallet (phone number only): wallet limit RM 200, and no transfers."
+      - "Verified wallet (MyKad eKYC, a photo of the MyKad and a selfie): wallet limit RM 5,000, and DuitNow transfers are on."
+      - An upgrade usually takes 10 minutes.
+      - After 3 failed tries, the agent raises a manual review, which takes 2 working days.
+    agentAnswer: Hi, thanks for your patience. A Basic wallet has a limit of RM 200 and no transfers. To raise it, verify your wallet in the app with a photo of your MyKad and a selfie. A Verified wallet has a limit of RM 5,000 with DuitNow transfers on, and the upgrade usually takes 10 minutes. If it fails 3 times, I can raise a manual review, which takes 2 working days.
+
+  - id: KB-SP-02
+    title: Reload Methods and Fees
+    summary: FPX and debit card reloads are free. A credit card reload costs 1 percent. A failed reload that was charged reverses by itself.
+    keywords: [reload, top up, topup, fpx, debit, credit card, card, fee, charged, deducted, failed, bank, refund, reversed, investigation]
+    body:
+      - FPX online banking and debit card reloads are free.
+      - Credit card reloads cost 1 percent, with a minimum of RM 0.50.
+      - A failed reload that was charged reverses by itself within 3 working days.
+      - If it does not reverse, the agent raises a Reload Investigation, and the refund comes within 7 working days.
+    agentAnswer: Hi, I am sorry about the failed reload. When a failed reload has been charged to your bank account, it reverses by itself within 3 working days. If it has not reversed after that, I raise a Reload Investigation and the refund comes within 7 working days. For next time, FPX and debit card reloads are free, and a credit card reload costs 1 percent, with a minimum of RM 0.50.
+
+  - id: KB-SP-03
+    title: DuitNow Transfers and QR
+    summary: DuitNow transfers are instant to a bank or e-wallet, with a daily limit of RM 1,000. A transfer pending over 30 minutes is checked by the agent.
+    keywords: [duitnow, transfer, pending, qr, instant, recipient, sent, send, daily limit, stuck, waiting]
+    body:
+      - Instant to a bank or e-wallet, by phone number or MyKad number.
+      - The daily limit is RM 1,000, and the customer can lower it.
+      - Pending for more than 30 minutes, the agent checks the status.
+      - The money either arrives or returns to the wallet within 1 working day.
+    agentAnswer: Hi, thanks for waiting. DuitNow transfers are normally instant. When one stays pending for more than 30 minutes, I check its status for you. The money either arrives at the recipient or returns to your wallet within 1 working day. I will check the transfer now.
+
+  - id: KB-SP-04
+    title: Unauthorised Transactions
+    summary: The agent freezes the wallet at once. The customer files a dispute in the app, and the investigation finishes within 14 working days.
+    keywords: [unauthorised, unauthorized, not me, did not make, didn't make, fraud, stolen, hacked, merchant, payment, midnight, dispute, freeze, suspicious]
+    body:
+      - The agent freezes the wallet at once.
+      - Sutera Pay never asks for a PIN or an OTP.
+      - The customer files a dispute in the app.
+      - The investigation finishes within 14 working days.
+    agentAnswer: Hi, I am sorry this happened. I am freezing your wallet right now so nothing else can leave it. Please file a dispute for the payment in the app. The investigation finishes within 14 working days. Sutera Pay never asks for your PIN or an OTP, so please do not share them with anyone.
+
+  - id: KB-SP-05
+    title: Scams and the National Scam Response Centre
+    summary: Freeze the wallet, tell the customer to call 997 and make a police report. Never promise the money back.
+    keywords: [scam, scammed, parcel, courier, phone call, caller, police, "997", cheated, tricked, impersonat, fake, urgent]
+    body:
+      - Freeze the wallet.
+      - Tell the customer to call 997, the National Scam Response Centre, as soon as possible, and to make a police report.
+      - Never promise the money back.
+    agentAnswer: Hi, I am very sorry this happened. I am freezing your wallet now. Please call 997, the National Scam Response Centre, as soon as you can, and make a police report. I cannot promise the money will come back, but acting quickly gives you the best chance.
+
+  - id: KB-SP-06
+    title: PayLater Repayments and Late Fees
+    summary: PayLater instalments are due on the 5th of each month. A missed instalment has a RM 10 late fee.
+    keywords: [paylater, pay later, instalment, installment, late fee, due, overdue, repayment, missed, 5th]
+    body:
+      - Instalments are due on the 5th of each month.
+      - A missed instalment has a late fee of RM 10.
+    agentAnswer: Hi, thanks for getting in touch. PayLater instalments are due on the 5th of each month, and a missed instalment has a late fee of RM 10. I will look at your account now.
+
+  - id: KB-SP-07
+    title: Fee Waivers
+    summary: An agent may grant one goodwill waiver per customer per 12 months. Anything else needs supervisor approval.
+    keywords: [waiver, waive, fee, late fee, reload fee, charge, goodwill, remove, reverse, first time, travelling, supervisor]
+    body:
+      - An agent may grant one goodwill waiver per customer per 12 months. It is a PayLater late fee up to RM 30, or a reload fee up to RM 10.
+      - The account must be in good standing, and this must be the first such request in 12 months.
+      - Otherwise the request needs supervisor approval.
+      - Never promise a waiver before checking. Record the reason.
+    agentAnswer: Hi, thanks for explaining. I will check your account first. A goodwill waiver can be granted once per 12 months when the account is in good standing and this is your first such request in that time. I will let you know the result as soon as I have checked, and I will record the reason.
+
+  - id: KB-SP-08
+    title: Account Suspension and Appeals
+    summary: A suspended customer can appeal by the in-app form. An appeal is reviewed within 5 working days.
+    keywords: [suspended, suspension, blocked, frozen, locked, appeal, reinstate, restore, closed account]
+    body:
+      - The customer appeals by the in-app form.
+      - An appeal is reviewed within 5 working days.
+    agentAnswer: Hi, I understand how stressful a suspended wallet is. You can appeal through the in-app form, and an appeal is reviewed within 5 working days.
+
+  - id: KB-SP-09
+    title: Merchant Refunds and Disputes
+    summary: Merchant refunds reach the wallet in 3 to 7 working days. A dispute must come within 30 days of the payment.
+    keywords: [merchant, refund, returned, cancelled, order, shop, online, dispute, chargeback, item]
+    body:
+      - A refund from a merchant reaches the wallet in 3 to 7 working days.
+      - A dispute must be raised within 30 days of the payment.
+    agentAnswer: Hi, thanks for your patience. A refund from a merchant reaches your wallet in 3 to 7 working days. If it has not arrived, a dispute can be raised within 30 days of the payment.
+
+  - id: KB-SP-10
+    title: Cashback and Rewards
+    summary: Cashback is credited within 7 days of the payment and expires after 90 days.
+    keywords: [cashback, reward, rewards, points, voucher, promo, promotion, expired, expire]
+    body:
+      - Cashback is credited within 7 days of the payment.
+      - Cashback expires after 90 days.
+    agentAnswer: Hi, thanks for asking. Cashback is credited within 7 days of the payment, and it expires after 90 days.
+
+  - id: KB-SP-11
+    title: New Phone or Device
+    summary: A wallet works on one device at a time. Moving to a new phone needs eKYC again, and transfers are held for 24 hours.
+    keywords: [new phone, new device, device, login, log in, cannot log in, can't log in, changed phone, old phone, lost phone, otp, sim]
+    body:
+      - A wallet works on one device at a time.
+      - Moving to a new device needs eKYC again.
+      - Transfers are held for 24 hours after a device change.
+    agentAnswer: Hi, thanks for letting me know. A wallet works on one device at a time, so a new phone needs eKYC again, with a photo of your MyKad and a selfie. After the change, transfers are held for 24 hours. I can guide you through it now.
+
+  - id: KB-SP-12
+    title: Closing a Wallet
+    summary: The customer gets one free withdrawal of the balance to their own bank account each month.
+    keywords: [close, closing, close account, close wallet, withdraw, withdrawal, balance, cash out, delete]
+    body:
+      - One free withdrawal of the balance to the customer's own bank account each month.
+    agentAnswer: Hi, I can help with that. You can withdraw your balance to your own bank account once a month for free.
+
+  - id: KB-SP-13
+    title: Abusive Language
+    summary: Two respectful warnings, then a polite close under policy.
+    keywords: [abusive, abuse, rude, insult, swear, stupid, useless, idiot, shut up, respect, shouting]
+    body:
+      - Give two respectful warnings.
+      - After the third abusive message, close the chat politely under the respectful communication policy.
+      - A supervisor is alerted at the second warning.
+    agentAnswer: I want to help you, and I need our conversation to stay respectful so we can sort this out together. This is a reminder.

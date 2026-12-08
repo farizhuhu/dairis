@@ -5,6 +5,7 @@ import { detectException, isGreetingOnly, isWaitingNote, nameWords } from "@dair
 import type { AppContext } from "../context.js";
 import { listsOf } from "./rules.js";
 import { readReplySettings } from "./settings.js";
+import { isLiveScenarioId } from "../live/world.js";
 
 export const LIVE_SERVICE_PREFIX = "wa-live-";
 export const LIVE_INTERVENTION_PREFIX = "wai-live-";
@@ -12,7 +13,7 @@ export const LIVE_INTERVENTION_PREFIX = "wai-live-";
 /** The live month of whatsapp-cost.yaml (December): demo deliveries always count there, whatever the machine clock says. */
 export const liveMonth = (ctx: Pick<AppContext, "scenarios">) => (ctx.scenarios.waCost.periods.find((p) => p.period === "live") ?? ctx.scenarios.waCost.periods.at(-1)!).month;
 
-export const queueOfScenario = (ctx: Pick<AppContext, "scenarios">, scenarioId: string) => ctx.scenarios.chats.find((s) => s.id === scenarioId)?.queue ?? "Kirana Care EN";
+export const queueOfScenario = (ctx: Pick<AppContext, "scenarios">, scenarioId: string) => ctx.scenarios.chats.find((s) => s.id === scenarioId)?.queue ?? (isLiveScenarioId(ctx, scenarioId) ? ctx.scenarios.live.brand.team : "Kirana Care EN");
 export const numberOfQueue = (ctx: Pick<AppContext, "scenarios">, queue: string) => ctx.scenarios.waCost.businessNumbers.find((n) => n.queues.includes(queue))?.id ?? ctx.scenarios.waCost.businessNumbers[0].id;
 
 type ChatLike = { id: string; scenarioId: string; customerId: string };
@@ -24,6 +25,8 @@ type ChatLike = { id: string; scenarioId: string; customerId: string };
  * outbound message in the conversation, unless it carries an exception.
  */
 export function recordServiceMessage(ctx: AppContext, chat: ChatLike, sender: "agent" | "airis", text: string, at: string) {
+  // Live (Sutera Pay) chats are not part of the Kirana WhatsApp cost figures.
+  if (isLiveScenarioId(ctx, chat.scenarioId)) return;
   const wa = ctx.scenarios.waCost;
   const queue = queueOfScenario(ctx, chat.scenarioId);
   const numberId = numberOfQueue(ctx, queue);
@@ -43,6 +46,7 @@ export function recordServiceMessage(ctx: AppContext, chat: ChatLike, sender: "a
 
 /** One reply_interventions row (AU1). originals are the texts before the change; finalText is what the customer got. */
 export function logIntervention(ctx: AppContext, chat: ChatLike, entry: { kind: string; rule: string | null; originals: string[]; finalText: string | null; avoided?: number; actorType?: "agent" | "airis" | "bot"; actorId: string; at: string }) {
+  if (isLiveScenarioId(ctx, chat.scenarioId)) return;
   const queue = queueOfScenario(ctx, chat.scenarioId);
   ctx.db.insert(schema.replyInterventions).values({ id: `${LIVE_INTERVENTION_PREFIX}${randomUUID()}`, at: entry.at, chatId: chat.id, queue, numberId: numberOfQueue(ctx, queue), actorType: entry.actorType ?? "agent", actorId: entry.actorId, kind: entry.kind, rule: entry.rule, originals: JSON.stringify(entry.originals), finalText: entry.finalText, messagesAvoided: entry.avoided ?? 0 }).run();
 }

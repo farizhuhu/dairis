@@ -4,6 +4,8 @@ export interface SessionRecord {
   token: string;
   agentId: string;
   mode: "simulator" | "production";
+  /** telco for Simulator sessions, ewallet for Live sessions. Each session serves one world only. */
+  world: "telco" | "ewallet";
   expiresAt: number;
 }
 
@@ -13,8 +15,8 @@ const TTL_MS = 8 * 60 * 60 * 1000;
 export class Sessions {
   private byToken = new Map<string, SessionRecord>();
 
-  create(agentId: string, mode: SessionRecord["mode"]): SessionRecord {
-    const rec = { token: randomBytes(24).toString("hex"), agentId, mode, expiresAt: Date.now() + TTL_MS };
+  create(agentId: string, mode: SessionRecord["mode"], world: SessionRecord["world"] = "telco"): SessionRecord {
+    const rec = { token: randomBytes(24).toString("hex"), agentId, mode, world, expiresAt: Date.now() + TTL_MS };
     this.byToken.set(rec.token, rec);
     return rec;
   }

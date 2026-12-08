@@ -9,6 +9,8 @@ import { nameOf } from "./people.js";
 import { goldInfo, sourceLabelOf } from "./lookup.js";
 import { allPlaybooks, type PbInfo } from "./playbooks.js";
 import { categories, labels, scenarioByIntent } from "./taxonomy.js";
+import { articlesForChat } from "../live/enrich.js";
+import { livePersonaOf } from "../live/world.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 type Signal = { kind: "identity_verified" | "case_opened" | "agent_confirms" } | { kind: "customer_said" | "agent_said"; any: string[] };
@@ -190,6 +192,20 @@ const reference = (g: NonNullable<ReturnType<typeof goldInfo>>): GoldReference =
  * airis is the panel's own next step (task title, else next agent action), used when no playbook applies.
  */
 export function buildBrief(ctx: AppContext, chat: ChatRow, state: ChatState, opts: { handoverText: string; briefTopics?: Record<string, string>; airisNext: string | null }): AgentBrief {
+  // Live (Sutera Pay): there are no playbooks or categories. Now is the persona's topic, and the article is the best-matching Sutera Pay policy article.
+  if (chat.world === "ewallet") {
+    const persona = livePersonaOf(ctx, chat.scenarioId);
+    const a = articlesForChat(ctx, chat, 1)[0];
+    return AgentBrief.parse({
+      now: persona?.label ?? "Understanding the conversation",
+      soFar: chat.verified ? ["Identity verified"] : [],
+      next: opts.airisNext ? { text: opts.airisNext, source: "airis" } : null,
+      classification: null,
+      article: a ? { id: a.id, title: a.title, version: 1, approvedAt: ctx.scenarios.kb.approvedAt } : null,
+      playbook: null,
+      recommendationKey: null,
+    });
+  }
   const cls = classify(ctx, chat, state, opts.handoverText);
   const team = teamOf(ctx, chat);
   const scenario = cls ? categories(ctx).flatMap((c) => c.scenarios).find((s) => s.id === cls.scenarioId) : undefined;

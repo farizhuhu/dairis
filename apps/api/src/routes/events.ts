@@ -4,6 +4,7 @@ import { schema } from "@dairis/db";
 import type { Event } from "@dairis/contracts";
 import { HttpError, type AppContext } from "../context.js";
 import { tokenFromCookie } from "../auth/sessions.js";
+import { worldOfChatId } from "../live/world.js";
 
 /** Which agent (if any) an event concerns. Undefined means the event is global. */
 function agentOf(ctx: AppContext, e: Event): string | null | undefined {
@@ -12,10 +13,18 @@ function agentOf(ctx: AppContext, e: Event): string | null | undefined {
   return undefined;
 }
 
+/** Which world an event belongs to; undefined means it is global. */
+function worldOf(ctx: AppContext, e: Event): "telco" | "ewallet" | undefined {
+  if (e.type === "agent.status_changed") return e.world ?? "telco";
+  if ("chatId" in e) return worldOfChatId(ctx.db, e.chatId);
+  return undefined;
+}
+
 /**
  * GET /v1/events — SSE stream of every contract event.
  * Auth: browsers' EventSource cannot send headers, so the session token from POST /v1/auth/demo
  * is accepted as ?token= or as the airis_session cookie it also sets. No valid token → 401.
+ * A session serves its own world: Live sessions see e-wallet events only, everyone else telco events only. The simulator process asks for ?world=all.
  * Optional ?agent=<id> keeps only that agent's events, plus global events and events for unassigned chats.
  */
 export async function eventRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -24,10 +33,13 @@ export async function eventRoutes(app: FastifyInstance, ctx: AppContext) {
     for (const c of [...open]) c.end();
   });
 
-  app.get<{ Querystring: { token?: string; agent?: string } }>("/v1/events", (req, reply) => {
+  app.get<{ Querystring: { token?: string; agent?: string; world?: string } }>("/v1/events", (req, reply) => {
     const token = req.query.token ?? tokenFromCookie(req.headers.cookie);
-    if (!ctx.sessions.get(token)) throw new HttpError(401, "Sign in first (POST /v1/auth/demo) and pass ?token=");
+    const session = ctx.sessions.get(token);
+    if (!session) throw new HttpError(401, "Sign in first (POST /v1/auth/demo) and pass ?token=");
     const agent = req.query.agent;
+    // Only the simulator's own (telco, simulator-mode) session may ask for every world.
+    const world = req.query.world === "all" && session.mode === "simulator" ? undefined : session.world;
 
     reply.hijack();
     const raw = reply.raw;
@@ -43,6 +55,10 @@ export async function eventRoutes(app: FastifyInstance, ctx: AppContext) {
     send("hello", { at: new Date().toISOString() });
 
     const unsubscribe = ctx.bus.subscribe((e) => {
+      if (world) {
+        const w = worldOf(ctx, e);
+        if (w !== undefined && w !== world) return;
+      }
       if (agent) {
         const a = agentOf(ctx, e);
         if (a !== undefined && a !== null && a !== agent) return;

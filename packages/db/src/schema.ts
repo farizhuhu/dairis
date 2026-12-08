@@ -11,6 +11,9 @@ export const agents = sqliteTable("agents", {
   team: text("team").notNull(),
   status: text("status", { enum: ["available", "offline"] }).notNull(),
   statusSince: text("status_since").notNull(),
+  /** Live mode: the agent's Available status in the e-wallet world, kept apart from the Simulator status above. */
+  liveStatus: text("live_status", { enum: ["available", "offline"] }).notNull().default("offline"),
+  liveStatusSince: text("live_status_since").notNull().default(""),
   maxSlots: integer("max_slots").notNull(),
   /** Gold Cases: the person's role label and permissions (JSON array of gold_case.submit / gold_case.review). */
   role: text("role").notNull().default("Agent"),
@@ -58,6 +61,8 @@ export const chats = sqliteTable("chats", {
   customerId: text("customer_id").notNull().references(() => customers.id),
   agentId: text("agent_id").references(() => agents.id),
   scenarioId: text("scenario_id").notNull(),
+  /** telco (the scripted Kirana Mobile demo) or ewallet (Live mode, Sutera Pay). Each session serves one world only. */
+  world: text("world", { enum: ["telco", "ewallet"] }).notNull().default("telco"),
   section: text("section", { enum: ["pulse", "active", "warm", "ended"] }).notNull(),
   step: integer("step").notNull(),
   verified: integer("verified", { mode: "boolean" }).notNull(),

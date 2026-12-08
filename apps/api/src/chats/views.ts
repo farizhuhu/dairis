@@ -132,13 +132,13 @@ export function sortInbox<T extends { rowid: number; summary: Summary }>(items: 
   );
 }
 
-export function listChats(ctx: AppContext, agent?: string, now: Date = new Date()): Summary[] {
+export function listChats(ctx: AppContext, agent?: string, now: Date = new Date(), world: "telco" | "ewallet" = "telco"): Summary[] {
   const env = viewEnv(ctx, now);
   const rows = ctx.db
     .select({ chat: schema.chats, name: schema.customers.nameMasked, rowid: sql<number>`${schema.chats}.rowid` })
     .from(schema.chats)
     .innerJoin(schema.customers, eq(schema.customers.id, schema.chats.customerId))
-    .where(agent ? eq(schema.chats.agentId, agent) : undefined)
+    .where(agent ? and(eq(schema.chats.agentId, agent), eq(schema.chats.world, world)) : eq(schema.chats.world, world))
     .all();
   const items = rows.map((r) => ({ rowid: r.rowid, summary: toSummary(ctx.db, r.chat, r.name, env) }));
   return sortInbox(items).map((i) => i.summary);

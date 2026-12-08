@@ -48,10 +48,12 @@ describe("POST /v1/auth/demo", () => {
     ApiError.parse(r.json());
     expect(auditCount("auth.demo_denied")).toBe(1);
   });
-  it("allows production only when the flag is true", async () => {
+  it("keeps returning 403 for production even when the flag is true: Live has its own sign-in", async () => {
     await app.close();
     app = await makeTestApp({ LIVE_PRODUCTION_ENABLED: "true" });
-    expect((await post("/v1/auth/demo", { mode: "production" })).statusCode).toBe(200);
+    const r = await post("/v1/auth/demo", { mode: "production" });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().error).toBe("Use the Live sign-in.");
   });
   it("rejects a bad body with a readable 400", async () => {
     const r = await post("/v1/auth/demo", { mode: "banana" });

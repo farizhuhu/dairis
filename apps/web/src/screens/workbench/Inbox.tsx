@@ -9,6 +9,7 @@ import { waitLabel, waitShort } from "./waitLabel";
 import { REPLY_HINT, replyBrief } from "./replyLabel";
 import { TurnArrow } from "./TurnArrow";
 import { timeLabel } from "../shared/load";
+import { useSession } from "../../api/session";
 
 export const initialsOf = (name: string) => {
   const parts = name.split(/\s+/).map((p) => p.replace(/[^A-Za-z]/g, "")).filter(Boolean);
@@ -93,8 +94,9 @@ function WaitStatus({ c, on }: { c: ChatSummaryT; on: boolean }) {
   );
 }
 
-export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, maxSlots, usedSlots }: { chats: ChatSummaryT[] | null; error: string | null; onRetry: () => void; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number; usedSlots: number }) {
+export function Inbox({ chats, error, notice = null, onRetry, selectedId, onSelect, agentId, maxSlots, usedSlots }: { chats: ChatSummaryT[] | null; error: string | null; notice?: string | null; onRetry: () => void; selectedId: string | null; onSelect: (id: string) => void; agentId: string; maxSlots: number; usedSlots: number }) {
   const [query, setQuery] = useState("");
+  const live = useSession()?.world === "ewallet";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const q = query.trim().toLowerCase();
   const shown = (chats ?? []).filter((c) => !q || c.customerName.toLowerCase().includes(q));
@@ -104,6 +106,8 @@ export function Inbox({ chats, error, onRetry, selectedId, onSelect, agentId, ma
         <h1 style={{ margin: 0, fontSize: 20, lineHeight: "26px", color: "var(--on-chrome)" }}>My Chats</h1>
         <span style={{ color: "var(--on-chrome-3)", fontSize: 12.5, fontWeight: 600 }}>{sentenceCase(`Using ${usedSlots} of ${maxSlots} chat slots`)}</span>
       </div>
+      {live && <div data-testid="queue-label" style={{ margin: "-4px 14px 8px", color: "var(--on-chrome-2)", fontSize: 13, fontWeight: 600 }}>Sutera Pay Care</div>}
+      {live && notice && <div role="status" data-testid="live-notice" style={{ margin: "0 14px 10px", padding: "8px 10px", border: "1px solid var(--chrome-line)", borderRadius: 8, background: "var(--chrome-2)", color: "var(--on-chrome)", fontSize: 13, lineHeight: "18px" }}>{notice}</div>}
       <label style={{ margin: "0 14px 10px", display: "flex", alignItems: "center", gap: 8, background: "var(--chrome-2)", border: "1px solid var(--chrome-line)", borderRadius: 10, padding: "0 12px", color: "var(--on-chrome-3)" }}>
         <Search />
         <input className="wb-search" aria-label="Search name or number" placeholder="Search name or number" value={query} onChange={(e) => setQuery(e.target.value)}

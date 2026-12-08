@@ -1,5 +1,6 @@
 # Scenario C-1002: Tan Mei Ling. Fictional customer, simulated data only.
 # Extracted from the canvas mock-up (docs/reference/Workspace.dc.html). Edit here, not in code.
+world: telco
 id: mei-ling-wifi
 chatId: C-1002
 customer:

@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { actorOf, sessionOf } from "../quality/format.js";
+import { liveCustomerTurn } from "../live/turn.js";
 
 /**
  * POST /v1/simulator/customer-turn: free-text mode only. The simulator asks what the customer says next and posts it
@@ -22,8 +23,10 @@ import { actorOf, sessionOf } from "../quality/format.js";
 export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/v1/simulator/customer-turn", async (req) => {
     const { chatId } = parseInput(CustomerTurnRequest, req.body);
-    if (!freeTextOn(ctx.env)) throw new HttpError(409, "Free-text mode is off. Set FREE_TEXT_MODE=true to let the model play the customer.");
     const chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, chatId)).get();
+    // Live (e-wallet) chats always use the model-played customer, whatever FREE_TEXT_MODE says.
+    if (chat?.world === "ewallet") return liveCustomerTurn(ctx, chat);
+    if (!freeTextOn(ctx.env)) throw new HttpError(409, "Free-text mode is off. Set FREE_TEXT_MODE=true to let the model play the customer.");
     if (!chat) throw new HttpError(404, `Chat ${chatId} not found`);
     if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");

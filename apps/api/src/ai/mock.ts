@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { stageConfidences, type ChatScenario, type GoldFile, type SurveyFile } from "@dairis/scenarios";
+import { stageConfidences, type ChatScenario, type GoldFile, type LiveFile, type SurveyFile } from "@dairis/scenarios";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { airisOf, DEFAULTS, parseHandover, scriptedBlock } from "../airis/scripts.js";
 import { costRm } from "./prices.js";
@@ -28,6 +28,8 @@ export interface MockOptions {
   surveys?: SurveyFile;
   /** Gold Cases fixtures (gold-cases.yaml): the mock answers playbook_draft from them. */
   gold?: GoldFile;
+  /** Live mode personas (live-ewallet.yaml): the Mock plays an e-wallet customer from the persona's openers and mockLines. */
+  live?: LiveFile;
   model?: string;
   /** Added to every confidence (the reference mock is slightly more confident). */
   confidenceBoost?: number;
@@ -44,6 +46,7 @@ export class MockAirisModel implements AirisModel {
   private scenarios: ChatScenario[];
   private surveys?: SurveyFile;
   private gold?: GoldFile;
+  private live?: LiveFile;
   /** Summaries already sent (LM6): the first call with a summary writes the cache, later ones read it. */
   private seenSummaries = new Set<string>();
 
@@ -51,6 +54,7 @@ export class MockAirisModel implements AirisModel {
     this.scenarios = opts.scenarios;
     this.surveys = opts.surveys;
     this.gold = opts.gold;
+    this.live = opts.live;
     this.model = opts.model ?? "mock-airis-1";
     this.boost = opts.confidenceBoost ?? 0;
   }
@@ -112,9 +116,16 @@ export class MockAirisModel implements AirisModel {
       case "emotion": {
         let emotion = "Neutral";
         if (sc) for (let s = i.step; s >= 0; s--) if (typeof airisOf(sc.steps[s]).emotion === "string") { emotion = airisOf(sc.steps[s]).emotion as string; break; }
+        // Live chats: the customer's latest words move the mood (insults make it Angry, thanks make it Satisfied).
+        const lastCustomer = sc?.world === "ewallet" ? ((input as { lastCustomer?: string }).lastCustomer ?? "") : "";
+        if (ABUSE_WORDS.test(lastCustomer)) emotion = "Angry";
+        else if (/\b(thanks|thank you)\b/i.test(lastCustomer)) emotion = "Satisfied";
         return { output: { emotion }, confidence: 0.92 };
       }
       case "suggest_reply": {
+        // Live chats: the best-matching Sutera Pay article's reply.
+        const first = (input as { articles?: Array<{ agentAnswer?: string }> }).articles?.[0]?.agentAnswer;
+        if (sc?.world === "ewallet" && first) return { output: { reply: first }, confidence: 0.9 };
         const st = sc?.steps[i.step];
         return { output: { reply: String(airisOf(st).sug ?? st?.agentDraft ?? "") }, confidence: 0.9 };
       }
@@ -130,6 +141,12 @@ export class MockAirisModel implements AirisModel {
       case "play_customer": {
         // Free-text mode on the Mock provider: the customer says the scripted line for the current step.
         const pc = input as PlayCustomerInput;
+        const persona = sc?.world === "ewallet" ? this.live?.personas.find((p) => p.id === sc.id) : undefined;
+        if (persona) {
+          // The first message is the persona's opener; then mockLines in order, and the last one again when they run out.
+          if (pc.repliesSoFar <= 0) return { output: { text: persona.openers[0] }, confidence: 0.9 };
+          return { output: { text: persona.mockLines[Math.min(pc.repliesSoFar - 1, persona.mockLines.length - 1)] }, confidence: 0.9 };
+        }
         const lines = sc?.steps[pc.step]?.customerReplies ?? [];
         const line = lines[pc.repliesSoFar] ?? lines.at(-1);
         return { output: { text: line?.text ?? "Thanks, I will wait for your reply." }, confidence: 0.9 };
