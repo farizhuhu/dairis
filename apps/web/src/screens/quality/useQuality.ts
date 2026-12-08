@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CalibrationSummary, CoverageMetrics, EvaluationDetail, Event, ImprovementsMetrics, ReviewQueue, ReviewQueueItem, RoutingMetrics, SpendMetrics } from "@dairis/contracts";
-import { getCoverage, getEvaluation, getImprovements, getRouting, getSpend, listReviews, submitReview } from "../../api/client";
+import type { ArticulatorQuality, CalibrationSummary, CoverageMetrics, EvaluationDetail, Event, ImprovementsMetrics, ReviewQueue, ReviewQueueItem, RoutingMetrics, SpendMetrics } from "@dairis/contracts";
+import { getArticulatorQuality, getCoverage, getEvaluation, getImprovements, getRouting, getSpend, listReviews, submitReview } from "../../api/client";
 import { idle, settle, type Loadable } from "../shared/load";
 
 export const VOICE_EVALUATION_ID = "EV-88067";
@@ -23,6 +23,7 @@ export function useQuality(tab: string) {
   const [spend, setSpend] = useState<Loadable<SpendMetrics>>({ state: "loading", data: null });
   const [routing, setRouting] = useState<Loadable<RoutingMetrics>>({ state: "loading", data: null });
   const [improvements, setImprovements] = useState<Loadable<ImprovementsMetrics>>({ state: "loading", data: null });
+  const [articulator, setArticulator] = useState<Loadable<ArticulatorQuality>>({ state: "loading", data: null });
   const [voice, setVoice] = useState<Loadable<EvaluationDetail>>(idle());
   const [queue, setQueue] = useState<Loadable<ReviewQueue>>(idle());
   const [cards, setCards] = useState<ReviewQueueItem[]>([]);
@@ -50,6 +51,7 @@ export function useQuality(tab: string) {
   const loadRouting = useCallback(async () => { const r = await getRouting(); setRouting((p) => settle(r, p)); }, []);
   const loadCoverage = useCallback(async () => { const r = await getCoverage(); setCoverage((p) => settle(r, p)); }, []);
   const loadImprovements = useCallback(async () => { const r = await getImprovements(); setImprovements((p) => settle(r, p)); }, []);
+  const loadArticulator = useCallback(async () => { const r = await getArticulatorQuality(); setArticulator((p) => settle(r, p)); }, []);
   const loadVoice = useCallback(async () => { const r = await getEvaluation(VOICE_EVALUATION_ID); setVoice((p) => settle(r, p)); }, []);
   const loadQueue = useCallback(async () => {
     const r = await listReviews("pending");
@@ -63,9 +65,9 @@ export function useQuality(tab: string) {
 
   // On opening the screen: coverage, spend, routing and improvements in parallel.
   useEffect(() => {
-    void Promise.all([loadCoverage(), loadSpend(), loadRouting(), loadImprovements()]);
+    void Promise.all([loadCoverage(), loadSpend(), loadRouting(), loadImprovements(), loadArticulator()]);
     return () => { clearTimeout(debounce.current); clearTimeout(events.current); };
-  }, [loadCoverage, loadSpend, loadRouting, loadImprovements]);
+  }, [loadCoverage, loadSpend, loadRouting, loadImprovements, loadArticulator]);
 
   // The voice and review data load when their tabs open.
   useEffect(() => {
@@ -108,5 +110,5 @@ export function useQuality(tab: string) {
     }, 200);
   }, [loadSpend, loadRouting, loadCoverage, loadImprovements, loadQueue]);
 
-  return { coverage, spend, routing, improvements, voice, queue, cards, calibration, pendingCount, qa, setQa, recalculating, review, busyReview, reviewNote, onEvent, reloadAll: () => { void loadCoverage(); void loadSpend(); void loadRouting(); void loadImprovements(); if (wanted.current.voice) void loadVoice(); if (wanted.current.queue) void loadQueue(); } };
+  return { articulator, coverage, spend, routing, improvements, voice, queue, cards, calibration, pendingCount, qa, setQa, recalculating, review, busyReview, reviewNote, onEvent, reloadAll: () => { void loadArticulator(); void loadCoverage(); void loadSpend(); void loadRouting(); void loadImprovements(); if (wanted.current.voice) void loadVoice(); if (wanted.current.queue) void loadQueue(); } };
 }

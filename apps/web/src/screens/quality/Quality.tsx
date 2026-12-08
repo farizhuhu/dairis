@@ -105,6 +105,17 @@ function Roi({ q }: { q: Q }) {
         {sp && <span className="caption" style={{ fontSize: 12 }}>{sp.footnote}</span>}
       </section>
 
+      <section className="q-panel full" aria-label={C.articulatorHeading}>
+        <h2>{C.articulatorHeading}</h2>
+        <span style={{ fontSize: 14, color: "var(--ink-muted)" }}>{C.articulatorCaption}</span>
+        {gate(q.articulator, "Articulator AI counts")}
+        {q.articulator.data && (
+          <div className="q-heads">
+            {C.articulatorTiles.map((t) => <Tile key={t.key} label={t.label} value={String(q.articulator.data![t.key])} note={t.note} />)}
+          </div>
+        )}
+      </section>
+
       <section className="q-panel full">
         <h2>{C.improvementsHeading}</h2>
         {gate(q.improvements, "Improvements")}

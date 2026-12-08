@@ -110,6 +110,19 @@ Agents' replies to a WhatsApp customer are held for a few seconds and merged, so
   7. In Settings, Reply Consolidation, switch Greeting-Only Mode to Block. A greeting-only reply is now refused.
 - **Check it.** `tests/e2e/09-reply-consolidation.spec.ts` runs on its own stack (ports 4024, 4124 and 5187) and writes nine screenshots to `<E2E_OUT_DIR>/whatsapp/`. The backup video runbook shows the WhatsApp Cost tab and the Reply Consolidation settings (its stack starts with consolidation off, so the live chat walk is in spec 09).
 
+## Articulator AI: Writing for the Customer
+
+Airis coaches how the agent writes, matched to how the customer reads, and learns from the next reply. The design is in `docs/articulator.md`. The words, word lists and demo lines are in `packages/scenarios/data/articulator.yaml`; the Mock provider needs no network. Simulated data only.
+
+- **Demo walk.**
+  1. Open Mei Ling. The "How Mei Ling Reads" card is at the top of the Airis column. Press Use Suggested Reply and let her answer.
+  2. Choose the ⋮ menu, Agent Types a Technical Reply (Demo). It is shown in Simulator mode only. The Articulator AI strip reads "Hard to Follow for Mei Ling" and underlines the hard words.
+  3. Try the chips (Simpler, Warmer, Shorter, Bahasa Malaysia), then Use This Version: the reply box fills and the strip turns Easy.
+  4. Use the demo control again, choose Keep Mine and Send. Mei Ling asks "Sorry, what is an ONT?". The reply shows Not Understood, the card shows Lowered, and Airis Hint offers Explain Simply.
+  5. Press Explain Simply, then Send. The bubble reads "Adjusted by Articulator AI" and, after her next line, Understood.
+  6. Open Quality and ROI: the Articulator AI card shows today's six counts.
+- **Check it.** `tests/e2e/13-articulator.spec.ts` runs on its own stack (ports 4025, 4125 and 5188) and writes nine screenshots to `<E2E_OUT_DIR>/articulator/`.
+
 ## Workbench Design Notes (Option 1, Enterprise Split)
 
 - Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.

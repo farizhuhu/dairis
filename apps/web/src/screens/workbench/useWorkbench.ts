@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { addInquiry, askAboutAnotherAccount, chatAction, getAgent, selectInquiry, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import type { AirisPanel, ArticulatedSend, Event, Journey } from "@dairis/contracts";
+import { addInquiry, keepArticulator, askAboutAnotherAccount, chatAction, getAgent, selectInquiry, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -169,16 +169,23 @@ export function useWorkbench(agentId: string) {
   };
 
   /** Returns the API's answer so the composer can show the consolidation notice; null when the call failed. */
-  const send = async (text: string, useRewrite = false, sendAnyway = false): Promise<SendMessageResponseT | null> => {
+  const send = async (text: string, useRewrite = false, sendAnyway = false, articulated?: ArticulatedSend): Promise<SendMessageResponseT | null> => {
     const id = selected.current;
     if (!id || !text.trim()) return null;
     setBusy(true);
-    const r = await sendMessage(id, { text, ...(useRewrite ? { useRewrite: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}) });
+    const r = await sendMessage(id, { text, ...(useRewrite ? { useRewrite: true } : {}), ...(sendAnyway ? { sendAnyway: true } : {}), ...(articulated ? { articulated } : {}) });
     setBusy(false);
     note(r);
     refreshSelected();
     void loadChats();
     return r.ok ? r.data : null;
+  };
+
+  /** Keep Mine: the API records that the agent kept this draft as written. */
+  const keepMine = async (draftHash: string) => {
+    const id = selected.current;
+    if (!id) return;
+    await keepArticulator(id, draftHash);
   };
 
   /** Send Now on the held reply. */
@@ -318,5 +325,5 @@ export function useWorkbench(agentId: string) {
     void loadChats();
   };
 
-  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
+  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, keepMine, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
 }

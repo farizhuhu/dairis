@@ -4,6 +4,7 @@ import airisLogo from "../../brand/logos/Airis_Logo_Colour.png";
 import { Button, StatusPill, sentenceCase, titleCase, type Tone } from "../../ui";
 import { caseButtonLabel, journeySummaryText, openedCaseText, ticketStatusLabel, ticketStatusTone } from "./airisView";
 import { ChannelIcon, Check } from "./icons";
+import { ReaderCard } from "./ReaderCard";
 import { StateMessage } from "./StateMessage";
 import { caseActionLabel, intentLabel } from "./labels";
 import { TONE_STYLE, emotionTone, toneOf } from "./tone";
@@ -177,6 +178,7 @@ export function AirisColumn({ onInquiryAction, busy, chatSelected, panel, journe
           {chatSelected && panel.state === "loading" && !p && <StateMessage kind="loading" title="Loading the Airis Panel" />}
           {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
           {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
+          {p?.reader && <ReaderCard reader={p.reader} />}
           {p?.inquiry && <InquiryCard q={p.inquiry} busy={busy} onAct={onInquiryAction} />}
           {p && (p.brief || p.handover) && (
             <AgentBriefCard brief={p.brief} handover={p.handover} updated={updated} timelineOpen={timeline} onToggleTimeline={() => setTimeline((v) => !v)}

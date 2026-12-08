@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "../../api/session";
 import { MoodAvatar } from "./MoodAvatar";
-import type { AirisPanel, HeldReply } from "@dairis/contracts";
+import type { AirisPanel, ArticulatedSend, HeldReply } from "@dairis/contracts";
 import type { ChatDetailT, ChatMessageT, CloseReason, FieldName, InquiryT, SendMessageResponseT } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
 import { blockReasonLabel } from "./labels";
@@ -12,6 +12,7 @@ import { initialCloseReason } from "./actions";
 import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
 import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
+import { ArticulatorStrip } from "./ArticulatorStrip";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
 import { useDraft } from "./useDraft";
@@ -51,7 +52,7 @@ const inquiryTag = (n: number) => (
   <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--purple)", background: "var(--purple-100)", borderRadius: 999, padding: "0 8px", lineHeight: "18px" }}>{`Inquiry ${n}`}</span>
 );
 
-function Entry({ e, customerName, agentName, verification, inquiries, onLookUp }: { e: TranscriptEntry; customerName: string; agentName: string; verification: AirisPanel["verification"] | null; inquiries: InquiryT[]; onLookUp: (m: ChatMessageT) => void }) {
+function Entry({ e, customerName, agentName, verification, inquiries, onLookUp, onExplain }: { e: TranscriptEntry; customerName: string; agentName: string; verification: AirisPanel["verification"] | null; inquiries: InquiryT[]; onLookUp: (m: ChatMessageT) => void; onExplain: (text: string) => void }) {
   if (e.kind === "verification") {
     return (
       <div role="group" aria-label="Identity Verification" style={{ alignSelf: "flex-start", width: "min(86%, 520px)", background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 14, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
@@ -90,6 +91,12 @@ function Entry({ e, customerName, agentName, verification, inquiries, onLookUp }
             {m.text}
             <span style={{ display: "block", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>{[m.tag, time].filter(Boolean).join(" ")}</span>
           </div>
+          {m.articulatorHint && (
+            <span role="group" aria-label="Airis Hint" style={{ alignSelf: "flex-start", marginTop: 4, display: "inline-flex", alignItems: "center", gap: 8, background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 999, padding: "3px 6px 3px 12px", fontSize: 13, color: "var(--status-info-ink)", fontWeight: 600 }}>
+              <Sparkle size={14} />{m.articulatorHint.text}
+              <button type="button" onClick={() => onExplain(m.articulatorHint!.explain)} style={{ border: 0, background: "var(--purple)", color: "#fff", borderRadius: 999, padding: "2px 12px", fontWeight: 700, fontSize: 13, fontFamily: "inherit", minHeight: 26 }}>Explain Simply</button>
+            </span>
+          )}
           {m.accountHint && (
             <span role="group" aria-label="Airis Hint" style={{ alignSelf: "flex-start", marginTop: 4, display: "inline-flex", alignItems: "center", gap: 8, background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 999, padding: "3px 6px 3px 12px", fontSize: 13, color: "var(--status-info-ink)", fontWeight: 600 }}>
               <Sparkle size={14} />Airis: another account mentioned
@@ -115,13 +122,16 @@ function Entry({ e, customerName, agentName, verification, inquiries, onLookUp }
     <div style={{ alignSelf: "flex-end", maxWidth: "80%", display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-end" }}>
       <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--status-info-ink)" }}>{m.tag && m.tag.startsWith(`${agentName} ·`) ? m.tag : [agentName, m.tag].filter(Boolean).join(" · ")}</span>
       <div style={{ background: "var(--purple)", color: "#fff", borderRadius: 14, padding: "8px 14px" }}>{m.text}</div>
-      <span style={{ fontSize: 12, color: "var(--muted-on-lavender)" }}>{time}</span>
+      <span style={{ fontSize: 12, color: "var(--muted-on-lavender)", display: "inline-flex", alignItems: "center", gap: 8 }}>
+        {m.readerVerdict && <StatusPill tone={m.readerVerdict === "understood" ? "ok" : "watch"}>{m.readerVerdict === "understood" ? <><Check size={12} />Understood</> : "Not Understood"}</StatusPill>}
+        {time}
+      </span>
     </div>
   );
 }
 
 /** Demo controls in the chat header, Simulator mode only. The menu reflects ChatDetail.customerQuiet. */
-function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void; anotherAccount: boolean; onAnotherAccount: () => void }) {
+function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount, technicalDraft, onTechnicalDraft }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void; anotherAccount: boolean; onAnotherAccount: () => void; technicalDraft: boolean; onTechnicalDraft: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -149,6 +159,7 @@ function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount }
           {item("Customer Goes Quiet (Demo)", !disabled && !quiet, () => onQuiet(true))}
           {item("Customer Replies Again (Demo)", !disabled && quiet, () => onQuiet(false))}
           {item("Customer Asks About Another Account (Demo)", !disabled && anotherAccount, onAnotherAccount)}
+          {technicalDraft && item("Agent Types a Technical Reply (Demo)", !disabled, onTechnicalDraft)}
         </div>
       )}
     </span>
@@ -157,13 +168,14 @@ function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount }
 
 export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
-  onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
-  onSelectInquiry: (n: number) => void; onAddInquiry: () => void; onLookUp: (query: string, messageId: string) => void; onAnotherAccount: () => void;
+  onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean, articulated?: ArticulatedSend) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
+  onSelectInquiry: (n: number) => void; onAddInquiry: () => void; onLookUp: (query: string, messageId: string) => void; onAnotherAccount: () => void; onKeep: (draftHash: string) => void;
 }) {
-  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet, onSelectInquiry, onAddInquiry, onLookUp, onAnotherAccount } = props;
+  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet, onSelectInquiry, onAddInquiry, onLookUp, onAnotherAccount, onKeep } = props;
   const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
-  const d = useDraft(detail.id, p, busy, detail.consolidationOn);
+  const closedNow = !!p?.closed || detail.section === "ended";
+  const d = useDraft(detail.id, p, busy, detail.consolidationOn, !closedNow && detail.agentId !== null, onKeep);
   const hold = detail.hold;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Reply consolidation notice from the last send, and the Send lock (LM5). Both clear when the agent edits or changes chat.
@@ -214,7 +226,7 @@ export function Conversation(props: {
   const submit = async (anyway = false) => {
     setLockedTo(lockUntil(Date.now(), debounceSeconds));
     setNow(Date.now());
-    const r = await onSend(d.text, d.useRewrite || undefined, anyway);
+    const r = await onSend(d.text, d.useRewrite || undefined, anyway, d.articulated ?? undefined);
     const c = r?.consolidation;
     if (!c) { setNotice(null); return; }
     if (c.status === "greeting_warning" || c.status === "greeting_blocked") { setNotice({ kind: c.status, title: c.title, text: c.text }); return; }
@@ -261,7 +273,7 @@ export function Conversation(props: {
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
-          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} />}
+          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} technicalDraft={!!detail.articulatorDemoDraft} onTechnicalDraft={() => { setNotice(null); d.fill(detail.articulatorDemoDraft ?? ""); composerRef.current?.focus(); }} />}
         </span>
       </div>
       <InquiryBar inquiries={detail.inquiries} active={detail.activeInquiry} canAdd={!closed && !waiting} onSelect={onSelectInquiry} onAdd={onAddInquiry} />
@@ -269,7 +281,7 @@ export function Conversation(props: {
         <CustomerDetails key={detail.id} detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />
       </div>
       <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" tabIndex={0} aria-label="Conversation" style={{ flex: "1 1 0", minHeight: 56, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-        {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} inquiries={detail.inquiries} onLookUp={(m) => m.accountHint && onLookUp(m.accountHint.query, m.id)} />)}
+        {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} inquiries={detail.inquiries} onLookUp={(m) => m.accountHint && onLookUp(m.accountHint.query, m.id)} onExplain={(t) => { if (!canType || busy) return; setNotice(null); d.fill(t, "explain"); composerRef.current?.focus(); }} />)}
         {hold && <HeldBubble hold={hold} now={now} busy={busy} onSendNow={onSendHeldNow} onEdit={() => void editHeld()} />}
       </div>
       <div style={{ flex: "none", position: "relative", background: "#fff", borderTop: "1px solid var(--line)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -331,6 +343,7 @@ export function Conversation(props: {
             <Button disabled={busy} onClick={() => { d.fill(appendQuestions(d.text, bundled.missing)); composerRef.current?.focus(); }} style={{ borderRadius: 999, padding: "0 18px" }}>Add Questions</Button>
           </div>
         )}
+        {canType && d.articulator && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
         <textarea ref={composerRef} aria-label="Reply" value={closed ? "" : d.text} disabled={!canType || busy} rows={2}
           placeholder={closed ? "Chat closed." : waiting ? "Waiting for a free slot." : "Type a reply"}
           onChange={(e) => typed(e.target.value)}
