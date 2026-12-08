@@ -143,8 +143,16 @@ test("Order and layout: no filter buttons, overdue chats lead, then the fastest 
 
   // Row layout: no mood pill; the unread badge sits on the channel pill's row; the timer is under the face on waiting-on-agent rows only.
   const MOODS = ["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"];
-  for (const c of list.filter((x) => x.section !== "ended")) {
-    const r = page.locator(`[data-chat-id="${c.id}"]`);
+  for (const { id } of list.filter((x) => x.section !== "ended")) {
+    const r = page.locator(`[data-chat-id="${id}"]`);
+    // The simulated customer may answer between the list read above and this row: settle on the API's current state for the row,
+    // and the row showing it, before checking the layout.
+    let c!: Summary;
+    await expect.poll(async () => {
+      c = (await chats()).find((x) => x.id === id)!;
+      const turn = (await r.locator("[data-turn]").evaluateAll((els) => els.map((e) => e.getAttribute("data-turn"))))[0] ?? null;
+      return turn === (c.waitingOn ?? null) && (await r.locator("[data-wait-timer]").count()) === (c.waitingOn === "agent" ? 1 : 0);
+    }, { timeout: T }).toBe(true);
     for (const m of MOODS) await expect(r.getByText(m, { exact: true }), `no mood pill on ${c.customerName}`).toHaveCount(0);
     await expect(r.locator("img[data-mood]")).toHaveAttribute("alt", /^Customer mood: /);
     await expect(r.locator("[data-wait-timer]")).toHaveCount(c.waitingOn === "agent" ? 1 : 0);
