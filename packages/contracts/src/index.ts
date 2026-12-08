@@ -186,7 +186,7 @@ export const ChatSummary = z.object({
   waitingSince: z.string().nullable().default(null),
   /** Time of the customer's last message; the inbox sorts Waiting on Agent by this, newest first. */
   lastCustomerAt: z.string().nullable().default(null),
-  /** The customer's average reply time in this chat, in whole seconds, over their last 3 replies. A reply is a customer message that follows an agent or Airis-to-customer message. Null until there is one. */
+  /** The customer's average reply time in this chat, in whole seconds (rounded up, at least 1), over their last 3 replies. A reply is a customer message that follows an agent or Airis-to-customer message. Null until there is one. */
   customerReplySec: z.number().int().nonnegative().nullable().default(null),
   /** Only while waitingOn is agent: ok, overdue (at agentWaitAlertMin), critical (at twice that). Otherwise null. */
   waitLevel: z.enum(["ok", "overdue", "critical"]).nullable().default(null),

@@ -13,7 +13,7 @@ export const MOODS_WEB = `http://127.0.0.1:${PORTS.web}`;
 const DB = `${SCRATCH}/e2e-moods.db`;
 const GUARD = `${SCRATCH}/e2e-moods-network-guard.log`;
 
-const env = (): NodeJS.ProcessEnv => ({
+const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
   ...process.env,
   API_PORT: String(PORTS.api),
   SIM_PORT: String(PORTS.sim),
@@ -37,6 +37,7 @@ const env = (): NodeJS.ProcessEnv => ({
   NO_PROXY: "127.0.0.1,localhost",
   NETWORK_GUARD_LOG: GUARD,
   NODE_OPTIONS: `--import ${process.cwd()}/tests/support/network-guard.mjs`,
+  ...extra,
 });
 
 async function waitFor(url: string, ms = 60_000) {
@@ -50,13 +51,14 @@ async function waitFor(url: string, ms = 60_000) {
 
 export interface Stack { stop: () => void }
 
-export async function startStack(): Promise<Stack> {
+/** `extra` overrides the environment (a scratch run can use the demo reply timings). The spec passes nothing. */
+export async function startStack(extra: Record<string, string> = {}): Promise<Stack> {
   for (const f of [DB, `${DB}-wal`, `${DB}-shm`, GUARD]) rmSync(f, { force: true });
-  const reset = spawnSync("pnpm", ["-s", "db:reset"], { env: env(), encoding: "utf8" });
+  const reset = spawnSync("pnpm", ["-s", "db:reset"], { env: env(extra), encoding: "utf8" });
   if (reset.status !== 0) throw new Error(`db:reset failed: ${reset.stderr}`);
   const procs: ChildProcess[] = [];
   const run = (args: string[]) => {
-    const p = spawn("pnpm", args, { env: env(), detached: true, stdio: "ignore" });
+    const p = spawn("pnpm", args, { env: env(extra), detached: true, stdio: "ignore" });
     procs.push(p);
   };
   const stop = () => { for (const p of procs) { if (p.pid) { try { process.kill(-p.pid, "SIGTERM"); } catch { /* already gone */ } } } };

@@ -45,7 +45,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - `waitingSince` is the time of that last message.
   - `lastCustomerAt` is the time of the customer's last message.
   - `waitLevel` applies only when `waitingOn` is agent. It is `overdue` at the alert time (default 2 min) or more, and `critical` at twice that. Otherwise it is `ok`.
-  - `customerReplySec` is the customer's average reply time in this chat, in whole seconds, over their last 3 replies. A reply is a customer message whose previous customer-facing message was from the agent or from Airis to Customer; its time is the gap between the two. A second customer message in a row is not a reply. It is null until there is a reply.
+  - `customerReplySec` is the customer's average reply time in this chat, in whole seconds (rounded up, never 0), over their last 3 replies. A reply is a customer message whose previous customer-facing message was from the agent or from Airis to Customer; its time is the gap between the two. A second customer message in a row is not a reply. It is null until there is a reply.
   - `reminders` is `{ sent, of, nextAt, closesAt }` while waiting on the customer and reminders are on; otherwise null. `closesAt` is set once the final reminder is sent.
 - **Live updates.** The scheduler publishes `chat.waiting_changed { chatId, waitingOn, waitLevel }` when either changes. Open inboxes refetch `GET /v1/chats` on it and on `chat.reminder_sent`. The web shows the `0:42` and `Closes in 0:20` timers from the timestamps; it never works out a level itself.
 - **Order** (`GET /v1/chats`):

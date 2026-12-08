@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tick } from "./chats/scheduler.js";
-import { at, useInboxApp } from "./inbox.helpers.js";
+import { at, T0, useInboxApp } from "./inbox.helpers.js";
 
 const GREETING = "Airis to Customer · Pulse Check Greeting, Sent for Chiew";
 const h = useInboxApp();
@@ -194,7 +194,17 @@ describe("customerReplySec", () => {
       h.msg("T-1", "customer", t);
       t += 1;
     }
-    expect((await h.list())[0].customerReplySec).toBe(20); // (10 + 20 + 31) / 3 = 20.33
+    expect((await h.list())[0].customerReplySec).toBe(21); // (10 + 20 + 31) / 3 = 20.33, rounded up
+  });
+
+  it("is never 0: a 0.4 s reply reads 1 second", async () => {
+    h.mkChat("T-1", "cus-nadia");
+    h.msg("T-1", "agent", 0);
+    const { sql } = await import("drizzle-orm");
+    const { schema } = await import("@dairis/db");
+    h.msg("T-1", "customer", 0);
+    h.app.ctx.db.update(schema.messages).set({ sentAt: new Date(T0 + 400).toISOString() }).where(sql`${schema.messages.chatId} = 'T-1' and ${schema.messages.sender} = 'customer'`).run();
+    expect((await h.list())[0].customerReplySec).toBe(1);
   });
 });
 
