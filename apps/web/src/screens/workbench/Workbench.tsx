@@ -66,7 +66,7 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
         <StatusControl available={available} since={wb.agent.since} busy={wb.busy} onToggle={wb.toggleStatus} />
       </ScreenHeader>
       <div className="wb-body">
-        <Inbox chats={wb.chats} error={wb.chatsError} onRetry={wb.retryInbox} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} usedSlots={wb.agent.usedSlots} />
+        <Inbox chats={wb.chats} error={wb.chatsError} notice={wb.chatsNotice} onRetry={wb.retryInbox} selectedId={wb.selectedId} onSelect={wb.select} agentId={agentId} maxSlots={wb.agent.maxSlots} usedSlots={wb.agent.usedSlots} />
         <main className="wb-main">
           {!wb.selectedId || !detail.data ? (
             wb.selectedId && detail.state === "error" ? (

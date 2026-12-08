@@ -6,8 +6,11 @@ import { z } from "zod";
 import { ArticulatorFile, ScenarioArticulator, articulatorIssues } from "./articulator.js";
 import { NextStepFile, AuditTrailFile, StepNextStep, nextStepMissing } from "./nextStep.js";
 import { detectException, isGreetingOnly, nameWords, wouldMerge, type ExceptionRule, type ReplyLists } from "./replyRules.js";
+import { SimNric, SimPhone } from "./simIdentity.js";
+import { KbFile, LiveFile, liveIssues } from "./live.js";
 
 export * from "./replyRules.js";
+export * from "./live.js";
 export * from "./pricing.js";
 export * from "./articulator.js";
 export * from "./nextStep.js";
@@ -21,11 +24,12 @@ const Msg = z.object({ from: z.enum(["customer", "customer_token", "agent", "air
 export const AccountNo = z.string().regex(/^KM-\d{8}$/, "account numbers are KM- and 8 digits");
 export const Email = z.string().regex(/^[^@\s]+@example\.com$/i, "simulated emails end with @example.com");
 export const Passport = z.string().regex(/^[A-Z]0000\d{4}$/, "simulated passports are a letter, 0000 and 4 digits");
-const SimPhone = z.string().regex(/-000 /, "simulated phone numbers use a 000 block");
-const SimNric = z.string().regex(/^\d{6}-(18|19|20)-\d{4}$/, "simulated NRICs use unissued place-of-birth codes 18, 19 or 20");
+export { SimPhone, SimNric };
 
 export const ChatScenario = z.object({
   id: z.string(),
+  /** telco (the scripted Kirana Mobile demo, the default) or ewallet (a Live mode customer built from packages/scenarios/data/live-ewallet.yaml). */
+  world: z.enum(["telco", "ewallet"]).default("telco"),
   chatId: z.string(),
   customer: z.object({
     fullName: z.string(),
@@ -421,8 +425,14 @@ export function loadScenarios() {
   }
   const issues = airisTextIssues(chats, reminders, replyListsOf(waCost), waCost.exceptions);
   if (issues.length) throw new Error(`Airis texts break the reply rules (FR7): ${issues.join(" | ")}`);
+  const live = LiveFile.parse(read("live-ewallet.yaml"));
+  const kb = KbFile.parse(read("kb-sutera-pay.yaml"));
+  const liveProblems = liveIssues(live, kb);
+  if (liveProblems.length) throw new Error(`Live mode data: ${liveProblems.join(" | ")}`);
   return {
     chats,
+    live,
+    kb,
     reminders,
     waCost,
     surveys: SurveyFile.parse(read("surveys.yaml")),

@@ -10,7 +10,7 @@ import {
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
   HoldSendResponse, HoldCancelResponse, AdviseDraftResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
-  type AccountSearch, type AddInquiry, type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
+  type AccountSearch, type AddInquiry, type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type LiveSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
 import { getSession } from "./session";
 import { recordCall, redact, shortBody } from "./lastCall";
@@ -57,6 +57,8 @@ const post = <S extends z.ZodTypeAny>(path: string, body: unknown, schema: S) =>
 export const getHealth = () => call("/health", { schema: Health });
 export const getMeta = () => call("/v1/meta", { schema: Meta });
 export const signInDemo = (body: z.infer<typeof DemoSignIn>) => post("/v1/auth/demo", body, Session);
+/** Live sign-in (username and password). The API checks them; the password is never stored or shown here. */
+export const signInLive = (body: z.infer<typeof LiveSignIn>) => post("/v1/auth/live", body, Session);
 export const getAgent = (agentId: string) => call(`/v1/agents/${enc(agentId)}`, { schema: AgentView });
 export const setAgentStatus = (agentId: string, status: z.infer<typeof SetAgentStatus>["status"]) => post(`/v1/agents/${enc(agentId)}/status`, { status }, AgentStatusResponse);
 export const postWhatsAppWebhook = (body: z.infer<typeof WhatsAppWebhook>) => post("/v1/channels/whatsapp/webhook", body, WebhookResponse);

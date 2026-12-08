@@ -16,6 +16,7 @@ export function ArticleView({ id, backLabel, onBack }: { id: string; backLabel: 
         {a.data && (
           <>
             <h2 style={{ margin: 0, fontSize: 22, lineHeight: "28px", color: "var(--ink)" }}>{a.data.title}</h2>
+            {a.data.caption && <span className="caption" data-testid="article-caption">{a.data.caption}</span>}
             <span className="caption">{a.data.id} · Version {a.data.version} · {a.data.owner} · Approved {dateLabel(a.data.approvedAt)}</span>
             <p style={{ margin: 0 }}>{a.data.summary}</p>
             <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4 }}>{a.data.points.map((p, i) => <li key={i}>{p}</li>)}</ul>

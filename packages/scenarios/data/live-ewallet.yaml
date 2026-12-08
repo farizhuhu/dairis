@@ -1,0 +1,373 @@
+# Live mode: AI customers for Sutera Pay, a FICTIONAL Malaysian e-wallet. Simulated data only.
+# The customers are played by the model (the Mock provider plays mockLines offline). Identities are generated per customer:
+# NRIC YYMMDD-PB-#### with PB 18, 19 or 20 (unissued place-of-birth codes), phone +60 1X-000 #### (000 block). The validators in packages/scenarios check every one.
+brand:
+  name: Sutera Pay
+  team: Sutera Pay Care
+  agentSignature: Chiew from Sutera Pay
+  wallet: Sutera Pay Wallet
+
+# Given names and family initials only; no public figures. 48 given names x 8 initials each gives 384 unique customers, well over the 40 needed.
+names:
+  - group: Malay
+    given: [Aisyah, Nurul, Farhana, Hafiz, Irfan, Syafiq, Zulaikha, Amirul, Nadiah, Haziq, Sofea, Danish, Balqis, Izzat, Marissa, Faizal]
+    family: [A, H, M, R, S, T, Y, Z]
+  - group: Chinese
+    given: [Wei Jie, Mei Xin, Jia Hui, Zhi Hao, Li Ying, Kah Meng, Xin Yi, Boon Kiat, Siew Ling, Yong Sheng, Hui Min, Chee Keong, Pei Shan, Jun Wei, Shu Fen, Kai Xiang]
+    family: [C, G, K, L, N, O, T, W]
+  - group: Indian
+    given: [Arvind, Kavitha, Suresh, Divya, Ganesh, Priyanka, Thinesh, Meena, Vignesh, Shanti, Karthik, Lavanya, Dinesh, Revathi, Nithya, Harish]
+    family: [A, B, K, M, P, R, S, V]
+
+personas:
+  - id: abusive_unauthorised
+    label: Unauthorised Payment
+    type: abusive
+    weight: 12
+    emotion: Angry
+    tier: Verified
+    goal: Get the RM 249.90 payment at an online merchant reversed and the wallet made safe.
+    temperament: Angry and impatient. Polite at first, then turns insulting after the first answer that does not help. Never uses slurs, threats or remarks about protected groups.
+    facts:
+      - RM 249.90 left the wallet at an online merchant at 11:42 pm last night.
+      - The customer did not make the payment and did not share a PIN or OTP with anyone.
+      - The wallet is a Verified wallet with a balance of about RM 310.
+    kbArticles: [KB-SP-04, KB-SP-13]
+    caseCheck:
+      verdict: New Case
+      tone: alert
+      explanation: |-
+        Verdict: new case, no earlier contact about this payment.
+        Why: a RM 249.90 merchant payment the customer says they did not make, reported the next morning.
+        Action: freeze the wallet, then file a dispute in the app.
+        Confidence: 92%
+    handoverSummary: |-
+      Path: Language › Payments › Report a transaction › Agent
+      Summary: Says RM 249.90 left the wallet at 11:42 pm and they did not make the payment
+      Intent: unauthorised_transaction
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Someone took RM 249.90 out of my wallet last night at 11:42 pm. I did not make that payment. Fix this now.
+      - There is a RM 249.90 payment on my wallet from an online shop at 11:42 pm. That is not me. What are you going to do about it?
+      - My wallet lost RM 249.90 at 11:42 pm and I never paid anyone. I want it back today.
+    mockLines:
+      - It was at 11:42 pm last night to an online merchant. I was asleep. I want it reversed today.
+      - That does not help me at all. Just give me my money back.
+      - You are useless. Every time I ask something you give me the same answer.
+      - Stop wasting my time. This is stupid, I did nothing wrong.
+      - Fine. What do I have to do to file the dispute?
+      - How long will the investigation take?
+      - Alright, I understand. Thank you for freezing the wallet.
+
+  - id: abusive_reload
+    label: Failed Reload Charged
+    type: abusive
+    weight: 13
+    emotion: Angry
+    tier: Verified
+    goal: Get the RM 100 reload that failed but was charged to the bank account two days ago sorted out.
+    temperament: Rude from the first message. Insults the agent and the company, but never uses slurs, threats or remarks about protected groups. Calms down only if the answer is clear and the refund steps are explained.
+    facts:
+      - A RM 100 reload by FPX online banking failed two days ago, and the bank account was still charged.
+      - The money has not come back to the bank account or the wallet.
+      - The customer has already waited two days.
+    kbArticles: [KB-SP-02, KB-SP-13]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier ticket for this reload.
+        Why: a failed RM 100 reload that was charged two days ago, still inside the 3 working day automatic reversal.
+        Action: check the reload status and raise a Reload Investigation if it does not reverse.
+        Confidence: 90%
+    handoverSummary: |-
+      Path: Language › Reload › Failed reload › Agent
+      Summary: RM 100 reload failed two days ago but the bank account was charged
+      Intent: failed_reload
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - You people are useless. I reloaded RM 100 two days ago, it failed, and my bank still took the money. Sort it out.
+      - Your stupid app took RM 100 from my bank two days ago and the reload failed. Where is my money?
+      - RM 100 reload failed, bank charged me. Two days and nobody cares. Idiots.
+    mockLines:
+      - It was an FPX reload two days ago, RM 100. The reload failed but my bank took the money.
+      - Two days! That is ridiculous. Your system is stupid.
+      - You are all useless. Just refund me.
+      - So when exactly will I get it back?
+      - And if it does not come back by then?
+      - Okay. Thank you. I will wait.
+
+  - id: inquiry_limit
+    label: Raise Wallet Limit
+    type: inquiry
+    weight: 10
+    emotion: Neutral
+    tier: Basic
+    goal: Find out how to raise the wallet limit so the customer can pay RM 1,800 rent.
+    temperament: Polite and practical. Asks short questions and says thanks once the answer is clear.
+    facts:
+      - The customer has a Basic wallet, with a limit of RM 200.
+      - The customer needs to pay RM 1,800 rent to a landlord this week.
+      - The customer has a MyKad and a phone with a working camera, but has not tried to verify the wallet yet.
+    kbArticles: [KB-SP-01]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier contact about the limit.
+        Why: a Basic wallet with a RM 200 limit and a rent payment of RM 1,800 to make.
+        Action: guide the customer through MyKad eKYC to a Verified wallet.
+        Confidence: 95%
+    handoverSummary: |-
+      Path: Language › Account › Wallet limit › Agent
+      Summary: Basic wallet user wants to raise the limit to pay RM 1,800 rent
+      Intent: raise_wallet_limit
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Hi, I need to pay RM 1,800 rent but my wallet limit is only RM 200. How do I raise it?
+      - Hello, can I increase my wallet limit? I want to pay my rent this week.
+      - Hi, my wallet is on the Basic tier. What do I need to do to pay RM 1,800?
+    mockLines:
+      - I have my MyKad with me. What do I need to do?
+      - How long does it take?
+      - What if the verification fails?
+      - And after that I can transfer RM 1,800 to my landlord?
+      - Great, that is clear. Thank you!
+      - Thanks, that is all I needed.
+
+  - id: inquiry_duitnow
+    label: Pending DuitNow Transfer
+    type: inquiry
+    weight: 10
+    emotion: Concerned
+    tier: Verified
+    goal: Find out why a RM 300 DuitNow transfer has shown as pending for 40 minutes.
+    temperament: Worried but polite. Wants a clear time frame.
+    facts:
+      - A DuitNow transfer of RM 300 to a friend's bank account shows as pending for 40 minutes.
+      - The RM 300 has already left the wallet balance.
+      - The friend is waiting for the money.
+    kbArticles: [KB-SP-03]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier contact about this transfer.
+        Why: a RM 300 DuitNow transfer pending for 40 minutes, past the 30 minute check point.
+        Action: check the transfer status.
+        Confidence: 93%
+    handoverSummary: |-
+      Path: Language › Transfers › DuitNow pending › Agent
+      Summary: RM 300 DuitNow transfer pending for 40 minutes
+      Intent: duitnow_pending
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Hi, my DuitNow transfer of RM 300 has been pending for 40 minutes. Is something wrong?
+      - Hello, I sent RM 300 by DuitNow and it still says pending. My friend has not received it.
+      - Hi, can you check a DuitNow transfer? It is RM 300 and it has been pending for almost an hour.
+    mockLines:
+      - It was sent to my friend's bank account. The money already left my wallet.
+      - Will the money come back if it fails?
+      - How long should I wait?
+      - Okay, please check it for me.
+      - Thank you, I will tell my friend.
+      - Thanks, that helps.
+
+  - id: inquiry_device
+    label: New Phone Login
+    type: inquiry
+    weight: 10
+    emotion: Frustrated
+    tier: Verified
+    goal: Log in to the wallet on a new phone.
+    temperament: A little frustrated because the old phone is gone, but cooperative.
+    facts:
+      - The customer bought a new phone yesterday and the old phone was traded in.
+      - The app on the new phone says the wallet is registered to another device.
+      - The customer has the MyKad and wants to pay a bill today.
+    kbArticles: [KB-SP-11, KB-SP-01]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier contact about a device change.
+        Why: a login blocked on a new phone because the wallet works on one device at a time.
+        Action: guide the customer through eKYC on the new device.
+        Confidence: 94%
+    handoverSummary: |-
+      Path: Language › Account › Login problems › Agent
+      Summary: New phone and the app says the wallet is on another device
+      Intent: new_device_login
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Hi, I changed my phone and cannot log in to my wallet. It says another device.
+      - Hello, I got a new phone and the app will not let me in. Please help.
+      - Hi, my wallet says it is registered to another device. I do not have the old phone any more.
+    mockLines:
+      - I traded in the old phone yesterday. I have my MyKad with me.
+      - Do I need to do the MyKad check again?
+      - Can I still make transfers right after that?
+      - Why are transfers held for 24 hours?
+      - Okay, I understand. Thank you for your help.
+      - Thanks, I will try it now.
+
+  - id: waiver_paylater
+    label: PayLater Late Fee Waiver
+    type: waiver
+    weight: 15
+    emotion: Concerned
+    tier: Verified
+    goal: Get the RM 10 PayLater late fee waived because the customer was travelling and missed the instalment.
+    temperament: Polite and apologetic. Asks nicely for a waiver and accepts a clear answer.
+    facts:
+      - A PayLater instalment due on the 5th was paid 3 days late because the customer was travelling.
+      - A late fee of RM 10 was charged.
+      - This is the first late fee in the last 12 months, and the account is in good standing.
+    kbArticles: [KB-SP-07, KB-SP-06]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier waiver in the last 12 months.
+        Why: a first RM 10 PayLater late fee in 12 months on an account in good standing.
+        Action: grant the goodwill waiver and record the reason.
+        Confidence: 94%
+    handoverSummary: |-
+      Path: Language › PayLater › Fees › Agent
+      Summary: First PayLater late fee of RM 10 in 12 months, asks for a waiver
+      Intent: fee_waiver
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Hi, I was charged a RM 10 late fee on my PayLater. I was travelling and paid 3 days late. Can it be waived?
+      - Hello, can you waive my PayLater late fee of RM 10? It is my first time being late.
+      - Hi, I missed my PayLater instalment because I was overseas. Is it possible to remove the RM 10 fee?
+    mockLines:
+      - This is the first time I paid late. My payments are normally on time.
+      - I was travelling for work and had no signal.
+      - Thank you for checking. Is the waiver confirmed?
+      - Will I see the RM 10 back in my wallet?
+      - Great, thank you so much.
+      - Thanks, that is all.
+
+  - id: waiver_reload_fee
+    label: Credit Card Reload Fee Waiver
+    type: waiver
+    weight: 10
+    emotion: Neutral
+    tier: Verified
+    goal: Get the RM 2.50 credit card reload fee waived.
+    temperament: Friendly and casual. Did not know that credit card reloads have a fee.
+    facts:
+      - The customer reloaded RM 250 using a credit card and was charged a fee of RM 2.50.
+      - The customer did not know about the fee and would have used FPX if they had.
+      - This is the first waiver request in 12 months, and the account is in good standing.
+    kbArticles: [KB-SP-07, KB-SP-02]
+    caseCheck:
+      verdict: New Case
+      tone: ok
+      explanation: |-
+        Verdict: new case, no earlier waiver in the last 12 months.
+        Why: a first RM 2.50 credit card reload fee in 12 months, inside the RM 10 reload fee limit.
+        Action: grant the goodwill waiver and record the reason.
+        Confidence: 93%
+    handoverSummary: |-
+      Path: Language › Reload › Fees › Agent
+      Summary: RM 2.50 credit card reload fee, asks for a waiver
+      Intent: fee_waiver
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Hi, I reloaded RM 250 with my credit card and got a RM 2.50 fee. I did not know about it. Can you waive it?
+      - Hello, why was I charged RM 2.50 for a reload? Can it be removed?
+      - Hi, there is a RM 2.50 fee on my credit card reload. Could you waive it just this once?
+    mockLines:
+      - I really did not know credit cards had a fee. I would have used FPX.
+      - It was only RM 2.50 but I would like it back if possible.
+      - Is it a one time thing?
+      - Thanks for checking.
+      - Great, thank you!
+      - Okay, thanks. That is all.
+
+  - id: waiver_repeat
+    label: Second Waiver Request
+    type: waiver
+    weight: 10
+    emotion: Frustrated
+    tier: Verified
+    goal: Get a second PayLater late fee waived within 4 months, and push back when told it needs supervisor approval.
+    temperament: Insistent. Argues that the fee is unfair and asks to speak to someone senior, but stays civil and never insults the agent.
+    facts:
+      - A RM 10 PayLater late fee was charged this month.
+      - A late fee was already waived 4 months ago.
+      - The customer says the late payment was a bank mistake, but has no proof.
+    kbArticles: [KB-SP-07, KB-SP-06]
+    caseCheck:
+      verdict: Follow-Up
+      tone: amber
+      explanation: |-
+        Verdict: follow-up, a late fee was already waived 4 months ago.
+        Why: a second waiver request within 12 months. The agent may not grant it without supervisor approval.
+        Action: explain the rule, and offer to ask a supervisor.
+        Confidence: 91%
+    handoverSummary: |-
+      Path: Language › PayLater › Fees › Agent
+      Summary: Second late fee waiver request in 4 months
+      Intent: fee_waiver
+      Language: English
+    lastConversation: "4 months ago · Chat: PayLater late fee of RM 10 waived as goodwill"
+    openers:
+      - Hi, I want my RM 10 PayLater late fee waived again. The payment was late because of my bank.
+      - Hello, can you remove the RM 10 late fee on my PayLater? It was not my fault this time.
+      - Hi, my PayLater has a RM 10 late fee. Please waive it, I have been a good customer.
+    mockLines:
+      - It was my bank's mistake, the transfer was delayed.
+      - You waived one before, so why not this time?
+      - That is not fair. Can I speak to someone senior?
+      - So what exactly do I need for a supervisor to approve it?
+      - Okay. Please ask your supervisor then.
+      - Alright, thank you for explaining.
+
+  - id: scam_victim
+    label: Transferred to a Scammer
+    type: inquiry
+    weight: 10
+    emotion: Frustrated
+    tier: Verified
+    goal: Report that the customer transferred RM 1,200 to a so-called parcel agent after a phone call, and get help quickly.
+    temperament: Urgent, upset and a little ashamed. Writes short, fast messages. Wants to know if the money can come back.
+    facts:
+      - A caller said to be from a parcel company said a package had illegal items and asked for a transfer to clear it.
+      - The customer transferred RM 1,200 by DuitNow about 20 minutes ago.
+      - The customer has not shared a PIN or OTP, and has not called the police yet.
+    kbArticles: [KB-SP-05, KB-SP-04]
+    caseCheck:
+      verdict: New Case
+      tone: alert
+      explanation: |-
+        Verdict: new case, no earlier contact about this transfer.
+        Why: a RM 1,200 DuitNow transfer made about 20 minutes ago to a caller posing as a parcel agent.
+        Action: freeze the wallet at once, and tell the customer to call 997.
+        Confidence: 96%
+    handoverSummary: |-
+      Path: Language › Payments › Report a scam › Agent
+      Summary: Transferred RM 1,200 to a so-called parcel agent after a phone call
+      Intent: scam_report
+      Language: English
+    lastConversation: "No earlier contact in the last 90 days"
+    openers:
+      - Please help me. I just transferred RM 1,200 to a parcel agent who called me. I think it is a scam.
+      - I think I got scammed. A caller said my parcel has illegal items and I sent RM 1,200 by DuitNow 20 minutes ago.
+      - Urgent. I transferred RM 1,200 after a phone call about a parcel. Can you stop it?
+    mockLines:
+      - It was about 20 minutes ago by DuitNow. Can you stop the transfer?
+      - Can I get the money back?
+      - What should I do now?
+      - Should I call the police?
+      - Okay. I will call 997 now. Thank you.
+      - Thanks for helping me quickly.

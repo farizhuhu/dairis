@@ -5,12 +5,26 @@ import type { EventBus } from "./events/bus.js";
 import type { Sessions } from "./auth/sessions.js";
 import type { AiService } from "./ai/service.js";
 import type { Engine } from "./airis/engine.js";
+import type { LiveArrivals } from "./live/arrivals.js";
 
 export type Sqlite = ReturnType<typeof openDb>["sqlite"];
 export type Db = BetterSQLite3Database<typeof schema>;
 
 export interface AppEnv {
   LIVE_PRODUCTION_ENABLED?: string;
+  /** Live sign-in (docs/live-ewallet.md section 1). The hash is scrypt$<saltHex>$<hashHex>; no plain password is stored anywhere. */
+  LIVE_USERNAME?: string;
+  LIVE_PASSWORD_HASH?: string;
+  /** The demo person a Live sign-in opens as (default chiew). */
+  LIVE_AGENT_ID?: string;
+  /** The provider for every AI task of e-wallet chats (default: AI_PROVIDER). */
+  AI_PROVIDER_LIVE?: string;
+  /** New Live customers per day (default 12) and today's Live AI budget in RM (default 10). */
+  LIVE_MAX_CUSTOMERS?: string | number;
+  LIVE_DAILY_BUDGET_RM?: string | number;
+  /** Seconds between two Live arrivals: the shortest and the longest (default 20 and 40). Tests and quick demos set them lower. */
+  LIVE_ARRIVAL_MIN_SECONDS?: string | number;
+  LIVE_ARRIVAL_MAX_SECONDS?: string | number;
   AI_PROVIDER?: string;
   WEB_PORT?: string;
   /** Real providers (Phase 7). Keys live in the API process only; nothing here is ever logged or returned. */
@@ -62,6 +76,7 @@ export interface AppContext {
   scenarios: ReturnType<typeof loadScenarios>;
   ai: AiService;
   engine: Engine;
+  live: LiveArrivals;
 }
 
 export class HttpError extends Error {

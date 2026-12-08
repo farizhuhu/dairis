@@ -1,5 +1,6 @@
 # Scenario C-1004: Priya Nair. Fictional customer, simulated data only.
 # Written for the concurrency test: Priya arrives while all 3 slots are busy, waits, then is assigned when a chat closes.
+world: telco
 id: priya-plan
 chatId: C-1004
 customer:

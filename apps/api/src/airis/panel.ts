@@ -9,10 +9,11 @@ import { stateOf } from "./state.js";
 import { buildBrief } from "../gold/brief.js";
 import { buildReader } from "../articulator/service.js";
 import { inquiryBrief, inquiryViews, panelInquiry } from "./inquiries.js";
+import { findScenario } from "../live/world.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 
-export const scenarioOf = (ctx: AppContext, chat: { scenarioId: string }) => ctx.scenarios.chats.find((s) => s.id === chat.scenarioId);
+export const scenarioOf = (ctx: AppContext, chat: { id?: string; customerId?: string; scenarioId: string }) => findScenario(ctx, chat);
 
 /** No Response closes hold the survey: there is no case outcome to ask about. */
 const NO_RESPONSE_CARD = (reason: string, noCase: boolean) =>
@@ -105,7 +106,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     support,
     ticketDraft: ticket,
     closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
-    surveyOnClose: ended ? (chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason, state.close?.surveyStatus === "not_sent") : surveyCard(sc, state.close)) : null,
+    surveyOnClose: ended && chat.world !== "ewallet" ? (chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason, state.close?.surveyStatus === "not_sent") : surveyCard(sc, state.close)) : null,
   };
   return withBrief(out);
 }

@@ -153,7 +153,9 @@ export function AirisColumn({ onInquiryAction, busy, chatSelected, panel, journe
 }) {
   const p = panel.data;
   const abuseCritical = !!p?.abuse && (p.abuse.warnings >= 2 || p.closed?.reason === "abuse_policy");
-  const canNominate = !!useSession()?.permissions?.includes("gold_case.submit");
+  const session = useSession();
+  // Gold Cases are not part of Live, so there is nothing to nominate to.
+  const canNominate = session?.world !== "ewallet" && !!session?.permissions?.includes("gold_case.submit");
   const [timeline, setTimeline] = useState(false);
   useEffect(() => { setTimeline(false); }, [chatId]);
   const opened = chatSelected && !!chatId && view.kind !== "brief";

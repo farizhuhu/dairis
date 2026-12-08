@@ -1,0 +1,170 @@
+# Live Mode: AI Customers for Sutera Pay
+
+Asked for by the demo owner on 8 Dec 2026. Signing in to **Live** opens a second world. The agent serves **Sutera Pay**, a fictional Malaysian e-wallet. The customers are played by the real model (Anthropic), not by scripts: abusive customers, normal questions and fee waiver requests. **Simulator** mode stays exactly as it is: the scripted Kirana Mobile telco demo, on the Mock provider and offline.
+
+Live is still a simulation. It never connects to real Daisy, Meta WhatsApp, a ticketing system or real customer data. Customer messages come from the simulator process (port 4100) through the same WhatsApp webhook route. Every customer, name, NRIC and phone number is generated and fictional. The model key stays in `.env` and the API process. The simulator never holds it.
+
+## 1. Sign-in
+
+- New route `POST /v1/auth/live` with `{ username, password }`:
+  - `LIVE_PRODUCTION_ENABLED` is not `true`: return 403 "Live Production is not enabled. Use Simulator mode." (as today), and audit `auth.live_denied` `{ reason: "disabled" }`.
+  - `LIVE_USERNAME` or `LIVE_PASSWORD_HASH` is missing: return 403 "Live sign-in is not set up yet."
+  - Wrong username or password: return 401 "That username or password is not right." Audit `auth.live_denied` `{ reason: "bad_credentials", username }`, with the username cut to 64 characters. Never audit, log or return the password. Compare with `timingSafeEqual`.
+  - After 5 failures in 10 minutes: return 429 "Too many attempts. Try again in a few minutes."
+  - Success: create a session with mode `production` and world `ewallet` for person `LIVE_AGENT_ID` (default `chiew`). Audit `auth.live_signed_in`.
+- `LIVE_PASSWORD_HASH` format: `scrypt$<saltHex>$<hashHex>` (N 16384, r 8, p 1, keylen 32, salt 16 bytes). No plain password is ever stored anywhere.
+- `POST /v1/auth/demo` with mode `production` now always returns 403 "Use the Live sign-in." The live route is the only way in. Keep `auth.demo_denied`.
+- New script `pnpm live:setup` (`scripts/live-setup.mjs`):
+  - It asks for a username and then a password, with hidden typing, twice to confirm.
+  - It writes or updates `LIVE_PRODUCTION_ENABLED=true`, `LIVE_USERNAME` and `LIVE_PASSWORD_HASH` in `.env`, keeping every other line.
+  - It never prints the password.
+  - `.env.example` documents the three keys (empty) and `AI_PROVIDER_LIVE`, `LIVE_MAX_CUSTOMERS`, `LIVE_DAILY_BUDGET_RM`.
+- Web Login: the Live Production option shows **Username** and **Password** fields and a **Sign In** button. The API's message shows in the usual note style, never brand red. When Live is disabled, today's message stays.
+
+## 2. Worlds
+
+- Each chat scenario YAML gets `world: telco | ewallet` (default `telco`). `chats` gets a `world` column, in both `schema.ts` and `ddl.ts`.
+- A session has a world:
+  - simulator mode is `telco`;
+  - Live is `ewallet`.
+- Each route serves only its own world:
+  - `GET /v1/chats`, every `/v1/chats/{id}/…` route, the event stream, availability and assignment serve the session's world only. A chat from the other world is 404.
+  - Slots and Available are counted per world, so Simulator mode is unaffected by a Live session.
+- In Live the header shows **Workbench** only (Caira, Quality and ROI, and Gold Cases are simulation screens for now). It also shows a pill **AI Customers · Simulated** in place of "Simulated Data". The queue label reads "Sutera Pay Care".
+
+## 3. Sutera Pay data (YAML, fictional)
+
+### `packages/scenarios/data/live-ewallet.yaml`
+- **Brand:** `{ name: Sutera Pay, team: Sutera Pay Care, agentSignature: "Chiew from Sutera Pay" }`.
+- **Name pools:** Malay, Chinese and Indian Malaysian given names and family initials, enough for 40 or more unique customers. Use no public figures.
+- **Personas**, each with:
+  - `id`, `label`, `type` (`abusive | inquiry | waiver`) and `weight`;
+  - `goal` and `temperament`;
+  - `facts`: what the customer knows, such as amounts, dates and wallet tier;
+  - `kbArticles` (ids) and the `caseCheck` verdict, tone and explanation;
+  - `handoverSummary` (the same format as the telco scenarios);
+  - `openers` (3) and `mockLines` (6 or more), used by the Mock provider and as a fallback.
+- **The personas:**
+
+  | id | Type | Story |
+  |---|---|---|
+  | `abusive_unauthorised` | abusive | RM 249.90 left the wallet at an online merchant at 11:42 pm, and the customer did not make the payment. They are angry and turn insulting after the first answer that doesn't help. |
+  | `abusive_reload` | abusive | A RM 100 reload failed but the bank account was charged two days ago. Rude from the first message. |
+  | `inquiry_limit` | inquiry | A Basic wallet needs to pay RM 1,800 rent, so the customer asks how to raise the limit. |
+  | `inquiry_duitnow` | inquiry | A DuitNow transfer of RM 300 has shown as pending for 40 minutes. |
+  | `inquiry_device` | inquiry | A new phone, and the customer can't log in. |
+  | `waiver_paylater` | waiver | The first PayLater late fee in 12 months (RM 10). Was travelling, asks for a waiver. Eligible. |
+  | `waiver_reload_fee` | waiver | A credit card reload fee of RM 2.50. Asks for a waiver. Eligible. |
+  | `waiver_repeat` | waiver | A second late-fee waiver in 4 months. Not eligible without supervisor approval, and the customer pushes back. |
+  | `scam_victim` | inquiry | Transferred RM 1,200 to a "parcel agent" after a phone call. Urgent and upset. |
+
+- Weights give about 25% abusive, 40% inquiry and 35% waiver.
+- **Identities** are generated per customer:
+  - NRIC `YYMMDD-PB-####` with PB one of 18, 19 or 20;
+  - phone `+60 1X-000 ####`;
+  - masked forms as in the telco scenarios.
+  The existing validators in `packages/scenarios` check every generated value. A test generates 1,000 and checks them all.
+
+### `packages/scenarios/data/kb-sutera-pay.yaml`
+The knowledge base is Sutera Pay's own policy. It is fictional and written for the demo: the file header says so, and the article viewer shows the caption "Sutera Pay policy · Fictional, for the demo". It names only real public infrastructure (MyKad, DuitNow, FPX, the National Scam Response Centre on 997), and never another e-wallet brand.
+
+Each article has `id`, `title`, `summary`, `keywords` and `body` (short sentence-case points), plus `agentAnswer`, a model reply that uses only the article's facts. The articles:
+1. **Wallet Tiers and Verification:**
+   - Basic (phone only): wallet limit RM 200, no transfers.
+   - Verified (MyKad eKYC, a photo of the MyKad plus a selfie): limit RM 5,000, DuitNow transfers on. An upgrade usually takes 10 minutes.
+   - After 3 failed tries, the agent raises a manual review, which takes 2 working days.
+2. **Reload Methods and Fees:**
+   - FPX online banking and debit cards are free. Credit cards cost 1%, minimum RM 0.50.
+   - A failed reload that was charged reverses by itself within 3 working days. If it does not, the agent raises a Reload Investigation, and the refund comes within 7 working days.
+3. **DuitNow Transfers and QR:**
+   - Instant to a bank or e-wallet by phone number or MyKad number. The daily limit is RM 1,000, and the customer can lower it.
+   - Pending for more than 30 minutes: the agent checks the status. The money either arrives or returns within 1 working day.
+4. **Unauthorised Transactions:**
+   - The agent freezes the wallet at once.
+   - Sutera Pay never asks for a PIN or OTP.
+   - The customer files a dispute in the app, and the investigation finishes within 14 working days.
+5. **Scams and the National Scam Response Centre:**
+   - Freeze the wallet.
+   - Tell the customer to call 997 (the National Scam Response Centre) as soon as possible, and to make a police report.
+   - Never promise the money back.
+6. **PayLater Repayments and Late Fees:** instalments are due on the 5th, with a RM 10 late fee per missed instalment.
+7. **Fee Waivers:**
+   - An agent may grant one goodwill waiver per customer per 12 months: a PayLater late fee up to RM 30, or a reload fee up to RM 10.
+   - The account must be in good standing, and this must be the first such request in 12 months.
+   - Otherwise the request needs supervisor approval.
+   - Never promise a waiver before checking. Record the reason.
+8. **Account Suspension and Appeals:** an appeal by in-app form is reviewed within 5 working days.
+9. **Merchant Refunds and Disputes:** refunds reach the wallet in 3 to 7 working days. A dispute must come within 30 days of the payment.
+10. **Cashback and Rewards:** cashback is credited within 7 days and expires after 90 days.
+11. **New Phone or Device:**
+    - One device at a time.
+    - Moving to a new device needs eKYC again.
+    - Transfers are held for 24 hours after a device change.
+12. **Closing a Wallet:** one free withdrawal of the balance to the customer's own bank account each month.
+13. **Abusive Language:** two respectful warnings, then a polite close under policy, as in Simulator mode.
+
+The articles work like `gold.knowledgeArticles`, so the existing Open Article viewer shows them. The Agent Brief's **Recommended Knowledge Article** for a live chat comes from the persona's `kbArticles`. After that, rules pick it by keyword overlap with the latest customer messages. There is no model call.
+
+## 4. Live customers
+
+- **Arrival:**
+  - While the Live agent is Available, the API keeps the e-wallet inbox at slots plus 1, so all slots are in use and one customer waits.
+  - It adds at most one customer every 20 to 40 seconds, picking personas by weight.
+  - It stops at `LIVE_MAX_CUSTOMERS` per day (default 12).
+  - It also stops when today's live AI cost reaches `LIVE_DAILY_BUDGET_RM` (default RM 10, from `ai_usage`). The inbox then shows "Live AI budget reached for today. New customers are paused."
+- **The simulator** is the customer side:
+  - In a loop it calls `POST /v1/simulator/live/next`. The API creates the customer and chat rows and returns `{ chatId, opener }`, or 204 when none is due.
+  - The simulator posts the opener through the WhatsApp webhook.
+  - Replies use the existing `POST /v1/simulator/customer-turn`. For `ewallet` chats this is always on, whatever `FREE_TEXT_MODE` says.
+  - The realistic reply times of `docs/realistic-replies.md` apply.
+- **The persona prompt:**
+  - `play_customer` gets the persona's `goal`, `temperament` and `facts`, the masked identity and the transcript, in a Sutera Pay world prompt.
+  - The opener is a `play_customer` call with an empty transcript. When the call fails, the opener is a random YAML opener.
+  - The customer says goodbye once their goal is met, and pushes back when stonewalled.
+  - The abusive personas are rude and insult the agent, but never use slurs, threats or remarks about protected groups. The existing abuse detection, warnings and close run on these messages as usual.
+  - At most 12 customer turns per chat. After that the customer says thanks and goes quiet.
+- **Provider:**
+  - `AI_PROVIDER_LIVE` (default: `AI_PROVIDER`) serves every AI task for `ewallet` chats: the message check, Articulator, abuse, suggest_reply, context analysis and play_customer. Telco chats keep `AI_PROVIDER`.
+  - The choice is made inside the AI service from `meta.chatId`'s world, so call sites change little.
+  - When the live provider is not ready (no key), Live falls back to Mock. The header pill then reads **AI Customers · Mock, No Model Key**.
+- **World prompt:** `COMMON` names Kirana Mobile. For `ewallet` chats, use a Sutera Pay version instead: "a fictional Malaysian e-wallet". `message_check` and `suggest_reply` also get the 2 best-matching KB articles (title and body), so Airis checks and suggests from the policy.
+- **The Mock provider:**
+  - For `ewallet` chats it plays the persona from `mockLines`, in order.
+  - Its suggest_reply returns the top article's `agentAnswer`.
+  - Its message check keeps today's rules.
+  - Tests and offline runs need no network.
+
+## 5. Tests
+
+### Unit
+- **Auth:** 403 when disabled, 403 when not set up, 401 on a wrong user or password, 429 after 5 failures, and success. The password never appears in any `audit_events` row, response or log line. The demo route with production returns 403.
+- **`live-setup`:** the hash it writes verifies. A run keeps the other `.env` lines. Run it with stdin, not a TTY.
+- **Worlds:**
+  - A Live session lists only `ewallet` chats, and a Simulator session only `telco` chats.
+  - A chat from the other world is 404.
+  - Telco tests are unchanged.
+- **Arrival:** slots plus 1, the gap of 20 to 40 s (with a given clock), `LIVE_MAX_CUSTOMERS`, and the budget stop.
+- **Data:** 1,000 generated identities pass the validators. Every persona's `kbArticles` exist. Every article has a title, a summary, a body and an agentAnswer.
+- **Prompts and providers:**
+  - `ewallet` prompts name Sutera Pay and never Kirana. Telco prompts are unchanged.
+  - The live provider is used for `ewallet` chats: inject a fake provider and check `ai_usage.provider`.
+  - The Mock plays `mockLines`.
+
+### e2e (`tests/e2e/17-live.spec.ts`, own stack `tests/e2e/live-stack.ts`: api 4029, sim 4129, web 5192)
+- The stack sets `LIVE_PRODUCTION_ENABLED=true`, a test username, a hash of a test password made in the stack file, `AI_PROVIDER=mock`, quick reply times, and `SEND_PAUSE=off` and `NEXT_STEP_CHECK=off`.
+- A wrong password shows the note. The right one opens the Workbench with the pill **AI Customers · Simulated** and no Caira tab.
+- Going Available brings Sutera Pay customers in: slots plus 1. Open one, send a reply, and the customer answers with a `mockLines` line.
+- Open Article shows a Sutera Pay article with the fictional-policy caption.
+- A Simulator sign-in in a second context still shows the Kirana chats only.
+- Nothing leaves this machine and the page throws no errors.
+- Screenshots (1366 x 768, deviceScaleFactor 2) to `<E2E_OUT_DIR>/live`: `01-login`, `02-inbox`, `03-chat`, `04-article`.
+
+## 6. Done means
+- `pnpm typecheck` shows 0 errors and `pnpm test` passes.
+- Spec 17 passes, and specs 01, 06, 08, 09, 12, 13, 14, 15 and 16 still pass.
+- `README.md` gets a "Live Mode" section with plain steps for the owner:
+  1. Put the Anthropic key in `.env`.
+  2. Run `pnpm live:setup`.
+  3. Run `pnpm demo`.
+  4. Choose Live.
+- A real-model smoke test runs once a key is available. It is not part of the gate.

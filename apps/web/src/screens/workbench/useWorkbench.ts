@@ -37,6 +37,8 @@ export function useWorkbench(agentId: string) {
   // Send stays locked this long after a click (LM5). The API's setting; 2 s until it answers.
   const [debounceSeconds, setDebounceSeconds] = useState(2);
   const [chatsError, setChatsError] = useState<string | null>(null);
+  /** Live: the inbox line the API sends while the daily AI budget is used up. */
+  const [chatsNotice, setChatsNotice] = useState<string | null>(null);
   const [finder, setFinder] = useState<Finder>(FINDER_CLOSED);
   const [caseState, setCaseState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
@@ -57,7 +59,7 @@ export function useWorkbench(agentId: string) {
   const loadChats = useCallback(async () => {
     // All chats, not only this agent's: queued chats have no agent yet and wait in Kept Warm By AI.
     const r = await listChats();
-    if (r.ok) { setChats(r.data.chats); setChatsError(null); }
+    if (r.ok) { setChats(r.data.chats); setChatsNotice(r.data.notice); setChatsError(null); }
     else setChatsError(r.error);
   }, []);
 
@@ -339,5 +341,5 @@ export function useWorkbench(agentId: string) {
     void loadChats();
   };
 
-  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, keepMine, setWaitingOn, waitingNote, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
+  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, chatsNotice, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, keepMine, setWaitingOn, waitingNote, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
 }

@@ -25,6 +25,11 @@ export const Risk = z.enum(["low", "high"]);
 /** agentId (Gold Cases): sign in as another seeded demo person; defaults to "chiew". 404 for an unknown id. */
 export const DemoSignIn = z.object({ mode: z.enum(["simulator", "production"]), email: z.string().email().optional(), agentId: z.string().min(1).optional() });
 export const SetAgentStatus = z.object({ status: z.enum(["available", "offline"]) });
+/** The two worlds a session can serve. Simulator mode is the scripted Kirana Mobile telco demo; Live is the Sutera Pay e-wallet with AI customers. */
+export const World = z.enum(["telco", "ewallet"]);
+export type World = z.infer<typeof World>;
+/** POST /v1/auth/live (docs/live-ewallet.md section 1). The password is never stored, audited, logged or returned. */
+export const LiveSignIn = z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(500) });
 
 /** Same shape as a WhatsApp Cloud API message webhook, reduced to what the demo uses. */
 export const WhatsAppWebhook = z.object({
@@ -68,7 +73,8 @@ export const AiCall = z.object({
 
 // ---------- events (SSE: GET /v1/events) ----------
 export const Event = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("agent.status_changed"), agentId: z.string(), status: SetAgentStatus.shape.status, at: z.string() }),
+  // world is set for the Live (ewallet) status; the Simulator status carries none, as before.
+  z.object({ type: z.literal("agent.status_changed"), agentId: z.string(), status: SetAgentStatus.shape.status, at: z.string(), world: World.optional() }),
   z.object({ type: z.literal("chat.assigned"), chatId: z.string(), agentId: z.string(), section: ChatSection }),
   z.object({ type: z.literal("message.received"), chatId: z.string(), from: z.enum(["customer", "agent", "airis"]), text: z.string() }),
   z.object({ type: z.literal("airis.pulse_sent"), chatId: z.string() }),
@@ -113,11 +119,16 @@ export const Meta = z.object({
   aiProviderNote: z.string().optional(),
   /** Phase 7: free-text mode (FREE_TEXT_MODE=true): typed replies are checked as written and the model plays the customer. */
   freeTextMode: z.boolean().optional(),
+  /** Live mode (docs/live-ewallet.md section 4): the provider that serves AI customers and every AI task of the e-wallet chats. */
+  liveAi: z.object({ requested: z.string(), active: z.string(), ready: z.boolean() }).optional(),
 });
 
 /** POST /v1/simulator/customer-turn (free-text mode only). The simulator asks what the customer says next; the model key never leaves the API. */
 export const CustomerTurnRequest = z.object({ chatId: z.string().min(1) });
-export const CustomerTurnResponse = z.object({ text: z.string().min(1).max(1000) });
+/** For an e-wallet (Live) chat the answer also carries what the simulator needs to post the line through the webhook. Fictional values only. */
+export const CustomerTurnResponse = z.object({ text: z.string().min(1).max(1000), from: z.string().optional(), name: z.string().optional(), pace: z.enum(["fast", "normal", "slow"]).optional() });
+/** POST /v1/simulator/live/next: the API created a Live customer and chat; the simulator posts the opener through the WhatsApp webhook. 204 when none is due. */
+export const LiveNextResponse = z.object({ chatId: z.string(), opener: z.string().min(1).max(1000), from: z.string(), name: z.string(), pace: z.enum(["fast", "normal", "slow"]) });
 
 /** POST /v1/auth/demo. The token authorises GET /v1/events (?token= or the airis_session cookie). */
 export const Session = z.object({
@@ -125,6 +136,8 @@ export const Session = z.object({
   agentId: z.string(),
   agentName: z.string(),
   mode: DemoSignIn.shape.mode,
+  /** telco for Simulator sessions, ewallet for Live sessions. */
+  world: World.default("telco"),
   expiresAt: z.string(),
   /** Gold Cases: the signed-in person's role label, team and permissions. Optional so older clients still parse. */
   role: z.string().optional(),
@@ -238,7 +251,8 @@ export const ChatSummary = z.object({
   /** Message Sent and the Send Pause (docs/send-pause.md): Send is off until this time. Null when there is no pause. Computed from the messages. */
   sendPausedUntil: z.string().nullable().default(null),
 });
-export const ChatList = z.object({ chats: z.array(ChatSummary) });
+/** notice: a line for the inbox, such as the Live budget being reached. Null otherwise. */
+export const ChatList = z.object({ chats: z.array(ChatSummary), notice: z.string().nullable().default(null) });
 
 export const ChatDetail = ChatSummary.extend({
   verified: z.boolean(),
@@ -1527,7 +1541,7 @@ export type PlaybookDetail = z.infer<typeof PlaybookDetail>;
 export const KnowledgeArticleRef = z.object({ id: z.string(), title: z.string(), version: z.number().int(), approvedAt: z.string() });
 export type KnowledgeArticleRef = z.infer<typeof KnowledgeArticleRef>;
 /** GET /v1/knowledge/{id} (signed in). Only the current approved version is served. */
-export const KnowledgeArticle = KnowledgeArticleRef.extend({ owner: z.string(), summary: z.string(), points: z.array(z.string()), scenarioIds: z.array(z.string()) });
+export const KnowledgeArticle = KnowledgeArticleRef.extend({ owner: z.string(), summary: z.string(), points: z.array(z.string()), scenarioIds: z.array(z.string()), /** Live mode: the line under the title, such as "Sutera Pay policy · Fictional, for the demo". */ caption: z.string().nullable().default(null) });
 export type KnowledgeArticle = z.infer<typeof KnowledgeArticle>;
 
 /** A Gold Case reference under an opened playbook. Only approved cases inside the agent's team scope are ever listed. */

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { costRm, ensurePriced } from "./prices.js";
-import { envelopeSchema, normalizeOutput, SYSTEM_PROMPTS } from "./prompts.js";
+import { envelopeSchema, normalizeOutput, systemPromptFor } from "./prompts.js";
 import type { AirisModel, AirisRunResult, AirisTask } from "./types.js";
 
 export interface RealModelOptions {
@@ -131,7 +131,7 @@ export abstract class RealAirisModel implements AirisModel {
   private async callOnce(task: AirisTask, input: unknown): Promise<RawReply> {
     // LM6: the stable part (system prompt plus the conversation summary) goes first so the provider can cache it.
     const summary = typeof (input as { summary?: unknown } | null)?.summary === "string" ? (input as { summary: string }).summary : undefined;
-    const req = this.buildRequest(SYSTEM_PROMPTS[task], JSON.stringify({ task, input }), envelopeSchema(task), summary);
+    const req = this.buildRequest(systemPromptFor(task, input), JSON.stringify({ task, input }), envelopeSchema(task), summary);
     const signal = AbortSignal.timeout(this.timeoutMs);
     let res: Response;
     try {

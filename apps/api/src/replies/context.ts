@@ -6,11 +6,14 @@ import { stateOf } from "../airis/state.js";
 import { recentTranscript } from "../airis/check.js";
 import { queueOfScenario } from "./history.js";
 import { readReplySettings } from "./settings.js";
+import { isLiveScenarioId } from "../live/world.js";
 
 type ChatLike = { id: string; scenarioId: string; state: string };
 
 /** Reply consolidation is on for the chat's queue (Settings, or REPLY_CONSOLIDATION=off as the default). */
 export const consolidationOn = (ctx: AppContext, chat: Pick<ChatLike, "scenarioId">) => {
+  // Live (Sutera Pay) chats send each reply at once: the Kirana queue settings do not apply to them.
+  if (isLiveScenarioId(ctx, chat.scenarioId)) return false;
   const queue = queueOfScenario(ctx, chat.scenarioId);
   return readReplySettings(ctx).queues.some((q) => q.queue === queue && q.enabled);
 };

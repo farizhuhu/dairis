@@ -104,6 +104,9 @@ export interface PlayCustomerInput extends ScenarioInput {
   repliesSoFar: number;
   /** Recent transcript, oldest first. */
   transcript: Array<{ sender: "customer" | "agent" | "airis"; text: string }>;
+  /** Live mode (e-wallet chats): the persona the model plays. Fictional values only. */
+  world?: "ewallet";
+  persona?: { label: string; type: string; goal: string; temperament: string; facts: string[]; brand: string; wallet: string };
 }
 export const PlayCustomerOut = z.object({ text: z.string().min(1).max(1000) });
 export type PlayCustomerOut = z.infer<typeof PlayCustomerOut>;

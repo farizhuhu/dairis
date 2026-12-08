@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import airisWhite from "../brand/logos/Airis_Logo_White.png";
 import daythreeWhite from "../brand/logos/Daythree_Logo_White.png";
 import daisyLogo from "../brand/logos/Daisy_Logo_Colour_Stroke_Matched.png";
-import { signInDemo } from "../api/client";
+import { signInDemo, signInLive } from "../api/client";
 import { setSession } from "../api/session";
 import { navigate } from "../router";
 import { SettingsMenu } from "../shell/SettingsMenu";
@@ -12,12 +12,14 @@ import { CAPABILITIES, SHOWCASE } from "./loginShowcase";
 const sparkle = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D3FD3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", marginTop: 2 }}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15v4M17 17h4" /></svg>;
 const note = (stroke: string) => ({ width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, style: { flex: "none", marginTop: 1 } as CSSProperties });
 
-type Notice = { kind: "email" | "denied" | "unreachable"; text: string } | null;
+type Notice = { kind: "credentials" | "denied" | "unreachable" | "wait" | "problem"; text: string } | null;
+const LEAD = { credentials: "Check your sign-in details.", denied: "Live Production is disabled.", wait: "Too many attempts.", problem: "Sign-in did not complete.", unreachable: "Sign-in did not complete." } as const;
 
 export function Login() {
   const [channel, setChannel] = useState(0);
   const [mode, setMode] = useState<"simulator" | "production">("simulator");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const cur = SHOWCASE[channel];
@@ -31,15 +33,17 @@ export function Login() {
     setNotice({ kind: "unreachable", text: r.status === 0 ? "The Airis API is not reachable. Start it and try again." : r.error });
   };
 
-  /** Live Production is disabled until approved: the API answers 403 and no session is ever stored. */
-  const tryProduction = async () => {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setNotice({ kind: "email", text: "Enter the work email your organisation uses for Daisy." }); return; }
+  /** Live sign-in: the API checks the username and password (POST /v1/auth/live). Nothing is stored here but the session it returns. */
+  const tryLive = async () => {
+    if (!username.trim() || !password) { setNotice({ kind: "credentials", text: "Enter the username and the password." }); return; }
     setBusy(true);
     setNotice(null);
-    const r = await signInDemo({ mode: "production", email: email.trim() });
+    const r = await signInLive({ username: username.trim(), password });
     setBusy(false);
-    if (r.ok) return; // never expected: production sign-in is not stored or used
-    setNotice({ kind: r.status === 403 ? "denied" : "unreachable", text: r.status === 403 ? "Live Production stays switched off until it is approved. Choose Simulator to explore Daisy with fictional data." : r.error });
+    if (r.ok) { setPassword(""); setSession(r.data); navigate("/workbench"); return; }
+    if (r.status === 0) { setNotice({ kind: "unreachable", text: r.error }); return; }
+    if (r.status === 403 && /not enabled/i.test(r.error)) { setNotice({ kind: "denied", text: "Live Production stays switched off until it is approved. Choose Simulator to explore Daisy with fictional data." }); return; }
+    setNotice({ kind: r.status === 401 ? "credentials" : r.status === 429 ? "wait" : "problem", text: r.error });
   };
 
   return (
@@ -134,17 +138,22 @@ export function Login() {
                 {notice?.kind === "unreachable" && <div role="alert" style={noticeBox}>{notice.text}</div>}
               </div>
             ) : (
-              <form onSubmit={(e) => { e.preventDefault(); void tryProduction(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <form onSubmit={(e) => { e.preventDefault(); void tryLive(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <label htmlFor="email" style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>Work Email</label>
-                  <input id="email" type="email" autoComplete="username" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setNotice(null); }}
+                  <label htmlFor="username" style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>Username</label>
+                  <input id="username" type="text" autoComplete="username" value={username} onChange={(e) => { setUsername(e.target.value); setNotice(null); }}
+                    style={{ height: 48, boxSizing: "border-box", padding: "0 14px", fontSize: 16, color: "#58595B", background: "#fff", border: "1px solid #878789", borderRadius: 8, fontFamily: "inherit" }} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <label htmlFor="password" style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>Password</label>
+                  <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setNotice(null); }}
                     style={{ height: 48, boxSizing: "border-box", padding: "0 14px", fontSize: 16, color: "#58595B", background: "#fff", border: "1px solid #878789", borderRadius: 8, fontFamily: "inherit" }} />
                 </div>
                 {notice && (
                   <div role="alert" style={{ ...noticeBox, display: "flex", gap: 10, alignItems: "flex-start" }}>
                     <svg {...note("#58595B")}><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
                     <span>
-                      <strong style={{ fontWeight: 600 }}>{notice.kind === "email" ? "Check the email address." : notice.kind === "denied" ? "Live Production is disabled." : "Sign-in did not complete."}</strong>{" "}
+                      <strong style={{ fontWeight: 600 }}>{LEAD[notice.kind]}</strong>{" "}
                       {notice.text}
                     </span>
                   </div>
@@ -152,7 +161,7 @@ export function Login() {
                 <button type="submit" disabled={busy}
                   style={{ height: 48, border: 0, borderRadius: 8, background: "#5D3FD3", color: "#fff", fontSize: 16, lineHeight: "20px", fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, opacity: busy ? 0.7 : 1 }}>
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                  Continue with Single Sign-On
+                  Sign In
                 </button>
               </form>
             )}

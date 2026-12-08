@@ -7,6 +7,7 @@ import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { tryAssign } from "../chats/assign.js";
 import { digits, openChatOf, scenarioForCustomer } from "../chats/views.js";
+import { worldOfCustomerId } from "../live/world.js";
 
 export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/v1/channels/whatsapp/webhook", async (req) => {
@@ -44,7 +45,7 @@ export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
             id = `C-${n}`;
           }
           const emotion = (sc?.steps.find((s) => s.step === 0)?.airis as { emotion?: string } | undefined)?.emotion ?? null;
-          ctx.db.insert(schema.chats).values({ id, customerId: customer.id, agentId: null, scenarioId: sc?.id ?? "adhoc", section: "warm", step: 0, verified: false, emotion, closeReason: null, caseAction: null, createdAt: now }).run();
+          ctx.db.insert(schema.chats).values({ id, customerId: customer.id, agentId: null, scenarioId: sc?.id ?? "adhoc", world: worldOfCustomerId(customer.id), section: "warm", step: 0, verified: false, emotion, closeReason: null, caseAction: null, createdAt: now }).run();
           chat = ctx.db.select().from(schema.chats).where(eq(schema.chats.id, id)).get()!;
           created = true;
         }

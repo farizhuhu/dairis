@@ -1,0 +1,226 @@
+import { z } from "zod";
+import { SimNric, SimPhone } from "./simIdentity.js";
+import type { ChatScenario } from "./index.js";
+
+/**
+ * Live mode (docs/live-ewallet.md): Sutera Pay, a fictional Malaysian e-wallet. The files are live-ewallet.yaml (brand, names, personas)
+ * and kb-sutera-pay.yaml (the fictional knowledge base). Everything here is pure: the API supplies the random numbers and the clock.
+ */
+
+const EMOTIONS = ["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral", "Reassured", "Satisfied", "Pleased", "Happy"] as const;
+export const PERSONA_TYPES = ["abusive", "inquiry", "waiver"] as const;
+
+export const LivePersona = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  type: z.enum(PERSONA_TYPES),
+  weight: z.number().positive(),
+  emotion: z.enum(EMOTIONS).default("Neutral"),
+  tier: z.enum(["Basic", "Verified"]),
+  goal: z.string().min(1),
+  temperament: z.string().min(1),
+  facts: z.array(z.string().min(1)).min(1),
+  kbArticles: z.array(z.string().min(1)).min(1),
+  caseCheck: z.object({ verdict: z.string(), tone: z.string(), explanation: z.string() }),
+  handoverSummary: z.string().min(1),
+  lastConversation: z.string().min(1),
+  openers: z.array(z.string().min(1)).length(3),
+  mockLines: z.array(z.string().min(1)).min(6),
+});
+export type LivePersona = z.infer<typeof LivePersona>;
+
+export const LiveFile = z.object({
+  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string() }),
+  names: z.array(z.object({ group: z.string(), given: z.array(z.string().min(1)).min(1), family: z.array(z.string().length(1)).min(1) })).min(1),
+  personas: z.array(LivePersona).min(1),
+});
+export type LiveFile = z.infer<typeof LiveFile>;
+
+export const KbArticle = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  keywords: z.array(z.string().min(1)).min(1),
+  body: z.array(z.string().min(1)).min(1),
+  agentAnswer: z.string().min(1),
+});
+export type KbArticle = z.infer<typeof KbArticle>;
+export const KbFile = z.object({ caption: z.string().min(1), owner: z.string().min(1), approvedAt: z.preprocess((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v), z.string()), articles: z.array(KbArticle).min(1) });
+export type KbFile = z.infer<typeof KbFile>;
+
+/** One line per problem: personas must cite real articles, persona ids must be unique, and the weights must give about 25, 40 and 35 percent. */
+export function liveIssues(live: LiveFile, kb: KbFile): string[] {
+  const issues: string[] = [];
+  const known = new Set(kb.articles.map((a) => a.id));
+  if (known.size !== kb.articles.length) issues.push("kb-sutera-pay.yaml: article ids must be unique");
+  if (new Set(live.personas.map((p) => p.id)).size !== live.personas.length) issues.push("live-ewallet.yaml: persona ids must be unique");
+  for (const p of live.personas) for (const id of p.kbArticles) if (!known.has(id)) issues.push(`live-ewallet.yaml: persona ${p.id} cites unknown article ${id}`);
+  const total = live.personas.reduce((a, p) => a + p.weight, 0);
+  for (const [type, want] of [["abusive", 25], ["inquiry", 40], ["waiver", 35]] as const) {
+    const share = (live.personas.filter((p) => p.type === type).reduce((a, p) => a + p.weight, 0) / total) * 100;
+    if (Math.abs(share - want) > 5) issues.push(`live-ewallet.yaml: ${type} personas are ${share.toFixed(0)} percent of the weight, expected about ${want}`);
+  }
+  return issues;
+}
+
+// ---------- identities ----------
+
+export interface LiveIdentity {
+  fullName: string;
+  maskedName: string;
+  initials: string;
+  nricFull: string;
+  nricMasked: string;
+  phoneFull: string;
+  phoneMasked: string;
+  email: string;
+  replyPace: "fast" | "normal" | "slow";
+}
+
+const pick = <T,>(list: readonly T[], rand: () => number): T => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
+const int = (rand: () => number, lo: number, hi: number) => lo + Math.min(hi - lo, Math.floor(rand() * (hi - lo + 1)));
+const pad = (n: number, len: number) => String(n).padStart(len, "0");
+const PHONE_PREFIX = [1, 2, 3, 6, 7, 8, 9];
+const PLACE_OF_BIRTH = [18, 19, 20] as const;
+
+/** Values already in use, so a new customer never repeats a name, phone number or NRIC. Phones and NRICs are compared by digits. */
+export interface Taken {
+  names: Set<string>;
+  phones: Set<string>;
+  nrics: Set<string>;
+}
+const digitsOf = (s: string) => s.replace(/\D/g, "");
+
+/** A fictional Malaysian customer. NRIC place of birth is 18, 19 or 20 and the phone number is in the 000 block. */
+export function generateIdentity(live: Pick<LiveFile, "names">, rand: () => number, taken: Taken = { names: new Set(), phones: new Set(), nrics: new Set() }): LiveIdentity {
+  let fullName = "";
+  let group = live.names[0];
+  let given = "";
+  let family = "";
+  for (let i = 0; i < 100; i++) {
+    group = pick(live.names, rand);
+    given = pick(group.given, rand);
+    family = pick(group.family, rand);
+    fullName = `${given} ${family}.`;
+    if (!taken.names.has(fullName)) break;
+  }
+  const first = given.split(" ")[0];
+  let nricFull = "";
+  for (let i = 0; i < 100; i++) {
+    const yy = int(rand, 62, 104) % 100;
+    nricFull = `${pad(yy, 2)}${pad(int(rand, 1, 12), 2)}${pad(int(rand, 1, 28), 2)}-${pick(PLACE_OF_BIRTH, rand)}-${pad(int(rand, 0, 9999), 4)}`;
+    if (!taken.nrics.has(digitsOf(nricFull))) break;
+  }
+  const prefix = pick(PHONE_PREFIX, rand);
+  let phoneFull = "";
+  let last4 = "";
+  for (let i = 0; i < 200; i++) {
+    last4 = pad(int(rand, 0, 9999), 4);
+    phoneFull = `+60 1${prefix}-000 ${last4}`;
+    if (!taken.phones.has(digitsOf(phoneFull))) break;
+  }
+  const slug = `${given}.${family}`.toLowerCase().replace(/[^a-z.]+/g, "");
+  return {
+    fullName,
+    maskedName: `${first[0]}${"•".repeat(Math.max(1, first.length - 1))} ${family}.`,
+    initials: `${first[0]}${family}`,
+    nricFull,
+    nricMasked: `${nricFull.slice(0, 9)}-••••`,
+    phoneFull,
+    phoneMasked: `+60 1${prefix}-••• ${last4}`,
+    email: `${slug}.${last4}@example.com`,
+    replyPace: pick(["fast", "normal", "normal", "slow"] as const, rand),
+  };
+}
+
+/** Problems with one generated identity: the checks the Simulator scenarios pass too. Empty means valid. */
+export function identityIssues(i: LiveIdentity): string[] {
+  const issues: string[] = [];
+  if (!SimNric.safeParse(i.nricFull).success) issues.push(`NRIC ${i.nricMasked} does not use place of birth code 18, 19 or 20`);
+  if (!SimPhone.safeParse(i.phoneFull).success) issues.push(`phone ${i.phoneMasked} is not in the 000 block`);
+  if (!/^\+60 1\d-000 \d{4}$/.test(i.phoneFull)) issues.push(`phone ${i.phoneMasked} is not +60 1X-000 ####`);
+  if (!/^\d{6}-\d{2}-\d{4}$/.test(i.nricFull)) issues.push(`NRIC ${i.nricMasked} is not YYMMDD-PB-####`);
+  if (!i.nricMasked.endsWith("-••••") || i.nricMasked.slice(0, 9) !== i.nricFull.slice(0, 9)) issues.push("masked NRIC does not match");
+  if (!i.phoneMasked.endsWith(i.phoneFull.slice(-4)) || !i.phoneMasked.includes("•••")) issues.push("masked phone does not match");
+  if (!/@example\.com$/.test(i.email)) issues.push("email must end with @example.com");
+  const month = Number(i.nricFull.slice(2, 4));
+  const day = Number(i.nricFull.slice(4, 6));
+  if (month < 1 || month > 12 || day < 1 || day > 31) issues.push("NRIC birth date is not a date");
+  return issues;
+}
+
+/** One persona by weight. rand returns a number from 0 up to (not including) 1. */
+export function pickPersona(live: Pick<LiveFile, "personas">, rand: () => number): LivePersona {
+  const total = live.personas.reduce((a, p) => a + p.weight, 0);
+  let r = rand() * total;
+  for (const p of live.personas) {
+    r -= p.weight;
+    if (r < 0) return p;
+  }
+  return live.personas[live.personas.length - 1];
+}
+
+export const accountLabel = (live: Pick<LiveFile, "brand">, p: Pick<LivePersona, "tier">) => `${live.brand.wallet} · ${p.tier}`;
+
+const TOKENS = ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"];
+
+/**
+ * The scripted-chat shape the step engine reads, built for one Live customer. There is one step with the customer's opener, and the three
+ * identity answers sit as tokens in a second step so Airis can verify them like in Simulator mode. No script reads it for chat text.
+ */
+export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: LiveIdentity): ChatScenario {
+  return {
+    id: p.id,
+    world: "ewallet",
+    chatId: "",
+    customer: {
+      fullName: i.fullName,
+      maskedName: i.maskedName,
+      initials: i.initials,
+      phoneMasked: i.phoneMasked,
+      phoneFull: i.phoneFull,
+      nricMasked: i.nricMasked,
+      nricFull: i.nricFull,
+      account: { Account: live.brand.wallet, Tier: p.tier },
+      accountNo: "",
+      email: i.email,
+      replyPace: i.replyPace,
+    },
+    inquiryTopic: p.label,
+    needsVerify: true,
+    arrivesAt: "",
+    closeLabel: "Chat Closed · Resolved",
+    handoverSummary: p.handoverSummary,
+    handoverContext: { openTickets: [], lastConversation: p.lastConversation },
+    queue: live.brand.team,
+    journey: { headline: "No earlier contacts", contacts: [{ date: "Today", channel: "WhatsApp", summary: p.label }] },
+    caseCheck: p.caseCheck,
+    surveyOnClose: { status: "Not Sent", tone: "neutral", explanation: "Caira surveys are not part of Live mode yet." },
+    steps: [
+      { step: 0, trigger: "chat_assigned", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "" },
+      { step: 1, trigger: "agent_action", customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: {}, api: "" },
+    ],
+  };
+}
+
+// ---------- knowledge base matching ----------
+
+const fold = (s: string) => s.replace(/[‘’‛]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The articles that fit what the customer just said, best first. A keyword counts once per article when it appears in the text (rules only, no model).
+ * The persona's own articles break ties, in their listed order, and stand in when nothing matches, so the first article is always the persona's.
+ */
+export function matchArticles(kb: Pick<KbFile, "articles">, customerMessages: string[], preferred: string[], n = 2): KbArticle[] {
+  const text = fold(customerMessages.join(" \n "));
+  const scored = kb.articles.map((a, index) => {
+    const hits = a.keywords.filter((k) => text.includes(fold(k))).length;
+    const pref = preferred.indexOf(a.id);
+    return { a, hits, pref: pref < 0 ? 99 : pref, index };
+  });
+  const best = Math.max(0, ...scored.map((s) => s.hits));
+  return scored
+    .sort((x, y) => (best > 0 ? y.hits - x.hits : 0) || x.pref - y.pref || x.index - y.index)
+    .slice(0, n)
+    .map((s) => s.a);
+}

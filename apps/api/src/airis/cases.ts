@@ -5,6 +5,7 @@ import { CaseCheckOut } from "../ai/types.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseTicketDraft } from "./scripts.js";
 import { stateOf } from "./state.js";
+import { findScenario } from "../live/world.js";
 
 type Check = z.infer<typeof CaseCheckOut>;
 type Draft = ReturnType<typeof parseTicketDraft>;
@@ -12,7 +13,7 @@ export type TicketStatusValue = "open" | "resolved" | "disputed";
 
 /** The chat's Case Check: the one stored when it was assigned, else a provider call (one metered call). */
 export async function caseCheckOf(ctx: AppContext, chat: { id: string; scenarioId: string; step: number; state: string }): Promise<Check> {
-  const sc = ctx.scenarios.chats.find((x) => x.id === chat.scenarioId);
+  const sc = findScenario(ctx, chat);
   return stateOf(chat).caseCheck ?? (await ctx.ai.run("case_check", { scenarioId: sc?.id ?? null, step: chat.step }, CaseCheckOut, { chatId: chat.id })).output;
 }
 

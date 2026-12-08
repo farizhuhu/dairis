@@ -12,7 +12,9 @@ export function App() {
   const path = usePath();
   const session = useSession();
   // Switching the demo user signs in again: remount so every screen reloads for the new person.
-  return <div key={session?.token ?? "signed-out"}>{screen(path)}</div>;
+  // A Live session serves the Workbench (and Settings) only; the simulation screens are not part of Live.
+  const live = session?.world === "ewallet" && path !== "/workbench" && path !== "/settings" && path !== "/ui-kit" && /^\/(survey|quality|gold-cases)/.test(path);
+  return <div key={session?.token ?? "signed-out"}>{screen(live ? "/workbench" : path)}</div>;
 }
 
 function screen(path: string) {

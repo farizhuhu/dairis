@@ -18,6 +18,8 @@ export interface SimTimings {
   reconnectMs: number;
   /** How long a late survey reply (arrivesLate in surveys.yaml) waits before the customer answers. */
   surveyReplyMs: number;
+  /** Live mode: how often the simulator asks the API whether a new Sutera Pay customer is due. The API decides (20 to 40 s apart). */
+  livePollMs: number;
 }
 
 /**
@@ -27,7 +29,7 @@ export interface SimTimings {
 export const PACE_SCALE = { fast: 0.4, normal: 1, slow: 2 } as const;
 export type ReplyPace = keyof typeof PACE_SCALE;
 
-export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 5000, replyMaxMs: 10000, reconnectMs: 1000, surveyReplyMs: 8000 };
+export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 5000, replyMaxMs: 10000, reconnectMs: 1000, surveyReplyMs: 8000, livePollMs: 3000 };
 
 const firstLine = (s: string) => s.split("\n")[0] ?? "";
 
@@ -57,6 +59,7 @@ export function timingsFromEnv(env: Record<string, string | undefined> = process
     replyMaxMs: num(env.SIM_REPLY_MAX_SECONDS, DEFAULT_TIMINGS.replyMaxMs / 1000) * 1000,
     gapMs: env.SIM_LINE_GAP_SECONDS !== undefined && env.SIM_LINE_GAP_SECONDS !== "" && Number.isFinite(Number(env.SIM_LINE_GAP_SECONDS)) ? Number(env.SIM_LINE_GAP_SECONDS) * 1000 : undefined,
     surveyReplyMs: num(env.SIM_SURVEY_REPLY_MS, DEFAULT_TIMINGS.surveyReplyMs),
+    livePollMs: num(env.SIM_LIVE_POLL_SECONDS, DEFAULT_TIMINGS.livePollMs / 1000) * 1000,
   };
 }
 
@@ -87,6 +90,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function whatsappPayload(sc: ChatScenario, id: string, text: string) {
   const from = digits(sc.customer.phoneFull);
   return { entry: [{ changes: [{ value: { contacts: [{ wa_id: from, profile: { name: sc.customer.fullName } }], messages: [{ id, from, timestamp: String(Math.floor(Date.now() / 1000)), type: "text" as const, text: { body: text } }] } }] }] };
+}
+
+/** The WhatsApp webhook payload for a Live customer, whose identity the API gave (a fictional phone number and name). */
+export function livePayload(from: string, name: string, id: string, text: string) {
+  return { entry: [{ changes: [{ value: { contacts: [{ wa_id: from, profile: { name } }], messages: [{ id, from, timestamp: String(Math.floor(Date.now() / 1000)), type: "text" as const, text: { body: text } }] } }] }] };
 }
 
 export function createSimulator(opts: SimulatorOptions) {
@@ -308,8 +316,80 @@ export function createSimulator(opts: SimulatorOptions) {
     }
   }
 
+  // ---- Live mode (docs/live-ewallet.md section 4): Sutera Pay customers played by the model on the API side ----
+  /** Reply pace per Live chat, as the API chose it when the customer arrived. */
+  const livePace = new Map<string, ReplyPace>();
+  let liveLoop: Promise<void> | null = null;
+
+  async function postLive(from: string, name: string, id: string, text: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
+      try {
+        const res = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(livePayload(from, name, id, text)) });
+        if (res.ok) return true;
+        log(`live customer · webhook answered ${res.status}`);
+      } catch {
+        // the API is not reachable; try again
+      }
+      await sleep(500);
+    }
+    return false;
+  }
+
+  /** Asks the API for the next Live customer (204 means none is due) and posts the opener through the webhook. */
+  async function liveTick() {
+    let res: Response;
+    try {
+      res = await fetch(`${api}/v1/simulator/live/next`, { method: "POST" });
+    } catch {
+      return;
+    }
+    if (res.status !== 200) return;
+    const next = (await res.json()) as { chatId: string; opener: string; from: string; name: string; pace: ReplyPace };
+    livePace.set(next.chatId, next.pace);
+    const ok = await postLive(next.from, next.name, `sim-live-${next.chatId}-0`, next.opener);
+    log(`${next.name} · live customer ${ok ? "arrived" : "could not be posted"}`);
+  }
+
+  function startLive() {
+    if (liveLoop) return;
+    liveLoop = (async () => {
+      while (!stopped) {
+        await liveTick().catch((e) => log(`live arrivals: ${(e as Error).message}`));
+        await sleep(t.livePollMs);
+      }
+    })().finally(() => (liveLoop = null));
+  }
+
+  /** A Live customer answers after a natural pause: the reply comes from the API (customer-turn), then goes through the webhook. Identity answers come back one token at a time. */
+  async function liveReply(chatId: string) {
+    for (let i = 0; i < 3 && !stopped; i++) {
+      const res = await fetch(`${api}/v1/simulator/customer-turn`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId }) });
+      if (!res.ok) return;
+      const turn = (await res.json()) as { text: string; from?: string; name?: string; pace?: ReplyPace };
+      if (!turn.from || !turn.name) return;
+      if (turn.pace) livePace.set(chatId, turn.pace);
+      const ok = await postLive(turn.from, turn.name, `sim-live-${chatId}-${Date.now().toString(36)}-${freeSeq++}`, turn.text);
+      if (!ok) return;
+      log(`${turn.name} · live reply posted`);
+      if (!/^\[answer:/i.test(turn.text)) return;
+      await sleep(lineGapMs(livePace.get(chatId) ?? "normal", turn.text, t.gapMs));
+    }
+  }
+
+  function scheduleLiveReply(chatId: string) {
+    if (stopped || replyTimers.has(chatId)) return;
+    const wait = replyDelayMs(livePace.get(chatId) ?? "normal", lastAgentText.get(chatId) ?? "", "", Math.random(), { min: t.replyMinMs, max: t.replyMaxMs });
+    const timer = setTimeout(() => {
+      replyTimers.delete(chatId);
+      liveReply(chatId).catch((e) => log(`live reply failed: ${(e as Error).message}`));
+    }, wait);
+    replyTimers.set(chatId, timer);
+  }
+
   function scheduleReply(chatId: string) {
     if (stopped || replyTimers.has(chatId) || scheduling.has(chatId)) return;
+    // A chat that is not one of the four scripted ones is a Live customer (the API says 409 if it is neither).
+    if (!scenarios.some((s) => s.chatId === chatId)) return scheduleLiveReply(chatId);
     scheduling.add(chatId);
     const agentText = lastAgentText.get(chatId) ?? "";
     void (async () => {
@@ -397,7 +477,10 @@ export function createSimulator(opts: SimulatorOptions) {
     } catch {
       return;
     }
-    if (type === "agent.status_changed") {
+    if (type === "agent.status_changed" && (e as { world?: string }).world === "ewallet") {
+      // The Live agent's availability belongs to the Live world; the API decides when a customer is due.
+      startLive();
+    } else if (type === "agent.status_changed") {
       available = e.status === "available";
       if (available) {
         await reconcile();
@@ -418,7 +501,7 @@ export function createSimulator(opts: SimulatorOptions) {
     if (!signIn.ok) throw new Error(`sign-in answered ${signIn.status}`);
     const { token } = (await signIn.json()) as { token: string };
     abort = new AbortController();
-    const res = await fetch(`${api}/v1/events?token=${encodeURIComponent(token)}`, { signal: abort.signal });
+    const res = await fetch(`${api}/v1/events?world=all&token=${encodeURIComponent(token)}`, { signal: abort.signal });
     if (!res.ok || !res.body) throw new Error(`event stream answered ${res.status}`);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -459,6 +542,7 @@ export function createSimulator(opts: SimulatorOptions) {
       resumeTimer.unref();
       const ready = new Promise<void>((r) => (firstConnect = r));
       void loop();
+      startLive();
       return ready;
     },
     stop() {
@@ -467,6 +551,7 @@ export function createSimulator(opts: SimulatorOptions) {
       if (resumeTimer) clearInterval(resumeTimer);
       resumeTimer = null;
       skipped.clear();
+      livePace.clear();
       for (const timer of replyTimers.values()) clearTimeout(timer);
       replyTimers.clear();
       scheduling.clear();

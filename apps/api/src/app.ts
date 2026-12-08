@@ -21,7 +21,11 @@ import { metricsRoutes } from "./routes/metrics.js";
 import { simulatorRoutes } from "./routes/simulator.js";
 import { goldCaseRoutes } from "./routes/goldCases.js";
 import { playbookRoutes } from "./routes/playbooks.js";
-import { AiService, createModels, thresholdFrom } from "./ai/service.js";
+import { AiService, createLiveModels, createModels, thresholdFrom, type Models } from "./ai/service.js";
+import { LiveArrivals } from "./live/arrivals.js";
+import { makeEnrich } from "./live/enrich.js";
+import { livePersonaScenarios } from "./live/world.js";
+import { liveRoutes } from "./routes/live.js";
 import { Engine } from "./airis/engine.js";
 
 export type App = FastifyInstance & { ctx: AppContext };
@@ -31,6 +35,8 @@ export interface BuildOptions {
   sqlite?: Sqlite;
   env?: AppEnv;
   logger?: boolean | { level: string };
+  /** Tests only: replaces the models that serve e-wallet chats (a fake provider), so the live path runs without a key. */
+  liveModels?: Models;
 }
 
 /** Builds the Airis API without listening, so tests can use app.inject. */
@@ -67,12 +73,22 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       SEND_PAUSE: process.env.SEND_PAUSE,
       NEXT_STEP_CHECK: process.env.NEXT_STEP_CHECK,
       REPLY_CONSOLIDATION: process.env.REPLY_CONSOLIDATION,
+      LIVE_USERNAME: process.env.LIVE_USERNAME,
+      LIVE_PASSWORD_HASH: process.env.LIVE_PASSWORD_HASH,
+      LIVE_AGENT_ID: process.env.LIVE_AGENT_ID,
+      AI_PROVIDER_LIVE: process.env.AI_PROVIDER_LIVE,
+      LIVE_MAX_CUSTOMERS: process.env.LIVE_MAX_CUSTOMERS,
+      LIVE_DAILY_BUDGET_RM: process.env.LIVE_DAILY_BUDGET_RM,
+      LIVE_ARRIVAL_MIN_SECONDS: process.env.LIVE_ARRIVAL_MIN_SECONDS,
+      LIVE_ARRIVAL_MAX_SECONDS: process.env.LIVE_ARRIVAL_MAX_SECONDS,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),
   } as AppContext;
   // A real provider without its key falls back to mock (see GET /v1/meta); an unknown provider name fails fast.
-  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys, ctx.scenarios.gold), thresholdFrom(ctx.env));
+  const liveModels = opts.liveModels ?? createLiveModels(ctx.env, livePersonaScenarios(ctx.scenarios), ctx.scenarios.live);
+  ctx.ai = new AiService(ctx.db, createModels(ctx.env, ctx.scenarios.chats, ctx.scenarios.surveys, ctx.scenarios.gold), thresholdFrom(ctx.env), liveModels, makeEnrich(ctx));
+  ctx.live = new LiveArrivals(ctx);
   ctx.engine = new Engine(ctx);
 
   const app = Fastify({ logger: opts.logger ?? false, forceCloseConnections: true });
@@ -99,6 +115,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
   await app.register(simulatorRoutes, ctx);
   await app.register(goldCaseRoutes, ctx);
   await app.register(playbookRoutes, ctx);
+  await app.register(liveRoutes, ctx);
   await app.register(eventRoutes, ctx);
 
   app.addHook("onClose", async () => {

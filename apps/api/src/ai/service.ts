@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { schema as tables } from "@dairis/db";
-import type { ChatScenario, GoldFile, SurveyFile } from "@dairis/scenarios";
+import type { ChatScenario, GoldFile, LiveFile, SurveyFile } from "@dairis/scenarios";
 import { writeAudit } from "../audit/index.js";
 import type { AppEnv, Db } from "../context.js";
 import { runWithEscalation } from "./escalation.js";
@@ -10,6 +10,7 @@ import { MockAirisModel } from "./mock.js";
 import { OpenAiAirisModel, OPENAI_DEFAULT_BASE_URL, OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_REFERENCE_MODEL } from "./openai.js";
 import { setUsdToMyr } from "./prices.js";
 import type { AirisModel, AirisRoute, AirisTask } from "./types.js";
+import { worldOfChatId } from "../live/world.js";
 
 export const DEFAULT_THRESHOLD = 0.8;
 
@@ -39,12 +40,12 @@ export const freeTextOn = (env: AppEnv) => String(env.FREE_TEXT_MODE ?? "").toLo
  * A real provider without its key does not stop the API: it falls back to mock, logs one warning (never any key text)
  * and says so in GET /v1/meta. An unknown AI_PROVIDER is still a configuration error.
  */
-export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile, gold?: GoldFile): Models {
+export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: SurveyFile, gold?: GoldFile, live?: LiveFile, quiet = false): Models {
   const requested = (env.AI_PROVIDER ?? "mock").trim().toLowerCase() || "mock";
   setUsdToMyr(env.USD_TO_MYR);
   const mock = (info: ProviderInfo): Models => ({
-    primary: new MockAirisModel({ scenarios, surveys, gold, model: "mock-airis-1" }),
-    reference: new MockAirisModel({ scenarios, surveys, gold, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
+    primary: new MockAirisModel({ scenarios, surveys, gold, live, model: "mock-airis-1" }),
+    reference: new MockAirisModel({ scenarios, surveys, gold, live, model: "mock-airis-ref-1", confidenceBoost: 0.02 }),
     info,
   });
   if (requested === "mock") return mock({ requested, active: "mock", ready: true });
@@ -54,7 +55,7 @@ export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: S
   const apiKey = nonEmpty(requested === "anthropic" ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY);
   if (!apiKey) {
     const note = `AI_PROVIDER=${requested} was requested but ${keyName} is not set, so Airis is using the Mock provider.`;
-    console.warn(`[airis] ${note}`);
+    if (!quiet) console.warn(`[airis] ${note}`);
     return mock({ requested, active: "mock", ready: false, note });
   }
   const timeoutMs = Number(env.AI_TIMEOUT_MS) > 0 ? Number(env.AI_TIMEOUT_MS) : undefined;
@@ -74,6 +75,19 @@ export function createModels(env: AppEnv, scenarios: ChatScenario[], surveys?: S
     info: { requested, active: "openai", ready: true },
   };
 }
+
+/**
+ * Live mode (docs/live-ewallet.md section 4): AI_PROVIDER_LIVE (default AI_PROVIDER) serves every AI task of e-wallet chats.
+ * The Mock provider reads the persona-level scenarios. Without its key a real provider falls back to Mock, as for AI_PROVIDER.
+ */
+export function createLiveModels(env: AppEnv, personaScenarios: ChatScenario[], live: LiveFile): Models {
+  const asked = nonEmpty(env.AI_PROVIDER_LIVE) ?? env.AI_PROVIDER;
+  // With no AI_PROVIDER_LIVE the main provider has already warned about a missing key.
+  return createModels({ ...env, AI_PROVIDER: asked }, personaScenarios, undefined, undefined, live, !nonEmpty(env.AI_PROVIDER_LIVE));
+}
+
+/** Adds what the model needs for an e-wallet chat to an AI input (the world, the best-matching articles, the last customer words). Supplied by the Live module. */
+export type LiveEnrich = (task: AirisTask, input: unknown, chatId: string) => unknown;
 
 export interface RunMeta {
   chatId?: string;
@@ -98,10 +112,27 @@ export class AiService {
     private db: Db,
     private models: Models,
     readonly threshold: number,
+    private live?: Models,
+    private enrich?: LiveEnrich,
   ) {}
 
   get provider() {
     return this.models.primary.provider;
+  }
+
+  /** The provider that serves this chat: the live one for e-wallet chats, the main one otherwise. */
+  providerFor(chatId?: string | null): AirisModel["provider"] {
+    return this.modelsFor(chatId).primary.provider;
+  }
+
+  private modelsFor(chatId?: string | null): Models {
+    return this.live && worldOfChatId(this.db, chatId) === "ewallet" ? this.live : this.models;
+  }
+
+  /** What serves Live chats: requested, active and whether it is ready (a real provider without its key falls back to Mock). */
+  get liveInfo(): ProviderInfo {
+    const m = this.live ?? this.models;
+    return m.info ?? { requested: m.primary.provider, active: m.primary.provider, ready: true };
   }
 
   get info(): ProviderInfo {
@@ -115,7 +146,10 @@ export class AiService {
   }
 
   async run<T>(task: AirisTask, input: unknown, schema: z.ZodType<T>, meta: RunMeta = {}): Promise<AiOutcome<T>> {
-    const out = await runWithEscalation(this.models.primary, this.models.reference, task, input, schema, this.threshold);
+    const ewallet = !!meta.chatId && worldOfChatId(this.db, meta.chatId) === "ewallet";
+    const models = ewallet && this.live ? this.live : this.models;
+    const prepared = ewallet && this.enrich ? this.enrich(task, input, meta.chatId!) : input;
+    const out = await runWithEscalation(models.primary, models.reference, task, prepared, schema, this.threshold);
     const at = new Date().toISOString();
     for (const c of out.calls) {
       this.db

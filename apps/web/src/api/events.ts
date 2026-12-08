@@ -48,6 +48,8 @@ export function useEventStream(token: string | undefined, agentId: string | unde
         timer = setTimeout(async () => {
           if (failures >= 2) {
             const prev = getSession();
+            // A Live session is not replaced by a Simulator one: the person signs in to Live again.
+            if (prev?.mode === "production") { failures = 1; connect(); return; }
             const r = await signInDemo({ mode: "simulator", agentId: prev?.agentId });
             if (r.ok && prev) { setSession(r.data); current = r.data.token; }
           }

@@ -8,6 +8,7 @@ import { HttpError } from "../context.js";
 import { articleRef } from "../gold/brief.js";
 import { maskAccountNo, mentionsIn, normalise, resolveType, suggestTopic, type FoundType } from "../chats/accountSearch.js";
 import { stateOf, type ChatState } from "./state.js";
+import { findScenario, worldOfCustomerId } from "../live/world.js";
 
 /**
  * Multiple inquiries (docs/multi-inquiry.md). Inquiry 1 is derived from the chat row and the scenario; inquiries 2 and up live in chat_inquiries.
@@ -44,7 +45,7 @@ export const inquiryRows = (ctx: AppContext, chatId: string): InquiryRow[] => ct
 export function inquiryViews(ctx: AppContext, chat: ChatRow, state: ChatState = stateOf(chat)): InquiryView[] {
   const primary = customerOf(ctx, chat.customerId);
   if (!primary) return [];
-  const sc = ctx.scenarios.chats.find((s) => s.id === chat.scenarioId);
+  const sc = findScenario(ctx, chat);
   const views: InquiryView[] = [
     { number: 1, customer: primary, topic: sc?.inquiryTopic ?? "General", relation: "primary", verified: chat.verified, verifyPassed: chat.verified ? 3 : Math.min(3, state.verifyPassed), verifyRequested: state.verifyRequested, authorisation: "not_needed", sourceMessageId: null },
   ];
@@ -184,7 +185,7 @@ export function searchAccounts(ctx: AppContext, chat: ChatRow, refs: RefStore, b
   const { used, detected } = resolveType(body.type, body.query);
   const views = inquiryViews(ctx, chat);
   const primary = views[0]?.customer;
-  const found = used === "unknown" || !primary ? [] : customersFor(ctx, used, normalise(used, body.query)).slice(0, 5);
+  const found = used === "unknown" || !primary ? [] : customersFor(ctx, used, normalise(used, body.query)).filter((c) => worldOfCustomerId(c.id) === chat.world).slice(0, 5);
   let topicText: string | null = null;
   if (found.length) {
     if (body.messageId) {
