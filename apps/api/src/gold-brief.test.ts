@@ -57,6 +57,19 @@ describe("Agent Assist: Agent Brief and opened playbook", () => {
     expect(p.brief!.article).toMatchObject({ id: "KB-3101", title: "Japan Roaming: Prices and Charging" });
   });
 
+  it("So Far lists what has happened: nothing at first, then the identity check, then each reply sent", async () => {
+    expect((await nadia()).brief!.soFar).toEqual([]);
+    await verify();
+    expect((await g.panel("C-1001")).brief!.soFar).toEqual(["Identity verified"]);
+    await g.post("/v1/chats/C-1001/messages", { text: "The Asia Roam pass costs RM 38 for 7 days." });
+    await g.app.ctx.engine.settled();
+    expect((await g.panel("C-1001")).brief!.soFar).toEqual(["Identity verified", "Price explained", "Reply sent"]);
+    await g.say(PHONES.nadia, "Okay, thanks.");
+    await g.post("/v1/chats/C-1001/messages", { text: "You are welcome, anything else I can help with?" });
+    await g.app.ctx.engine.settled();
+    expect((await g.panel("C-1001")).brief!.soFar).toEqual(["Identity verified", "Price explained", "2 replies sent"]);
+  });
+
   it("keeps the classification when a newer message carries no cue", async () => {
     await price();
     await g.say(PHONES.nadia, "Okay, let me think about it.");

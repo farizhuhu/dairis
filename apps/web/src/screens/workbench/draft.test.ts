@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRewriteCheck, useRewriteFlag, type Block } from "./draft";
+import { articulatorStripAllowed, blockView, canSend, edit, initialDraft, receive, sendBlockedBy, startRewriteCheck, useRewriteFlag, type Block } from "./draft";
 
 const block: Block = { original: "I guarantee you won’t pay anything extra.", reason: "unconfirmed_promise", rewrite: "Asia Roam is RM 38 for 7 days." };
 const ok = { block, busy: false };
@@ -48,6 +48,26 @@ describe("draft state machine", () => {
     expect(blockView(done, block)).toBe("alert");
     expect(canSend(done, ok)).toBe(false);
     expect(done.blocked).toEqual({ reason: "unprofessional_language", rewrite: "Better." });
+  });
+
+  it("drops the block panel as soon as the box no longer holds the blocked text", () => {
+    const s = initialDraft("c1", block.original);
+    expect(blockView(s, block)).toBe("alert");
+    expect(blockView(edit(s, "Something else entirely"), block)).toBe("none");
+    expect(blockView(edit(s, ""), block)).toBe("none");
+    expect(blockView(edit(s, block.original), block)).toBe("alert");
+    // a re-block of the rewrite, then an edit, also clears it
+    const { state, request } = startRewriteCheck(s, block.rewrite);
+    const reblocked = receive(state, request!, { result: "blocked", reason: "unprofessional_language", rewrite: "Better." });
+    expect(blockView(reblocked, block)).toBe("alert");
+    expect(blockView(edit(reblocked, "Another try"), block)).toBe("none");
+  });
+
+  it("hides the Articulator AI strip only while the block panel shows", () => {
+    expect(articulatorStripAllowed(blockView(initialDraft("c1", block.original), block))).toBe(false);
+    expect(articulatorStripAllowed(blockView(initialDraft("c1", "Something else"), block))).toBe(true);
+    expect(articulatorStripAllowed("applied")).toBe(true);
+    expect(articulatorStripAllowed("none")).toBe(true);
   });
 
   it("ignores a late result for another chat", () => {

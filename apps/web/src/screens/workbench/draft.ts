@@ -64,8 +64,12 @@ export function blockView(s: DraftState, block: Block | null): "alert" | "applie
   if (!block) return "none";
   if (s.status === "passed" && s.checkedText === s.text && s.text === block.rewrite) return "applied";
   if (s.status === "pending") return "none";
-  return s.text === block.original || s.status === "idle" || s.status === "error" ? "alert" : "none";
+  // The alert belongs to the blocked text. Once the box holds anything else it goes away; only a failed check of the rewrite keeps it, so Use Rewrite can be tried again.
+  return s.text === block.original || (s.status === "error" && s.text === block.rewrite) ? "alert" : "none";
 }
+
+/** The Articulator AI strip never gives an "Easy for ..." verdict while the Message Blocked panel is showing. */
+export const articulatorStripAllowed = (view: ReturnType<typeof blockView>): boolean => view !== "alert";
 
 export type DraftAction =
   | { type: "reset"; chatId: string | null; text: string }

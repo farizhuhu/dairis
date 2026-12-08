@@ -136,16 +136,16 @@ test("FR2, FR4, FR6, LM5: the demo walk on Nadia (greeting warning, held waiting
   expect(merged.parts).toHaveLength(2);
   await expect(held).toContainText(merged.mergedText.split("\n")[0].slice(0, 30));
   expect(merged.mergedText).not.toContain("Let me check");
-  // The warned "Hi Nadia!" folds in too, so three replies go out as one.
-  const tagged = thread(page).getByText("Chiew · 3 Replies Sent as 1");
+  // The warned "Hi Nadia!" was never sent, so only the two held parts count.
+  const tagged = thread(page).getByText("Chiew · 2 Replies Sent as 1");
   await expect(tagged, "the hold delivers by itself after its timer").toBeVisible({ timeout: 20_000 });
   await expect(held).toHaveCount(0);
   await expect(thread(page).getByText(merged.mergedText.split("\n")[0].slice(0, 30)).first()).toBeVisible();
   await shot("merged-sent");
   const sent = interventions("merged_sent")[0];
-  // The warned greeting folds into the same message, so everything the agent typed minus the one message sent is avoided.
+  // Only the held parts are merged, so the originals minus the one message sent is avoided.
   const originals = JSON.parse(sent.originals) as string[];
-  expect(originals).toEqual(expect.arrayContaining(["Hi Nadia!", "Let me check the price for you."]));
+  expect(originals).toHaveLength(2);
   expect(sent.messages_avoided).toBe(originals.length - 1);
   expect(interventions().map((i) => i.kind)).toContain("waiting_note_replaced");
 

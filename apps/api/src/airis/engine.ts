@@ -690,10 +690,9 @@ export class Engine {
     const hold = state.hold;
     if (!hold) return null;
     const wa = this.ctx.scenarios.waCost;
-    const folded = state.holdMeta?.greetings ?? [];
     const agent = this.agentName(chat.agentId);
-    // A warned greeting that folded into this message counts as one of the replies, so the tag and Messages Avoided agree.
-    const count = hold.parts.length + folded.length;
+    // The tag, the audit payload and Messages Avoided all count the parts actually held and merged. A warned greeting that was never sent is not a part.
+    const count = hold.parts.length;
     // A single part the agent sent as an offered Articulator AI version keeps that tag; a merged delivery keeps its "N Replies Sent as 1" tag.
     const adjusted = count < 2 && state.articulator.adjusted.includes(draftHash(hold.mergedText));
     const tag = adjusted ? null : count >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(count)) : wa.tags.afterHold.replace("{agent}", agent);
@@ -703,7 +702,7 @@ export class Engine {
     const texts = hold.parts.map((p) => p.text);
     const hasNote = hold.parts.some((p) => p.kind === "waiting_note");
     logIntervention(this.ctx, chat, avoided
-      ? { kind: "merged_sent", rule: folded.length ? "greeting_only" : hasNote ? "waiting_note" : "merge", originals: [...folded, ...texts], finalText: hold.mergedText, avoided, actorId: actor, at: now.toISOString() }
+      ? { kind: "merged_sent", rule: hasNote ? "waiting_note" : "merge", originals: texts, finalText: hold.mergedText, avoided, actorId: actor, at: now.toISOString() }
       : { kind: "sent_after_hold", rule: hold.parts[0].kind === "waiting_note" ? "waiting_note" : "hold", originals: texts, finalText: hold.mergedText, avoided: 0, actorId: actor, at: now.toISOString() });
     this.ctx.bus.publish({ type: "reply.hold_changed", chatId, status: "delivered" });
     this.audit(actor, "chat.message_sent", chatId, { messageId: m.id, parts: hold.parts.length, messagesAvoided: avoided, cause, length: hold.mergedText.length, step: this.mustChat(chatId).step });
@@ -726,7 +725,7 @@ export class Engine {
       const chat = this.live(chatId);
       const hold = stateOf(chat).hold;
       if (!hold) throw new HttpError(409, "Nothing is held for this chat");
-      const avoided = hold.parts.length - 1 + (stateOf(chat).holdMeta?.greetings.length ?? 0);
+      const avoided = hold.parts.length - 1;
       const message = (await this.deliverHold(chatId, now, "send_now", actor))!;
       this.audit(actor, "chat.hold_sent", chatId, { messageId: message.id, parts: hold.parts.length, messagesAvoided: avoided });
       return { chatId, message, messagesAvoided: avoided };

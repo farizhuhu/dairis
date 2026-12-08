@@ -548,4 +548,17 @@ describe("the Mock provider as the customer", () => {
     expect(panel.brief.now).toBe(persona.label);
     expect(persona.kbArticles).toContain(panel.brief.article.id);
   });
+
+  it("Agent Brief So Far in a Live chat starts empty and then counts the replies the agent sent", async () => {
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
+    const live = await liveToken();
+    await goAvailable(live);
+    const a = LiveNextResponse.parse(await app.ctx.live.next());
+    await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().brief.soFar).toEqual([]);
+    const sent = await post(`/v1/chats/${a.chatId}/messages`, { text: "Thanks for waiting, I am checking this for you now." }, live);
+    expect(sent.statusCode).toBe(200);
+    await app.ctx.engine.settled();
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().brief.soFar).toEqual(["Reply sent"]);
+  });
 });

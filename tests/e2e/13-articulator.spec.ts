@@ -149,6 +149,29 @@ test("The card reads 2 of 3, and Quality and ROI shows the Articulator AI counts
   await shot("09-quality-counts");
 });
 
+test("A blocked draft shows no Easy verdict, and the block goes away when the agent edits the box", async () => {
+  await goTo(page, "Workbench");
+  await select(page, MEI);
+  const rude = "That's your problem, not ours.";
+  const blocked = page.getByRole("alert").filter({ hasText: "Message Blocked" });
+  await composer(page).fill(rude);
+  // The strip is asked about the draft first, so the contradiction would show here if it were not hidden.
+  await expect(strip()).toContainText(/for Mei Ling/, { timeout: T });
+  await expect(action(page, "Send")).toBeEnabled({ timeout: 60_000 });
+  await action(page, "Send").click();
+  await expect(blocked).toBeVisible({ timeout: T });
+  await expect(blocked).toContainText("Use Rewrite");
+  await expect(strip(), "no Easy verdict beside a Message Blocked panel").toHaveCount(0);
+  await expect(page.getByText(/Easy for Mei Ling/)).toHaveCount(0);
+  await shot("10-blocked-no-strip");
+  // Editing the box to other text removes the stale block at once.
+  await composer(page).fill("Let me look into this for you, Mei Ling.");
+  await expect(blocked).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use Rewrite" })).toHaveCount(0);
+  await expect(strip()).toContainText(/for Mei Ling/, { timeout: T });
+  await composer(page).fill("");
+});
+
 test("Nothing left this machine and the page threw no errors", async () => {
   expect(external).toEqual([]);
   expect(pageErrors).toEqual([]);

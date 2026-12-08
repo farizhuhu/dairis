@@ -15,6 +15,7 @@ import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
 import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
 import { ArticulatorStrip } from "./ArticulatorStrip";
+import { articulatorStripAllowed } from "./draft";
 import { WaitingSwitch } from "./WaitingSwitch";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
@@ -432,7 +433,7 @@ export function Conversation(props: {
             <Button disabled={busy} onClick={() => { d.fill(appendQuestions(d.text, bundled.missing)); composerRef.current?.focus(); }} style={{ borderRadius: 999, padding: "0 18px" }}>Add Questions</Button>
           </div>
         )}
-        {canType && d.articulator && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
+        {canType && d.articulator && articulatorStripAllowed(d.view) && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
         {canType && paused && (
           <div role="status" data-send-pause style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13.5, color: "var(--ink-muted)" }}>
             <StatusPill tone="ok"><Check size={12} />Message Sent</StatusPill>

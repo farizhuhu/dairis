@@ -188,6 +188,22 @@ const reference = (g: NonNullable<ReturnType<typeof goldInfo>>): GoldReference =
 });
 
 /**
+ * What has actually happened in this chat, short and in sentence case: identity check, the case opened, and the replies the agent has sent.
+ * Read from chat state and the delivered messages, never from a scenario. extra holds items already listed (the playbook's own done labels).
+ */
+export function happenedSoFar(ctx: AppContext, chat: ChatRow, state: ChatState, extra: string[] = []): string[] {
+  const out = [...extra];
+  const has = (label: string) => out.some((x) => x.toLowerCase() === label.toLowerCase());
+  const add = (label: string) => { if (!has(label)) out.push(label); };
+  if (chat.verified) add("Identity verified");
+  const c = state.openedCase;
+  if (c && !out.some((x) => x.includes(c.ticketId))) add(c.action === "reopen" ? `Case ${c.ticketId} reopened` : c.action === "follow_up" ? `Attached to case ${c.ticketId}` : `Case ${c.ticketId} opened`);
+  const replies = messagesOf(ctx, chat.id).filter((m) => m.sender === "agent").length;
+  if (replies) out.push(replies === 1 ? "Reply sent" : `${replies} replies sent`);
+  return out;
+}
+
+/**
  * AirisPanel.brief for every panel: Now / So Far / Next, the recommended article and at most one playbook.
  * airis is the panel's own next step (task title, else next agent action), used when no playbook applies.
  */
@@ -198,7 +214,7 @@ export function buildBrief(ctx: AppContext, chat: ChatRow, state: ChatState, opt
     const a = articlesForChat(ctx, chat, 1)[0];
     return AgentBrief.parse({
       now: persona?.label ?? "Understanding the conversation",
-      soFar: chat.verified ? ["Identity verified"] : [],
+      soFar: happenedSoFar(ctx, chat, state),
       next: opts.airisNext ? { text: opts.airisNext, source: "airis" } : null,
       classification: null,
       article: a ? { id: a.id, title: a.title, version: 1, approvedAt: ctx.scenarios.kb.approvedAt } : null,
@@ -211,7 +227,7 @@ export function buildBrief(ctx: AppContext, chat: ChatRow, state: ChatState, opt
   const scenario = cls ? categories(ctx).flatMap((c) => c.scenarios).find((s) => s.id === cls.scenarioId) : undefined;
   const pb = cls ? playbookFor(ctx, cls.scenarioId, team) : undefined;
   let playbook: AgentBrief["playbook"] = null;
-  let soFar: string[] = chat.verified ? ["Identity verified"] : [];
+  let playbookDone: string[] = [];
   let next: AgentBrief["next"] = opts.airisNext ? { text: opts.airisNext, source: "airis" } : null;
   let key: string | null = null;
   if (pb?.live && cls) {
@@ -219,7 +235,7 @@ export function buildBrief(ctx: AppContext, chat: ChatRow, state: ChatState, opt
     key = playbookKey(pb.header.id, pb.live.version);
     const items = runItems(ctx, c, signalsOf(ctx, chat, state, key));
     const raw = rawItems(c);
-    soFar = items.flatMap((it, i) => (it.status === "done" ? [raw[i].doneLabel ?? raw[i].text] : []));
+    playbookDone = items.flatMap((it, i) => (it.status === "done" ? [raw[i].doneLabel ?? raw[i].text] : []));
     const current = items.find((i) => i.status !== "done");
     if (current) next = { text: current.text, source: "playbook" };
     playbook = {
@@ -232,7 +248,7 @@ export function buildBrief(ctx: AppContext, chat: ChatRow, state: ChatState, opt
   }
   return AgentBrief.parse({
     now: (cls && opts.briefTopics?.[cls.scenarioId]) || cls?.label || "Understanding the conversation",
-    soFar,
+    soFar: happenedSoFar(ctx, chat, state, playbookDone),
     next,
     classification: cls ? { categoryId: cls.categoryId, scenarioId: cls.scenarioId, label: cls.label, strength: "strong", basis: cls.basis } : null,
     article: articleRef(ctx, scenario?.articleId),

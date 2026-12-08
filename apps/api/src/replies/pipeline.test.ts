@@ -169,15 +169,28 @@ describe("hold, merge and delivery", () => {
     expect(rows.interventions().find((i) => i.kind === "merged_sent")!.messagesAvoided).toBe(6);
   });
 
-  it("folds a warned greeting into the answer that follows (one more message avoided)", async () => {
+  it("does not count a warned greeting that was never sent: the tag, audit and messages avoided count the parts merged", async () => {
+    await start();
+    await send("Hi Nadia!", 0);
+    await send("Your SIM was dispatched on 3 Dec.", 5);
+    await send("I am sending the tracking link here now.", 8);
+    await tick(app.ctx, at(30));
+    expect(rows.agentMsgs()).toHaveLength(1);
+    expect(rows.agentMsgs()[0].tag).toBe("Chiew · 2 Replies Sent as 1");
+    const sent = rows.interventions().find((i) => i.kind === "merged_sent")!;
+    expect(sent).toMatchObject({ messagesAvoided: 1 });
+    expect(JSON.parse(sent.originals)).toEqual(["Your SIM was dispatched on 3 Dec.", "I am sending the tracking link here now."]);
+    const audit = app.ctx.db.select().from(schema.auditEvents).all().find((a) => a.action === "chat.message_sent")!;
+    expect(JSON.parse(audit.payload!)).toMatchObject({ parts: 2, messagesAvoided: 1 });
+  });
+
+  it("sends the answer after a warned greeting as a single held reply, not a merge", async () => {
     await start();
     await send("Hi Nadia!", 0);
     await send("Hi Nadia, Asia Roam is RM 38 for 7 days.", 20);
     await tick(app.ctx, at(30));
-    const sent = rows.interventions().find((i) => i.kind === "merged_sent")!;
-    expect(sent).toMatchObject({ rule: "greeting_only", messagesAvoided: 1 });
-    expect(JSON.parse(sent.originals)).toEqual(["Hi Nadia!", "Hi Nadia, Asia Roam is RM 38 for 7 days."]);
-    expect(rows.agentMsgs()[0].tag, "the tag counts the folded greeting too").toBe("Chiew · 2 Replies Sent as 1");
+    expect(rows.agentMsgs()[0].tag).toBe("Chiew · Sent After Hold");
+    expect(rows.interventions().find((i) => i.kind === "sent_after_hold")).toMatchObject({ messagesAvoided: 0 });
   });
 
   it("debounces the same text within 2 s: nothing changes and no AI call is made", async () => {

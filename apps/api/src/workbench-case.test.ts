@@ -27,6 +27,17 @@ describe("POST /v1/chats/:id/case", () => {
     expect(h.app.ctx.db.select().from(schema.tickets).all().filter((t) => t.customerId === "cus-nadia")).toHaveLength(2);
   });
 
+  it("Agent Brief So Far lists the reopened case and the replies sent", async () => {
+    await online();
+    await say(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router.");
+    expect((await panel("C-1002")).brief!.soFar).toEqual([]);
+    await openCase("C-1002", "reopen");
+    expect((await panel("C-1002")).brief!.soFar).toEqual(["Case DEMO-103655 reopened"]);
+    await post("/v1/chats/C-1002/messages", { text: "Sorry about this, Mei Ling. I have reopened your case." });
+    await h.app.ctx.engine.settled();
+    expect((await panel("C-1002")).brief!.soFar).toEqual(["Case DEMO-103655 reopened", "Reply sent"]);
+  });
+
   it("closing afterwards reuses the ticket and resolves it: no extra ticket", async () => {
     await nadiaAtPromise();
     const total = () => h.app.ctx.db.select().from(schema.tickets).all().length;
