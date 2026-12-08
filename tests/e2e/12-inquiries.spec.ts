@@ -106,6 +106,7 @@ test("Mei Ling: reveal is denied on inquiry 2 until its checks pass, then shows 
   await expect(chip(2)).toHaveAccessibleName(/Verified$/);
   await expect(details()).toContainText("Verified");
   await expect(details()).not.toContainText("Not Verified");
+  await expect(page.getByRole("status").filter({ hasText: "Verify identity first" }), "the denied-reveal note clears once inquiry 2 is verified").toHaveCount(0);
 
   await page.getByRole("button", { name: "Show NRIC for three seconds" }).click();
   await expect(page.getByRole("button", { name: "Show NRIC for three seconds" })).toHaveText("950611-19-5084", { timeout: T });

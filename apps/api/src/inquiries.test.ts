@@ -254,6 +254,9 @@ describe("identity checks and reveal, per inquiry", () => {
     await say(PHONES.meiLing, TOKENS[2]);
     expect(h.audits("airis.inquiry_verified").map((a) => JSON.parse(a.payload!))).toEqual([{ number: 2, passed: 3, of: 3, method: "airis", values: "tokens only" }]);
     expect(h.events.some((e) => e.type === "airis.verified" && e.inquiry === 2)).toBe(true);
+    // The inbox preview never shows an answer's code word.
+    const inbox = (await h.app.inject({ method: "GET", url: "/v1/chats" })).json() as { chats: { id: string; lastMessage: { text: string } | null }[] };
+    expect(inbox.chats.find((c) => c.id === MEI)?.lastMessage?.text).toBe("Answered an identity check");
     const panel2 = await h.panel(MEI);
     expect(panel2.inquiry).toMatchObject({ title: "Inquiry 2 · Verified", verified: true, passed: 3, nextAction: null });
     expect(panel2.brief).toMatchObject({ soFar: ["Identity verified"], next: { text: "Check the bill with the customer" } });

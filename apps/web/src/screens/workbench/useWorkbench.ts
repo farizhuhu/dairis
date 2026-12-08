@@ -94,10 +94,12 @@ export function useWorkbench(agentId: string) {
     setSelectedId(chats[0]?.id ?? null);
   }, [chats, selectedId]);
 
-  // The "Verify identity first" note is stale once the panel reports verified or the step moves on.
+  // The "Verify identity first" note is stale once the panel reports verified (the chat or the selected inquiry), the step moves on,
+  // the holder authorises, or another inquiry is selected.
   const panelVerified = panel.data?.verification.verified ?? false;
   const panelStep = panel.data?.step ?? null;
-  useEffect(() => { setRevealNote(null); }, [panelVerified, panelStep]);
+  const inquiryKey = panel.data?.inquiry ? `${panel.data.inquiry.number}:${panel.data.inquiry.verified}:${panel.data.inquiry.authorisation}` : "1";
+  useEffect(() => { setRevealNote(null); }, [panelVerified, panelStep, inquiryKey]);
 
   const customerId = chats?.find((c) => c.id === selectedId)?.customerId ?? null;
   useEffect(() => {

@@ -86,7 +86,8 @@ function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): S
     emotion: chat.emotion ?? null,
     queued: chat.agentId === null && chat.section !== "ended",
     unread,
-    lastMessage: last ? { sender: last.sender, text: last.text, sentAt: last.sentAt } : null,
+    // An identity answer never shows as its code word in the inbox preview.
+    lastMessage: last ? { sender: last.sender, text: last.sender === "customer" && PLACEHOLDER.test(last.text.trim()) ? "Answered an identity check" : last.text, sentAt: last.sentAt } : null,
     createdAt: chat.createdAt,
     waitingOn: wait.waitingOn,
     waitingSince: wait.waitingSince,
