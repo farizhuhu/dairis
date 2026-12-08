@@ -35,6 +35,7 @@ const env = (hash: string, extra: Record<string, string> = {}): NodeJS.ProcessEn
   AI_PROVIDER_LIVE: "",
   ANTHROPIC_API_KEY: "",
   OPENAI_API_KEY: "",
+  LIVE_PERSONA_ORDER: "",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",

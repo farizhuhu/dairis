@@ -25,6 +25,14 @@ const env = {
   AI_PROVIDER: "mock",
   // Test stacks never read the owner's .env (keys, Live sign-in, providers).
   DAIRIS_NO_DOTENV: "1",
+  // The owner may have a model key and a Live sign-in in the environment: a test never sees them.
+  ANTHROPIC_API_KEY: "",
+  OPENAI_API_KEY: "",
+  AI_PROVIDER_LIVE: "",
+  LIVE_PRODUCTION_ENABLED: "false",
+  LIVE_USERNAME: "",
+  LIVE_PASSWORD_HASH: "",
+  LIVE_PERSONA_ORDER: "",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
