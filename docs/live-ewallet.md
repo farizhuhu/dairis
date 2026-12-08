@@ -172,6 +172,17 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
 - The abusive customer: Respectful Warning 1, Warning 2 with the supervisor alert, then the polite close under policy.
 - Screenshots to `<E2E_OUT_DIR>/live-gaps`.
 
+## Real-Model Check
+
+`pnpm live:smoke` (`scripts/live-smoke.mjs`) is a check of Live mode with the real model. Run it by hand, never in the gate; `.fixloop/project.yml` keeps `real_model: skip` and points here.
+
+- **Command:** `ANTHROPIC_API_KEY=<key> pnpm live:smoke`. The key comes only from the environment. With no key the script prints one line and exits 2, and starts nothing. The key is never printed, logged or written; the report is scrubbed for it, and a copy found there is a hard failure.
+- **Its own stack:** the API on port 4060 (4160 is reserved for a simulator, which is not needed because the script plays the customer itself through `POST /v1/simulator/customer-turn` and the WhatsApp webhook), a temporary database, `DAIRIS_NO_DOTENV=1`, `AI_PROVIDER=mock` (the telco world stays on the Mock), `AI_PROVIDER_LIVE=anthropic`, Live enabled with a throwaway username and password made in the script, `LIVE_PERSONA_ORDER=abusive_reload,inquiry_duitnow,waiver_repeat`, short arrival gaps and `LIVE_DAILY_BUDGET_RM=3`. The model is whatever `ANTHROPIC_MODEL` and the adapter default to.
+- **For each of the three chats:** the opener must come from the model (audit `live.customer_arrived`); verify identity; send a risky reply with an unconfirmed promise and record whether the model's message check blocks it and the rewrite; send a good reply built from the KB article and the persona's verified next step, and record the check and the Articulator verdict; record the suggested reply; let the customer answer three times and record whether the answers respond to what the agent said; for `abusive_reload`, record whether `abuse_detect` flags the insults and a warning follows.
+- **Report:** `out/live-smoke/report.md` (the folder is git-ignored) holds the transcript per chat, every AI decision with route, provider, latency and cost (from the `ai.call` audit rows), the total cost in RM, and a PASS, CHECK or FAIL line per expectation. Model behaviour varies, so a surprising answer is CHECK. Hard failures are an error or timeout, the Mock answering a Live call, the key in the output, or a cost over RM 3; they give exit 1. No hard failure gives exit 0.
+- **Cost:** about 25 model calls per chat at roughly 700 tokens in and 100 out, so about 55,000 tokens in and 8,000 out for the three chats. At the default model's price in `apps/api/src/ai/prices.ts` that is a few sen (about RM 0.05); the RM 3 budget stops new customers long before it matters.
+- **Unit tests:** `tests/live-smoke.test.ts` covers the key guard (no key gives exit 2 and no network), the report builder and the helper functions. The real API is never called in a test.
+
 ## 6. Done means
 - `pnpm typecheck` shows 0 errors and `pnpm test` passes.
 - Spec 17 passes, and specs 01, 06, 08, 09, 12, 13, 14, 15 and 16 still pass.

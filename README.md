@@ -41,6 +41,8 @@ Live is a second world inside the same demo: you are an agent for **Sutera Pay**
 
 Without a key, Live still works: the Mock provider plays the customers from fixed lines and the header pill reads "AI Customers · Mock, No Model Key". New customers stop for the day at `LIVE_MAX_CUSTOMERS` (default 12) or when the day's Live AI cost reaches `LIVE_DAILY_BUDGET_RM` (default RM 10); the inbox then says so. The password is never written to the repository, the logs or the audit trail. Rotate the key after the demo.
 
+**Real-model check (by hand, never in the gate).** With `ANTHROPIC_API_KEY` set in the environment, run `pnpm live:smoke`. It starts its own API on port 4060 with a temporary database, plays three Live chats through the HTTP API with the real model, and writes `out/live-smoke/report.md`. It costs a few sen (RM 0.05 is a fair estimate) and stops at RM 3. Without a key it prints one line and exits 2. See docs/live-ewallet.md, "Real-Model Check".
+
 ## Real Model And Free-Text Mode (Optional)
 
 The scripted run uses the **Mock provider**: no key, no network, identical every time, and it works with Wi-Fi off. Keep it that way for the main demo. Turn on a real model only to show free-text mode, where the judge types any reply and the model plays the customer.

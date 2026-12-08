@@ -13,7 +13,7 @@ lanes:
   e2e: run_if_present # Playwright suite in tests/e2e (Phase 8); skipped until it exists
   lint: skip          # no linter configured in this repo
   mailpit_live: skip  # Docker daemon is not available in the cloud container; tests use a fake Mailpit
-  real_model: skip    # no OpenAI or Anthropic key in this environment; adapters are tested against fakes
+  real_model: skip    # never in the gate: adapters are tested against fakes. Check Live with the real model by hand: pnpm live:smoke (docs/live-ewallet.md, Real-Model Check)
 
 shared_resources:
   - ./data/airis.db (rebuilt by pnpm db:reset; the API, tests and seed all touch it)

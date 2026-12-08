@@ -13,6 +13,7 @@
     "test": "vitest run",
     "demo": "node scripts/demo.mjs",
     "live:setup": "node scripts/live-setup.mjs",
+    "live:smoke": "node scripts/live-smoke.mjs",
     "demo:check": "pnpm typecheck && pnpm test && pnpm e2e",
     "e2e": "playwright test --trace off",
     "e2e:video": "RECORD_VIDEO=1 playwright test --trace off"

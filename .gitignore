@@ -9,3 +9,4 @@ playwright-report/
 test-results/
 .claude/worktrees/
 live.env
+out/
