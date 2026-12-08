@@ -66,7 +66,7 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - Waiting on the agent: `Waiting on you · Replies in 0:20`. The reply speed shows only when `customerReplySec` is not null. It uses m:ss under an hour and `1 h 5 min` from an hour on. Hovering it reads "Customer's average reply time over their last 3 replies".
   - Waiting on the customer: `Waiting on customer · Replies in 0:20` (same rule), plus `Reminder 1 of 2 · Closes in 0:20` once reminders have started.
 
-- **Simulated reply speed.** Each chat YAML has `customer.replyPace` (`fast`, `normal` or `slow`, default `normal`). The simulator scales its reply wait by 0.5, 1 or 2. Nadia and Jason are fast, Mei Ling is normal and Priya is slow.
+- **Simulated reply speed.** Each chat YAML has `customer.replyPace` (`fast`, `normal` or `slow`, default `normal`). The simulator scales its reply wait by 0.5, 1.5 or 2.5, so with the default 1.5 to 3.5 s a fast customer (at most 1.75 s) always replies faster than a normal one (at least 2.25 s). Nadia and Jason are fast, Mei Ling is normal and Priya is slow.
 - The demo owner asked for this on 8 Dec 2026.
 
 ## 3. Reminders and auto-close

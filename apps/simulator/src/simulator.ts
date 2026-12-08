@@ -20,8 +20,12 @@ export interface SimTimings {
   surveyReplyMs: number;
 }
 
-/** Scales the configured reply wait by the customer's replyPace (scenario YAML), so the demo shows fast and slow customers. */
-export const PACE_SCALE = { fast: 0.5, normal: 1, slow: 2 } as const;
+/**
+ * Scales the configured reply wait by the customer's replyPace (scenario YAML), so the demo shows fast and slow customers.
+ * The ranges must not overlap: with the default 1.5 to 3.5 s, fast replies in 0.75 to 1.75 s and normal in 2.25 to 5.25 s,
+ * so the inbox's fastest-first order always puts a fast customer above a normal one.
+ */
+export const PACE_SCALE = { fast: 0.5, normal: 1.5, slow: 2.5 } as const;
 
 export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 1500, replyMaxMs: 3500, gapMs: 400, reconnectMs: 1000, surveyReplyMs: 8000 };
 
