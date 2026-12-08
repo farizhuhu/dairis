@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>V05 Architecture Film</title>
+<style>
+@font-face{font-family:'Source Sans Pro';font-weight:400;src:url('file:///home/user/dairis/apps/web/src/brand/fonts/source-sans-pro-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Source Sans Pro';font-weight:600;src:url('file:///home/user/dairis/apps/web/src/brand/fonts/source-sans-pro-latin-600-normal.woff2') format('woff2');}
+@font-face{font-family:'Source Sans Pro';font-weight:700;src:url('file:///home/user/dairis/apps/web/src/brand/fonts/source-sans-pro-latin-700-normal.woff2') format('woff2');}
+html,body{margin:0;padding:0;background:#14204A;overflow:hidden}
+svg{display:block;font-family:'Source Sans Pro',sans-serif}
+</style></head><body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1920" y2="1080"><stop offset="0" stop-color="#1B1240"/><stop offset="1" stop-color="#14204A"/></linearGradient>
+ <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="1380" cy="330" r="980"><stop offset="0" stop-color="#5D3FD3" stop-opacity=".34"/><stop offset="1" stop-color="#5D3FD3" stop-opacity="0"/></radialGradient>
+ <clipPath id="clipDia"><rect x="0" y="0" width="1920" height="960"/></clipPath>
+</defs>
+<rect width="1920" height="1080" fill="url(#bg)"/>
+<rect width="1920" height="1080" fill="url(#glow)"/>
+<g clip-path="url(#clipDia)"><g id="cam"></g></g>
+<g id="screen"></g>
+<g id="band"></g>
+</svg>
+<script src="script.js"></script>
+<script src="film.js"></script>
+</body></html>

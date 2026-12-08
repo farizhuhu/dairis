@@ -1,0 +1,124 @@
+{
+ "tempo": 1.05,
+ "lead": 0.25,
+ "tail": 0.17,
+ "total": 90.0,
+ "start": [
+  0.0,
+  8.6797,
+  17.2101,
+  26.1136,
+  46.2374,
+  59.1216,
+  70.5379,
+  81.2825
+ ],
+ "dur": [
+  8.2597,
+  8.1104,
+  8.4836,
+  19.7038,
+  12.4641,
+  10.9963,
+  10.3246,
+  6.2943
+ ],
+ "clipStart": [
+  0.25,
+  8.9297,
+  17.4601,
+  26.3636,
+  46.4874,
+  59.3716,
+  70.7879,
+  81.5325
+ ],
+ "clipEnd": 87.8268,
+ "captions": [
+  {
+   "a": 0.3,
+   "b": 4.55,
+   "text": "Customers reach us by voice, WhatsApp, live chat and email"
+  },
+  {
+   "a": 5.07,
+   "b": 8.55,
+   "text": "Every message lands in Daisy, our omnichannel platform"
+  },
+  {
+   "a": 8.98,
+   "b": 13.23,
+   "text": "Before any AI sees it, the Data Warden checks it against policy"
+  },
+  {
+   "a": 13.33,
+   "b": 17.23,
+   "text": "and masks names, identity numbers and account details"
+  },
+  {
+   "a": 17.51,
+   "b": 23.01,
+   "text": "Some content, such as attachments and scans, is marked local only"
+  },
+  {
+   "a": 23.33,
+   "b": 26.01,
+   "text": "It never leaves our own GPU farm"
+  },
+  {
+   "a": 26.414,
+   "b": 29.314,
+   "text": "Airis chooses the least AI necessary"
+  },
+  {
+   "a": 29.964,
+   "b": 36.034,
+   "text": "Repeatable work runs on rules, scripts, APIs and RPA, with no model tokens"
+  },
+  {
+   "a": 36.604,
+   "b": 39.934,
+   "text": "Language tasks go to local models on our GPU farm"
+  },
+  {
+   "a": 40.404,
+   "b": 46.164,
+   "text": "Only masked data, where policy permits, may reach an approved external model"
+  },
+  {
+   "a": 46.537,
+   "b": 52.487,
+   "text": "Every answer passes a quality gate, benchmarked on expert-approved gold cases"
+  },
+  {
+   "a": 52.977,
+   "b": 58.987,
+   "text": "Pass, and it is released. Fail, and it goes to an approved fallback or a person"
+  },
+  {
+   "a": 59.422,
+   "b": 63.622,
+   "text": "Approved results also teach compact local models through distillation"
+  },
+  {
+   "a": 64.142,
+   "b": 70.472,
+   "text": "Over time, more work runs in house, at lower cost, and less data ever leaves"
+  },
+  {
+   "a": 70.838,
+   "b": 77.338,
+   "text": "Every decision is logged: rule or model version, time, actor and outcome"
+  },
+  {
+   "a": 77.868,
+   "b": 81.288,
+   "text": "And failover never bypasses data governance"
+  },
+  {
+   "a": 82.032,
+   "b": 90.0,
+   "text": "The least AI necessary. Data protected by design. Results you can audit."
+  }
+ ]
+}
