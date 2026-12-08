@@ -22,7 +22,7 @@ CAPS = {
  1: [(0.05,4.30,"Customers reach us by voice, WhatsApp, live chat and email"),
      (4.82,8.30,"Every message lands in Daisy, our omnichannel platform")],
  2: [(0.05,4.30,"Before any AI sees it, the Data Warden checks it against policy"),
-     (4.40,8.30,"and masks names, identity numbers and account details")],
+     (4.40,8.30,"And masks names, identity numbers and account details")],
  3: [(0.05,5.55,"Some content, such as attachments and scans, is marked local only"),
      (5.87,8.55,"It never leaves our own GPU farm")],
  4: [(0.05,2.95,"Airis chooses the least AI necessary"),
@@ -44,6 +44,12 @@ for i in range(1, 9):
         assert len(txt) <= 80, (len(txt), txt)
         caps.append({"a": round(base+a,3), "b": round(base+b,3) if b else TOTAL, "text": txt})
 
+# hold each caption until the next one starts when the gap is under 1.2 s (no empty band)
+for i in range(len(caps)-1):
+    gap = caps[i+1]["a"] - caps[i]["b"]
+    if 0 < gap < 1.2:
+        caps[i]["b"] = caps[i+1]["a"]
+
 script = {"tempo":TEMPO,"lead":LEAD,"tail":TAIL,"total":TOTAL,"start":start,"dur":[round(x,4) for x in d],
           "clipStart":[round(s+LEAD,4) for s in start],"clipEnd":round(clip_end,4),"captions":caps}
 json.dump(script, open(f"{HERE}/script.json","w"), indent=1)
@@ -56,7 +62,9 @@ with open(f"{OUT}/V05_architecture_90s.srt","w") as f:
     for k, c in enumerate(caps, 1):
         f.write(f"{k}\n{ts(c['a'])} --> {ts(c['b'])}\n{c['text']}\n\n")
 
-# narration
+# narration (only rebuilt when REBUILD_AUDIO=1; the eight clips and timing are fixed)
+if not os.environ.get('REBUILD_AUDIO'):
+    print('captions + srt written; narration untouched'); raise SystemExit(0)
 os.makedirs(WORK, exist_ok=True)
 for i in range(1, 9):
     subprocess.check_call(["ffmpeg","-v","error","-y","-i",f"{ROOT}/audio/a{i}.mp3","-af",f"atempo={TEMPO}","-ar","48000","-ac","1",f"{WORK}/t{i}.wav"])

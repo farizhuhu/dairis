@@ -37,82 +37,82 @@
  "captions": [
   {
    "a": 0.3,
-   "b": 4.55,
+   "b": 5.07,
    "text": "Customers reach us by voice, WhatsApp, live chat and email"
   },
   {
    "a": 5.07,
-   "b": 8.55,
+   "b": 8.98,
    "text": "Every message lands in Daisy, our omnichannel platform"
   },
   {
    "a": 8.98,
-   "b": 13.23,
+   "b": 13.33,
    "text": "Before any AI sees it, the Data Warden checks it against policy"
   },
   {
    "a": 13.33,
-   "b": 17.23,
-   "text": "and masks names, identity numbers and account details"
+   "b": 17.51,
+   "text": "And masks names, identity numbers and account details"
   },
   {
    "a": 17.51,
-   "b": 23.01,
+   "b": 23.33,
    "text": "Some content, such as attachments and scans, is marked local only"
   },
   {
    "a": 23.33,
-   "b": 26.01,
+   "b": 26.414,
    "text": "It never leaves our own GPU farm"
   },
   {
    "a": 26.414,
-   "b": 29.314,
+   "b": 29.964,
    "text": "Airis chooses the least AI necessary"
   },
   {
    "a": 29.964,
-   "b": 36.034,
+   "b": 36.604,
    "text": "Repeatable work runs on rules, scripts, APIs and RPA, with no model tokens"
   },
   {
    "a": 36.604,
-   "b": 39.934,
+   "b": 40.404,
    "text": "Language tasks go to local models on our GPU farm"
   },
   {
    "a": 40.404,
-   "b": 46.164,
+   "b": 46.537,
    "text": "Only masked data, where policy permits, may reach an approved external model"
   },
   {
    "a": 46.537,
-   "b": 52.487,
+   "b": 52.977,
    "text": "Every answer passes a quality gate, benchmarked on expert-approved gold cases"
   },
   {
    "a": 52.977,
-   "b": 58.987,
+   "b": 59.422,
    "text": "Pass, and it is released. Fail, and it goes to an approved fallback or a person"
   },
   {
    "a": 59.422,
-   "b": 63.622,
+   "b": 64.142,
    "text": "Approved results also teach compact local models through distillation"
   },
   {
    "a": 64.142,
-   "b": 70.472,
+   "b": 70.838,
    "text": "Over time, more work runs in house, at lower cost, and less data ever leaves"
   },
   {
    "a": 70.838,
-   "b": 77.338,
+   "b": 77.868,
    "text": "Every decision is logged: rule or model version, time, actor and outcome"
   },
   {
    "a": 77.868,
-   "b": 81.288,
+   "b": 82.032,
    "text": "And failover never bypasses data governance"
   },
   {

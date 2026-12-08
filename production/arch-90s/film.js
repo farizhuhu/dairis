@@ -96,7 +96,7 @@ const wHalo=E('path',{d:shieldD,fill:'none',stroke:C.LAV,'stroke-width':10,opaci
 const wShield=E('path',{d:shieldD,'stroke-width':2.8,'stroke-linejoin':'round'},gWarden);
 const wRing=E('path',{d:shieldD,transform:'translate(669,423) scale(1.14) translate(-669,-423)',fill:'none',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round',opacity:0},gWarden);
 T(gWarden,'Data',669,411,30,700,'#fff');T(gWarden,'Warden',669,445,30,700,'#fff');
-const wSub=T(gOver,'Policy · Sensitivity · Masking',669,545,26,400,C.LAV);
+const wSub=T(gOver,'Policy · Sensitivity · Masking',669,548,26,600,'#EEE9FD');
 function styleShield(l){
   wShield.setAttribute('fill',rgba(mix(255,93,l),mix(255,63,l),mix(255,211,l),mix(.075,.92,l)));
   wShield.setAttribute('stroke',rgba(mix(185,255,l),mix(168,255,l),mix(245,255,l),mix(.6,1,l)));
@@ -113,7 +113,7 @@ const pWO=mkPath('M746,420 H805',gLines,C.LAV,4.5);
 /* lanes */
 const bGPU=mkBox(gNodes,1060,200,290,150,22);
 T(bGPU.g,'GPU Farm',1205,241,30,700,'#fff');
-const gpuSub=T(bGPU.g,'Local Models',1205,274,26,600,C.LAV);
+const gpuSub=T(bGPU.g,'Local Models',1205,274,26,600,'#FFFFFF');
 const gCompact=E('g',{},bGPU.g);
 E('rect',{x:1074,y:296,width:262,height:42,rx:21,fill:C.PUR,stroke:'#fff','stroke-width':2},gCompact);
 T(gCompact,'Compact Local Model',1205,325,26,600,'#fff');
@@ -132,16 +132,16 @@ const pOG=mkPath('M980,420 H1005 Q1020,420 1020,405 V312 Q1020,298 1034,298 H106
 const pOE=mkPath('M892,490 V820 Q892,840 912,840 H1060',gLines,C.LAV,5);
 const pLO=mkPath('M669,343 V272 Q669,255 686,255 H1060',gLines,C.LAV,4.5);
 /* merge + gate */
-const pGM=mkPath('M1350,275 H1365 Q1380,275 1380,290 V405 Q1380,420 1395,420',gLines,C.LAV,5);
+const pGM=mkPath('M1350,275 H1365 Q1380,275 1380,290 V405 Q1380,420 1390,420 H1395',gLines,C.LAV,5);
 const pRM=mkPath('M1350,420 H1395',gLines,C.LAV,5);
-const pEM=mkPath('M1350,840 H1362 Q1380,840 1380,822 V435 Q1380,420 1395,420',gLines,C.LAV,5);
+const pEM=mkPath('M1350,840 H1362 Q1380,840 1380,822 V435 Q1380,420 1390,420 H1395',gLines,C.LAV,5);
 const bGate=mkBox(gNodes,1400,360,155,120,22);
 T(bGate.g,'Quality',1477.5,412,30,700,'#fff');T(bGate.g,'Gate',1477.5,445,30,700,'#fff');
 /* gold */
 const bGold=mkBox(gNodes,1400,560,210,170,20);
 [[1478,584],[1491,591],[1504,598]].forEach(([x,y],i)=>{E('rect',{x,y,width:44,height:28,rx:5,fill:i==2?'rgba(93,63,211,.9)':'rgba(27,18,64,.85)',stroke:'#fff','stroke-width':2},bGold.g);});
 const goldCards=[...bGold.g.querySelectorAll('rect')].slice(2);
-T(bGold.g,'Gold Cases',1505,659,28,700,'#fff');T(bGold.g,'Approved by',1505,688,26,400,C.LAV);T(bGold.g,'Human Experts',1505,716,26,400,C.LAV);
+T(bGold.g,'Gold Cases',1505,659,28,700,'#fff');T(bGold.g,'Approved by',1505,688,26,600,'#E4DCFB');T(bGold.g,'Human Experts',1505,716,26,600,'#E4DCFB');
 const pGold=mkPath('M1478,560 V482',gLines,C.LAV,4.5);
 /* outputs */
 const bRel=mkBox(gNodes,1625,215,183,80,20);
@@ -151,9 +151,9 @@ T(bFb.g,'Approved',1716.5,412,26,600,'#fff');T(bFb.g,'Fallback',1716.5,443,26,60
 const bHr=mkBox(gNodes,1625,500,183,80,20);
 T(bHr.g,'Human',1716.5,532,26,600,'#fff');T(bHr.g,'Review',1716.5,563,26,600,'#fff');
 const tPass=T(gOver,'Pass',1625,207,26,700,C.GRN,'start'), tFail=T(gOver,'Fail',1625,372,26,700,C.AMB,'start');
-const pPass=mkPath('M1555,398 C1590,398 1590,255 1625,255',gLines,C.GRN,5);
+const pPass=mkPath('M1555,398 Q1592,398 1592,360 V285 Q1592,255 1608,255 H1625',gLines,C.GRN,5);
 const pF1=mkPath('M1555,424 H1625',gLines,C.AMB,5);
-const pF2=mkPath('M1555,432 C1590,432 1590,540 1625,540',gLines,C.AMB,5);
+const pF2=mkPath('M1555,432 Q1592,432 1592,470 V510 Q1592,540 1608,540 H1625',gLines,C.AMB,5);
 const tkPt=pPass.p.getPointAtLength(pPass.L*0.5);const gTick=E('g',{},gOver);
 E('circle',{r:20,fill:C.GRN},gTick);E('path',{d:'M-9,0 L-3,7 L10,-7',fill:'none',stroke:'#14204A','stroke-width':4.5,'stroke-linecap':'round','stroke-linejoin':'round'},gTick);
 /* distillation */
@@ -164,19 +164,30 @@ T(gDistLbl,'Distillation',1340,180,26,700,'#fff');
 /* amber failover overlays */
 const aDW=mkPath('M542,420 H592',gLines,C.AMB,6), aWO=mkPath('M746,420 H805',gLines,C.AMB,6);
 const aOG=mkPath('M980,420 H1005 Q1020,420 1020,405 V312 Q1020,298 1034,298 H1060',gLines,C.AMB,6);
-const aGM=mkPath('M1350,275 H1365 Q1380,275 1380,290 V405 Q1380,420 1395,420',gLines,C.AMB,6);
-const aF2=mkPath('M1555,432 C1590,432 1590,540 1625,540',gLines,C.AMB,6);
+const aGM=mkPath('M1350,275 H1365 Q1380,275 1380,290 V405 Q1380,420 1390,420 H1395',gLines,C.AMB,6);
+const aF2=mkPath('M1555,432 Q1592,432 1592,470 V510 Q1592,540 1608,540 H1625',gLines,C.AMB,6);
 const gX=E('g',{transform:'translate(985,840)'},gOver);
 E('path',{d:'M-15,-15 L15,15 M15,-15 L-15,15',stroke:C.AMB,'stroke-width':6,'stroke-linecap':'round'},gX);
 const gFo=E('g',{},gOver);
-E('rect',{x:735,y:631,width:130,height:40,rx:20,fill:C.AMB},gFo);T(gFo,'Failover',800,659,26,700,C.INK);
+E('rect',{x:770,y:288,width:130,height:40,rx:20,fill:C.AMB},gFo);T(gFo,'Failover',835,316,26,700,C.INK);
 const gGov=E('g',{},gOver);
-E('rect',{x:400,y:566,width:470,height:40,rx:20,fill:'rgba(255,255,255,.14)',stroke:'#fff','stroke-width':2},gGov);
-T(gGov,'Failover Stays Behind the Data Warden',635,594,26,600,'#fff');
+E('rect',{x:420,y:596,width:310,height:80,rx:24,fill:'rgba(255,255,255,.14)',stroke:'#fff','stroke-width':2},gGov);
+T(gGov,'Failover Stays',575,630,26,600,'#fff');T(gGov,'Behind the Data Warden',575,661,26,600,'#fff');
 
+/* scene 3: local-only explainer (narration: attachments and scanned documents are local only; never leave our own GPU farm) */
+const gExp=E('g',{},gOver);
+E('rect',{x:880,y:470,width:860,height:220,rx:22,fill:'rgba(255,255,255,0.075)',stroke:'rgba(185,168,245,.7)','stroke-width':2.5},gExp);
+T(gExp,'Local Only Content',912,516,28,700,'#fff','start');
+const expP1=E('g',{},gExp), expP2=E('g',{},gExp), expP3=E('g',{},gExp);
+[[expP1,912,'Attachments',186],[expP2,1118,'Scanned Documents',273]].forEach(([g,x,s,w])=>{E('rect',{x,y:540,width:w,height:46,rx:23,fill:'rgba(93,63,211,.55)',stroke:C.LAV,'stroke-width':2},g);T(g,s,x+w/2,571,26,600,'#fff');});
+E('rect',{x:914,y:631,width:22,height:18,rx:3,fill:'none',stroke:'#fff','stroke-width':3},expP3);
+E('path',{d:'M918,631 V625 a7,7 0 0 1 14,0 V631',fill:'none',stroke:'#fff','stroke-width':3,'stroke-linecap':'round'},expP3);
+T(expP3,'Never Leaves Our Own GPU Farm',952,650,30,700,'#fff','start');
+E('path',{d:'M1205,468 V366',fill:'none',stroke:C.LAV,'stroke-width':4.5,'stroke-linecap':'round'},expP3);
+E('path',{d:'M0,0 L-16,9.5 L16,9.5 Z',fill:C.LAV,transform:'translate(1205,352) rotate(0) translate(0,0)'},expP3);
 /* local only chip + attachment + masked card */
 const gLocal=E('g',{},gOver);
-E('rect',{x:795,y:190,width:150,height:38,rx:8,fill:C.RED},gLocal);T(gLocal,'Local Only',870,217,26,700,'#fff');
+E('rect',{x:795,y:182,width:150,height:38,rx:8,fill:C.RED},gLocal);T(gLocal,'Local Only',870,209,26,700,'#fff');
 const gAtt=E('g',{},gOver);
 E('rect',{x:-131,y:-28,width:262,height:56,rx:12,fill:'#2A2063',stroke:C.LAV,'stroke-width':2.5},gAtt);
 T(gAtt,'Scanned Bill · PDF',0,9,26,600,'#fff');
@@ -188,9 +199,13 @@ T(gMC,'[Name]',0,-14,26,600,'#fff');T(gMC,'••••••-••-5521',0,17,
 const gCard=E('g',{},gTop);
 const cardInner=E('g',{},gCard);
 E('rect',{x:369,y:150,width:600,height:146,rx:18,fill:'#2A2063',stroke:C.LAV,'stroke-width':2.5},cardInner);
+const defs=document.querySelector('#stage defs');
+const sg=E('linearGradient',{id:'scanG',x1:0,y1:0,x2:1,y2:0},defs);
+[[0,0],[.5,.30],[1,0]].forEach(([o,a])=>E('stop',{offset:o,'stop-color':C.LAV,'stop-opacity':a},sg));
+const cc=E('clipPath',{id:'cardClip'},defs);E('rect',{x:371,y:152,width:596,height:142,rx:16},cc);
+const scan=E('rect',{x:0,y:152,width:170,height:142,fill:'url(#scanG)','clip-path':'url(#cardClip)'},cardInner);
 const cardTag=T(gTop,'Sample Message · Fictional Data',369,140,26,600,C.LAV,'start');
 const beam=E('path',{d:'M622,345 L716,345 L960,296 L378,296 Z',fill:'rgba(93,63,211,.35)'},gTop);
-const scan=E('rect',{x:0,y:152,width:7,height:142,rx:3,fill:C.LAV},gTop);
 const TOK=[{a:['Mei Ling T.','[Name]'],sw:n(2,5.35)},{a:['900101-18-5521','••••••-••-5521'],sw:n(2,6.2)},{a:['ACC-000-2041','ACC-•••-2041'],sw:n(2,7.35)}];
 const lines=[
  {y:194,parts:['tok0','  ·  NRIC  ','tok1']},{y:232,parts:['tok2']},{y:270,parts:[' My WiFi drops every evening'.trim()]}
@@ -221,14 +236,14 @@ function drawCard(t){
 
 /* audit panel */
 const gAudit=E('g',{},cam);
-const AW=422,AH=222;
+const AW=554,AH=222;
 const aBox=mkBox(gAudit,0,0,AW,AH,20);
 aBox.r.setAttribute('fill','#241B5E');aBox.r.setAttribute('stroke',C.LAV);
-T(aBox.g,'Audit Trail',18,38,28,700,'#fff','start');
-const COLX=[18,128,208,296];
+T(aBox.g,'Audit Trail',20,38,28,700,'#fff','start');
+const COLX=[20,223,329,424];
 const hdr=['Version','Time','Actor','Outcome'].map((h,i)=>T(aBox.g,h,COLX[i],78,26,600,C.LAV,'start'));
 E('path',{d:`M14,90 H${AW-14}`,stroke:C.LAV,'stroke-width':1.5,opacity:.5},aBox.g);
-const ROWS=[['Rule v·','09:41','Agent','Released',C.GRN],['Model v·','09:41','Agent','Escalated',C.AMB],['Model v·','09:41','System','Blocked',C.LAV]];
+const ROWS=[['Next Step Rule v1','09:44:12','Agent','Released',C.GRN],['Check Model v1','09:44:20','Agent','Escalated',C.AMB],['Warden Rule v1','09:44:27','System','Blocked',C.LAV]];
 const rowG=ROWS.map((r,i)=>{const g=E('g',{},aBox.g);r.slice(0,4).forEach((c,j)=>T(g,c,COLX[j],122+i*36,26,j==3?700:400,j==3?r[4]:'#fff','start'));return g;});
 
 /* dots */
@@ -305,7 +320,7 @@ function render(t){
   const settled=P(t,n(2,1.7),n(2,2.4))*(1-cardQ);
   cardTag.setAttribute('opacity',settled.toFixed(3));beam.setAttribute('opacity',settled.toFixed(3));
   const scp=lin(t,n(2,2.4),n(2,4.3));
-  if(scp>0&&scp<1){scan.style.display='';scan.setAttribute('x',(374+ease(scp)*580).toFixed(1));scan.setAttribute('opacity',(Math.min(1,scp*10,(1-scp)*10)*.85).toFixed(3));}else scan.style.display='none';
+  if(scp>0&&scp<1){scan.style.display='';scan.setAttribute('x',(300+ease(scp)*670).toFixed(1));scan.setAttribute('opacity',Math.min(1,scp*10,(1-scp)*10).toFixed(3));}else scan.style.display='none';
   setP(pDW,P(t,n(2,1.0),n(2,1.9)),mix(1,.55,P(t,n(3,0),n(3,1))),4.5,C.LAV);
   const wA=P(t,n(2,1.5),n(2,2.4));show(gWarden,wA);
   const wl=P(t,n(2,2.2),n(2,2.7)); styleShield(Math.max(wl*(1-.4*P(t,n(3,0),n(3,1))),0));
@@ -330,6 +345,9 @@ function render(t){
     show(gAtt,attO);gAtt.setAttribute('transform',`translate(${pt.x.toFixed(1)},${(tr<=0?322:pt.y).toFixed(1)})`);
   }else show(gAtt,0);
   show(gLocal,P(t,n(3,4.3),n(3,4.8)));
+  const expO=(t>=n(4,0.6)||t<n(3,2.6))?0:P(t,n(3,2.7),n(3,3.3))*(1-P(t,n(4,0.0),n(4,0.5)));
+  show(gExp,expO);
+  show(expP1,P(t,n(3,2.9),n(3,3.4)));show(expP2,P(t,n(3,3.6),n(3,4.1)));show(expP3,P(t,n(3,5.9),n(3,6.5)));
   /* ---- scene 4 ---- */
   show(bOrch.g,P(t,n(4,0.5),n(4,1.2)));
   styleBox(bOrch,P(t,n(4,0.9),n(4,1.3))*(1-.6*P(t,n(4,2.4),n(4,3.2))));
@@ -405,7 +423,7 @@ function render(t){
   const au=dimIn;
   show(gAudit,au);
   const bigS=1.65,sc=mix(bigS,1,dock);
-  const ccx=mix(960,1136,dock), ccy=mix(440,640,dock)+(1-dimIn)*90;
+  const ccx=mix(960,1115,dock), ccy=mix(440,640,dock)+(1-dimIn)*90;
   xf(gAudit,ccx-AW/2,ccy-AH/2,1,0,0);  // translate to place top-left
   gAudit.setAttribute('transform',`translate(${ccx.toFixed(2)},${ccy.toFixed(2)}) scale(${sc.toFixed(4)}) translate(${-AW/2},${-AH/2})`);
   const hl=[n(7,2.5),n(7,3.8),n(7,4.9),n(7,6.1)];
@@ -427,7 +445,7 @@ function render(t){
   if(t>=n(7,8.7)&&t<n(7,10.4)){styleBox(bGPU,Math.max(ln2,P(t,n(7,8.9),n(7,9.2))*(1-P(t,n(7,9.7),n(7,10.1)))*.9));}
   /* ---- scene 8 ---- */
   const o8=P(t,S8,S8+.9);
-  if(o8>0){gDiag.setAttribute('opacity',(dimV*(1-.965*o8)).toFixed(3));gBound.setAttribute('opacity',(1-.8*dimIn+.8*dock)*(1-.965*o8));gAudit.setAttribute('opacity',(1-o8).toFixed(3));}
+  if(o8>0){gDiag.setAttribute('opacity',(dimV*(1-.99*o8)).toFixed(3));gBound.setAttribute('opacity',(1-.8*dimIn+.8*dock)*(1-.99*o8));gAudit.setAttribute('opacity',(1-o8).toFixed(3));}
   show(gClose,t>=S8?1:0);
   closeAiris.setAttribute('opacity',P(t,n(8,.1),n(8,.7)).toFixed(3));
   closeD3.setAttribute('opacity',P(t,n(8,.5),n(8,1.1)).toFixed(3));
@@ -437,7 +455,7 @@ function render(t){
   title.setAttribute('opacity',(P(t,.2,.9)*(1-P(t,3.0,3.6))).toFixed(3));
   bandLogo.setAttribute('opacity',(1-P(t,S8-.1,S8+.4)).toFixed(3));
   let ct='',co=0;
-  for(const c of S.captions){const o=clamp((t-c.a)/.12)*clamp((c.b-t)/.12);if(o>co){co=o;ct=c.text;}}
+  S.captions.forEach((c,i)=>{const nx=S.captions[i+1];const held=nx&&nx.a-c.b<0.01;const b=held?c.b+.12:c.b;const o=clamp((t-c.a)/.12)*clamp((b-t)/.12);if(o>co){co=o;ct=c.text;}});
   capT.textContent=ct;capT.setAttribute('opacity',co.toFixed(3));
 }
 window.render=render;
