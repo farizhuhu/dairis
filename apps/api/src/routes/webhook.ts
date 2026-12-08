@@ -8,6 +8,7 @@ import { parseInput } from "../http.js";
 import { tryAssign } from "../chats/assign.js";
 import { digits, openChatOf, scenarioForCustomer } from "../chats/views.js";
 import { worldOfCustomerId } from "../live/world.js";
+import { keepWarmOnQueue } from "../chats/keepWarm.js";
 
 export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/v1/channels/whatsapp/webhook", async (req) => {
@@ -58,6 +59,8 @@ export async function webhookRoutes(app: FastifyInstance, ctx: AppContext) {
         const assignedTo = assigned?.type === "chat.assigned" ? assigned.agentId : chat.agentId;
         // Airis counts the reply, checks it for abuse and moves the scripted step on.
         await ctx.engine.onCustomerMessage(chat.id, m.text.body, m.id);
+        // Every slot is busy: Airis tells the customer they are in the queue (once; the scheduler sends the one follow-up).
+        if (assignedTo === null) await ctx.engine.exclusive(chat.id, () => keepWarmOnQueue(ctx, chat!.id));
 
         writeAudit(ctx.db, {
           actor: "channel:whatsapp",

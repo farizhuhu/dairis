@@ -294,6 +294,9 @@ export const GoldFile = z.object({
 });
 export type GoldFile = z.infer<typeof GoldFile>;
 
+/** Every Kept Warm message's tag starts with this, so the waiting rules can tell it from a reminder or a step message. */
+export const KEPT_WARM_TAG_PREFIX = "Airis to Customer · Kept Warm";
+
 /** reminders.yaml: wording for the reminders Airis sends when the customer goes quiet, and for the auto-close. Never names the customer. */
 export const RemindersFile = z.object({
   regular: z.array(z.string().min(1)).min(2),
@@ -302,13 +305,20 @@ export const RemindersFile = z.object({
   closeLabel: z.string().min(1),
   surveyHeldReason: z.string().min(1),
   tag: z.string().refine((t) => ["{number}", "{of}", "{agent}"].every((p) => t.includes(p)), "tag must contain {number}, {of} and {agent}"),
+  /** Kept Warm: Airis's messages to a customer waiting for a free slot. The tag prefix is what the API's waiting rules read. */
+  keepWarm: z.object({
+    first: z.string().min(1),
+    followUp: z.string().min(1),
+    followUpAfterSeconds: z.number().int().min(10).max(3600),
+    tag: z.string().refine((t) => t.startsWith(KEPT_WARM_TAG_PREFIX), `keepWarm.tag must start with "${KEPT_WARM_TAG_PREFIX}"`),
+  }),
 });
 export type RemindersFile = z.infer<typeof RemindersFile>;
 
 /** The wording must not name a scenario customer (full name or any part of it). Returns the offending lines. */
 export function reminderNameLeaks(r: RemindersFile, chats: ChatScenario[]): string[] {
   const names = chats.flatMap((c) => [c.customer.fullName, ...c.customer.fullName.split(/\s+/)]).filter((n) => n.length > 1).map((n) => n.toLowerCase());
-  const lines = [...r.regular, r.final, r.closed, r.closeLabel, r.surveyHeldReason, r.tag];
+  const lines = [...r.regular, r.final, r.closed, r.closeLabel, r.surveyHeldReason, r.tag, r.keepWarm.first, r.keepWarm.followUp, r.keepWarm.tag];
   return lines.filter((l) => names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(l)));
 }
 
@@ -380,7 +390,7 @@ export function airisTextIssues(chats: ChatScenario[], reminders: RemindersFile,
       else if ((st.customerReplies ?? []).length) carry = null;
     }
   }
-  for (const [k, t] of Object.entries({ final: reminders.final, closed: reminders.closed, ...Object.fromEntries(reminders.regular.map((r, i) => [`regular ${i + 1}`, r])) }))
+  for (const [k, t] of Object.entries({ final: reminders.final, closed: reminders.closed, "keepWarm.first": reminders.keepWarm.first, "keepWarm.followUp": reminders.keepWarm.followUp, ...Object.fromEntries(reminders.regular.map((r, i) => [`regular ${i + 1}`, r])) }))
     if (isGreetingOnly(t, [], lists)) issues.push(`reminders.yaml ${k} is greeting-only: "${t}"`);
   return issues;
 }
