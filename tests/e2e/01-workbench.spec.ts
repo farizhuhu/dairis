@@ -183,6 +183,12 @@ test("Mei Ling plays to a reopened case with the survey held", async () => {
 test("Abuse intervention: warning 1, warning 2, polite closure, incident, supervisor alert and support card", async () => {
   await select(page, JASON);
   await expect(airis(page).getByText(/Case Check · Follow-Up on Open Case/i)).toBeVisible({ timeout: T });
+  // The Waiting for toggle is one button in the composer row, wholly left of Send, level with it (docs/waiting-switch.md).
+  const wait = page.getByRole("button", { name: /^Waiting for (Agent|Customer)$/ });
+  await expect(wait).toHaveCount(1);
+  const [wb, sb] = [(await wait.boundingBox())!, (await action(page, "Send").boundingBox())!];
+  expect(wb.x + wb.width, "toggle left of Send").toBeLessThanOrEqual(sb.x);
+  expect(Math.abs(wb.y - sb.y), "same row as Send").toBeLessThan(2);
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/This is a first reminder/)).toBeVisible({ timeout: T });
   await expect(thread(page).getByText(/final reminder/)).toBeVisible({ timeout: T });

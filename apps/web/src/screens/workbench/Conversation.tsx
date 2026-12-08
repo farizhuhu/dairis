@@ -16,7 +16,7 @@ import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn
 import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
 import { ArticulatorStrip } from "./ArticulatorStrip";
 import { articulatorStripAllowed } from "./draft";
-import { WaitingSwitch } from "./WaitingSwitch";
+import { WaitingCaption, WaitingToggle } from "./WaitingSwitch";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
 import { useDraft } from "./useDraft";
@@ -333,7 +333,6 @@ export function Conversation(props: {
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
-          <WaitingSwitch waitingOn={detail.waitingOn} setAt={detail.waitingSetAt} busy={busy} note={waitingNote} onSet={onSetWaiting} />
           {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} technicalDraft={!!detail.articulatorDemoDraft} onTechnicalDraft={() => { setNotice(null); d.fill(detail.articulatorDemoDraft ?? ""); composerRef.current?.focus(); }} incompleteDraft={!!detail.nextStepDemoDraft} onIncompleteDraft={() => { setNotice(null); clearNextStep(); d.fill(detail.nextStepDemoDraft ?? ""); composerRef.current?.focus(); }} />}
         </span>
       </div>
@@ -445,10 +444,14 @@ export function Conversation(props: {
           onChange={(e) => typed(e.target.value)}
           style={{ minHeight: 62, boxSizing: "border-box", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "9px 12px", color: "var(--ink)", fontFamily: "inherit", fontSize: 15, resize: "none", background: canType ? "#fff" : "var(--grey-100)" }} />
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
-            {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+            <span style={{ fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
+              {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
+            </span>
+            <WaitingCaption setAt={detail.waitingSetAt} note={waitingNote} />
           </span>
           {canType && extra && <Button variant="primary" disabled={busy || (paused && extra === "Use Suggested Reply")} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
+          <WaitingToggle waitingOn={detail.waitingOn} busy={busy} onSet={onSetWaiting} />
           {canType && (
             <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked || paused} aria-busy={checking || undefined} aria-label={paused ? `Send, paused for ${pauseSec} ${pauseSec === 1 ? "second" : "seconds"}` : undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
               {paused ? `Send · ${clockLabel(pauseSec)}` : checking ? "Checking" : <>Send <SendIcon /></>}

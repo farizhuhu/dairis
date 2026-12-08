@@ -4,7 +4,7 @@ import { MEI, SCRATCH, T, action, inbox, select, thread } from "./helpers";
 import { WAITING_WEB, startStack, type Stack } from "./waiting-stack";
 
 /**
- * Waiting for Agent / Waiting for Customer switch (docs/waiting-switch.md section 4). Mei Ling's chat, the header switch and
+ * Waiting for Agent / Waiting for Customer switch (docs/waiting-switch.md section 4). Mei Ling's chat, the composer toggle and
  * her inbox row. Runs on its own stack (waiting-stack.ts) with reminders and reply consolidation off. The agent only clicks what
  * the UI offers; the browser may ask only this machine. Screenshots (1366 x 768, deviceScaleFactor 2) go to <E2E_OUT_DIR>/waiting-switch.
  */
@@ -18,8 +18,16 @@ const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}.png`, a
 test.describe.configure({ mode: "serial" });
 test.setTimeout(240_000);
 
-const group = () => page.getByRole("radiogroup", { name: "Waiting for" });
-const radio = (name: "Agent" | "Customer") => group().getByRole("radio", { name, exact: true });
+const toggle = (side?: "Agent" | "Customer") => page.getByRole("button", { name: side ? `Waiting for ${side}` : /^Waiting for (Agent|Customer)$/, exact: !!side });
+const sendBtn = () => page.getByRole("button", { name: "Send", exact: true });
+/** The one toggle button sits in the composer row, in the same row as Send and wholly to its left, with no overlap and the same height. */
+async function expectLeftOfSend() {
+  const t = (await toggle().boundingBox())!;
+  const s = (await sendBtn().boundingBox())!;
+  expect(Math.abs(t.y + t.height / 2 - (s.y + s.height / 2)), "same row as Send").toBeLessThan(2);
+  expect(Math.abs(t.height - s.height), "same height as Send").toBeLessThan(1);
+  expect(t.x + t.width, "toggle wholly left of Send").toBeLessThanOrEqual(s.x);
+}
 const caption = () => page.locator("[data-waiting-caption]");
 const meiRow = () => inbox(page).locator("[data-chat-id]").filter({ hasText: MEI });
 const turnOf = () => meiRow().locator("[data-turn]");
@@ -47,10 +55,14 @@ test("A chat waiting on the agent: the switch shows Agent, the row has the down 
   await expect(thread(page).getByText("Yes, still here.")).toBeVisible({ timeout: T });
   await expect(turnOf()).toHaveAttribute("data-turn", "agent", { timeout: T });
   await expect(meiRow().locator("[data-wait-timer]")).toHaveCount(1);
-  await expect(group()).toBeVisible();
-  await expect(group().getByRole("radio")).toHaveText(["Agent", "Customer"]);
-  await expect(radio("Agent")).toBeChecked();
-  await expect(radio("Customer")).not.toBeChecked();
+  await expect(page.getByRole("radiogroup", { name: "Waiting for" }), "no switch in the chat header any more").toHaveCount(0);
+  await expect(toggle()).toHaveCount(1);
+  await expect(toggle("Agent")).toBeVisible();
+  await expect(toggle("Agent")).toHaveAttribute("title", "Switch to Waiting for Customer");
+  await expect(toggle("Agent")).toHaveText("Waiting for Agent");
+  expect(await toggle().evaluate((el) => getComputedStyle(el).backgroundColor), "agent state is filled purple").toBe("rgb(93, 63, 211)");
+  expect(await toggle().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
+  await expectLeftOfSend();
   await expect(caption()).toHaveCount(0);
   await expect(turnOf()).toHaveAttribute("aria-label", "Waiting on you");
   // At least one other chat still waits on the agent, so the move below is meaningful.
@@ -59,8 +71,11 @@ test("A chat waiting on the agent: the switch shows Agent, the row has the down 
 });
 
 test("Customer: the caption shows, the arrow points up, the timer goes and the row moves below every chat waiting on the agent", async () => {
-  await radio("Customer").click();
-  await expect(radio("Customer")).toBeChecked({ timeout: T });
+  await toggle("Agent").click();
+  await expect(toggle("Customer")).toBeVisible({ timeout: T });
+  await expect(toggle("Customer")).toHaveAttribute("title", "Switch to Waiting for Agent");
+  expect(await toggle().evaluate((el) => getComputedStyle(el).backgroundColor), "customer state is pale grey").toBe("rgb(227, 227, 232)");
+  await expectLeftOfSend();
   await expect(caption()).toHaveText(/^Set by you at \d{1,2}:\d{2} (am|pm) · Until the next message$/);
   await expect(turnOf()).toHaveAttribute("data-turn", "customer", { timeout: T });
   await expect(turnOf()).toHaveAttribute("aria-label", "Waiting on customer · Set by agent");
@@ -76,8 +91,8 @@ test("Customer: the caption shows, the arrow points up, the timer goes and the r
 });
 
 test("Agent: back to automatic, no caption", async () => {
-  await radio("Agent").click();
-  await expect(radio("Agent")).toBeChecked({ timeout: T });
+  await toggle("Customer").click();
+  await expect(toggle("Agent")).toBeVisible({ timeout: T });
   await expect(caption()).toHaveCount(0);
   await expect(turnOf()).toHaveAttribute("data-turn", "agent", { timeout: T });
   await expect(turnOf()).toHaveAttribute("aria-label", "Waiting on you");
@@ -89,12 +104,12 @@ test("A reply makes it Waiting on Customer by the normal rule; Agent then sets i
   await page.getByRole("menuitem", { name: "Customer Goes Quiet (Demo)" }).click();
   await action(page, "Use Suggested Reply").click();
   await expect(turnOf()).toHaveAttribute("data-turn", "customer", { timeout: 60_000 });
-  await expect(radio("Customer")).toBeChecked({ timeout: T });
+  await expect(toggle("Customer")).toBeVisible({ timeout: T });
   await expect(caption()).toHaveCount(0);
   await expect(turnOf()).toHaveAttribute("aria-label", "Waiting on customer");
 
-  await radio("Agent").click();
-  await expect(radio("Agent")).toBeChecked({ timeout: T });
+  await toggle("Customer").click();
+  await expect(toggle("Agent")).toBeVisible({ timeout: T });
   await expect(caption()).toHaveText(/^Set by you at \d{1,2}:\d{2} (am|pm) · Until the next message$/);
   await expect(turnOf()).toHaveAttribute("data-turn", "agent", { timeout: T });
   await expect(turnOf()).toHaveAttribute("aria-label", "Waiting on you · Set by agent");
@@ -102,13 +117,19 @@ test("A reply makes it Waiting on Customer by the normal rule; Agent then sets i
   await shot("04-set-agent-after-reply");
 });
 
-test("The arrow keys move between the options", async () => {
-  await radio("Agent").focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(radio("Customer")).toBeChecked({ timeout: T });
-  await expect(radio("Customer")).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(radio("Agent")).toBeChecked({ timeout: T });
+test("One button toggles both ways, by keyboard too, and still sits left of Send at 1366 and 1536 wide", async () => {
+  await toggle("Agent").focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle("Customer")).toBeVisible({ timeout: T });
+  await expect(toggle("Customer")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(toggle("Agent")).toBeVisible({ timeout: T });
+  for (const width of [1366, 1536]) {
+    await page.setViewportSize({ width, height: 768 });
+    await expectLeftOfSend();
+    await expect(toggle()).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
 });
 
 test("Nothing left this machine and the page threw no errors", async () => {

@@ -47,13 +47,15 @@ The switch lasts until the next message from the customer or the agent. After th
 
 ## 3. Web
 
-### Conversation header
-- A two-option switch in the chat header, between the queue and mood chips and the ⋮ menu. It is a `radiogroup` labelled **Waiting for**, with options **Agent** and **Customer**. Each option shows the inbox turn arrow (`TurnArrow`, 16 px): down for Agent, up for Customer.
-- The checked option is the API's `waitingOn`. With `waitingOn` null (ended or unassigned) the switch is hidden.
-- Clicking the unchecked option calls `POST /v1/chats/{id}/waiting` and then refetches the chat and the inbox. While the call runs, the switch is disabled. A 409 shows the API's message under the header in the usual error style (never brand red).
-- Under the switch, only while `waitingSetAt` is set, a caption in sentence case: `Set by you at 9:32 am · Until the next message`. Use the shared `timeLabel` helper.
-- Colours: the checked option uses the brand purple fill with white text for Agent, and a light grey fill with ink text for Customer, matching the turn arrow colours. No red.
-- Keyboard: arrow keys move between the options, as in the Articulator's Writing Style radiogroup.
+### Composer button row
+- One toggle button in the composer's button row, immediately to the left of **Send** (after Use Suggested Reply, Verify Identity or any other next-action button). It is not in the chat header. It is a real `<button>` (`WaitingToggle` in `WaitingSwitch.tsx`), 44 px high like Send, and shows the inbox turn arrow (`TurnArrow`, 18 px) and the current state in Title Case: **Waiting for Agent** or **Waiting for Customer**.
+- The state shown is the API's `waitingOn`. With `waitingOn` null (ended or unassigned) the button is hidden.
+- Accessible name: the current state (`aria-label` "Waiting for Agent"). `title`: what a click does ("Switch to Waiting for Customer").
+- One click calls `POST /v1/chats/{id}/waiting` with the other side and then refetches the chat and the inbox. While the call runs, the button is disabled (`aria-disabled`, faded). A 409 shows the API's message in the usual note style (never brand red).
+- Caption and note (`WaitingCaption`): in the left cell of the same row, beside the buttons, so the layout does not move. While `waitingSetAt` is set, a caption in sentence case: `Set by you at 9:32 am · Until the next message`, using the shared `timeLabel` helper. The API's note uses `role="alert"`.
+- Colours: Agent state is filled brand purple with white text; Customer state is a pale grey fill with ink text, matching the turn arrow colours. No red.
+- Keyboard: Enter or Space presses it, as for any button.
+- Nothing may overlap at 1366 x 768 and 1536 x 768; the row wraps if the buttons do not fit.
 
 ### Inbox row
 - No new element. The turn arrow already follows `waitingOn`. When `waitingSetAt` is set, the arrow's `title` and `aria-label` add ` · Set by agent` (for example "Waiting on customer · Set by agent").
@@ -75,10 +77,10 @@ The switch lasts until the next message from the customer or the agent. After th
   - Old chat state with no `waitSet` reads as null.
 
 ### e2e (`tests/e2e/14-waiting-switch.spec.ts`, its own stack like `articulator-stack.ts`, with `CHAT_REMINDERS=off` and `REPLY_CONSOLIDATION=off`)
-- Open a chat that is waiting on the agent: the switch shows Agent checked and the row has the down arrow and the timer under the face.
-- Press Customer: Customer is checked, the caption reads "Set by you at … · Until the next message", the row's arrow points up, the timer under the face is gone, and the row moves below every chat still waiting on the agent.
-- Press Agent: back to automatic, no caption.
-- Send a reply: Waiting on Customer by the normal rule, no caption. Press Agent: Agent checked, the caption shows, the row's arrow points down and the timer starts from 0:0x.
+- Open a chat that is waiting on the agent: the toggle reads Waiting for Agent, sits left of Send in the same row, and the row has the down arrow and the timer under the face.
+- Click the toggle: it reads Waiting for Customer, the caption reads "Set by you at … · Until the next message", the row's arrow points up, the timer under the face is gone, and the row moves below every chat still waiting on the agent.
+- Click it again: back to Waiting for Agent (automatic), no caption.
+- Send a reply: Waiting on Customer by the normal rule, no caption. Click the toggle: Waiting for Agent, the caption shows, the row's arrow points down and the timer starts from 0:0x.
 - Nothing leaves this machine and the page throws no errors.
 - Screenshots (1366 × 768, deviceScaleFactor 2) to `<E2E_OUT_DIR>/waiting-switch`: 01-agent-auto, 02-set-customer, 03-inbox-moved, 04-set-agent-after-reply.
 
