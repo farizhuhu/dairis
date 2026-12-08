@@ -294,10 +294,12 @@ export const DraftAdvisories = z.object({
 });
 export type DraftAdvisories = z.infer<typeof DraftAdvisories>;
 /**
- * POST /v1/chats/{id}/messages/advise (body: CheckDraft): the rule-based advisories only, for the composer while the agent types.
- * Never calls a model (LM4: typing must not cost tokens). Read-only, not audited. The full check stays POST .../messages/check.
+ * POST /v1/chats/{id}/messages/advise (body: CheckDraft): the rule-based advice for the composer while the agent types.
+ * Never calls a model (LM4: typing must not cost tokens). advisories: reply consolidation. articulator: the Articulator AI strip,
+ * from the rules alone (null when the chat has no reader); the first time a draft is flagged it audits articulator.draft_flagged.
+ * The full check stays POST .../messages/check.
  */
-export const AdviseDraftResponse = z.object({ chatId: z.string(), text: z.string(), advisories: z.lazy(() => DraftAdvisories) });
+export const AdviseDraftResponse = z.object({ chatId: z.string(), text: z.string(), advisories: z.lazy(() => DraftAdvisories), articulator: z.lazy(() => ArticulatorCheck).nullable().default(null) });
 
 /** consolidation is null only when the Airis message check blocked the draft. */
 export const SendMessageResponse = z.object({ message: ChatMessage.nullable(), check: MessageCheck, consolidation: ConsolidationOutcome.nullable().default(null) });

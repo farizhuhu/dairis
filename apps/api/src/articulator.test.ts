@@ -221,6 +221,37 @@ describe("the draft check", () => {
     expect(h.app.ctx.ai.provider).toBe("mock");
   });
 
+  it("answers on the advise route while the agent types, from the rules alone: no model call, even on the real provider", async () => {
+    await atTechnicalReply();
+    const calls: string[] = [];
+    const model: AirisModel = {
+      provider: "anthropic",
+      model: "stub-model",
+      async run(task, _input, schema) {
+        calls.push(task);
+        return { output: schema.parse({ versions: [] }), confidence: 0.95, model: "stub-model", tokensIn: 1, tokensOut: 1, costRm: 0.001, latencyMs: 1 };
+      },
+    };
+    h.app.ctx.ai = new AiService(h.app.ctx.db, { primary: model, reference: model }, 0.8);
+    const before = aiRows().length;
+    const advise = async (text: string) => {
+      const res = await post(`/v1/chats/${MEI}/messages/advise`, { text });
+      expect(res.statusCode).toBe(200);
+      return res.json();
+    };
+    const demo = ArticulatorCheck.parse((await advise(DEMO)).articulator);
+    expect(demo).toMatchObject({ fit: "hard", recommended: "simpler" });
+    expect(demo.versions[0]).toEqual({ style: "simpler", text: MEI_SC.articulator!.versions!.simpler });
+    const own = ArticulatorCheck.parse((await advise("Your PPPoE and DNS are wrong, so I will reset them.")).articulator);
+    expect(own.versions.map((v) => v.style)).toContain("simpler");
+    expect((await advise("A technician will visit tomorrow.")).articulator).toMatchObject({ fit: "easy", versions: [] });
+    expect(calls).toEqual([]);
+    expect(aiRows().length).toBe(before);
+    expect(h.audits("articulator.draft_flagged")).toHaveLength(2);
+    await advise(DEMO);
+    expect(h.audits("articulator.draft_flagged")).toHaveLength(2);
+  });
+
   it("works with Wi-Fi off", async () => {
     await atTechnicalReply();
     const real = globalThis.fetch;
@@ -288,8 +319,14 @@ describe("the Mei Ling flow, by inject", () => {
     expect(SimulatorArticulatorTurn.parse((await h.app.inject(`/v1/simulator/chats/${MEI}/articulator-turn`)).json())).toEqual({ action: "none" });
     expect(h.chatRow(MEI).step).toBe(stepBefore);
 
-    // 5. sending the explain text with `articulated`: tagged, and the step advances
+    // 5. Airis never flags its own Explain Simply text, though it names the ONT; the same words in another draft are still flagged
     const explain = customer.articulatorHint!.explain;
+    const flaggedBefore = h.audits("articulator.draft_flagged").length;
+    expect((await check(explain)).articulator).toMatchObject({ fit: "easy", hardWords: [], versions: [], recommended: null });
+    expect((await check(`${explain} Thanks.`)).articulator).toMatchObject({ fit: "bit_technical", hardWords: ["ONT"] });
+    expect(h.audits("articulator.draft_flagged")).toHaveLength(flaggedBefore + 1);
+
+    // 6. sending the explain text with `articulated`: tagged, and the step advances
     const second = await post(`/v1/chats/${MEI}/messages`, { text: explain, articulated: { style: "explain" } });
     expect(second.statusCode).toBe(200);
     await h.app.ctx.engine.settled();
@@ -297,17 +334,17 @@ describe("the Mei Ling flow, by inject", () => {
     expect(h.chatRow(MEI).step).toBe(stepBefore + 1);
     expect(h.audits("articulator.version_used").map((a) => JSON.parse(a.payload!).style)).toEqual(["explain"]);
 
-    // 6. the scripted reply makes it understood
+    // 7. the scripted reply makes it understood
     await say(PHONES.meiLing, "Finally. Thank you for not making me explain it all again.");
     const after = await messages();
     expect(after.find((m) => m.id === second.json().message.id)!.readerVerdict).toBe("understood");
     expect((await h.panel(MEI)).reader!.understood).toEqual({ yes: 2, of: 3 });
 
-    // 7. every audit is written
-    for (const [action, n] of [["articulator.draft_flagged", 1], ["articulator.version_used", 1], ["articulator.version_kept", 1], ["articulator.reply_understood", 2], ["articulator.reply_not_understood", 1], ["articulator.level_lowered", 1]] as const) expect([action, h.audits(action).length]).toEqual([action, n]);
+    // 8. every audit is written (two flags: the technical draft and the explain text with a word added)
+    for (const [action, n] of [["articulator.draft_flagged", 2], ["articulator.version_used", 1], ["articulator.version_kept", 1], ["articulator.reply_understood", 2], ["articulator.reply_not_understood", 1], ["articulator.level_lowered", 1]] as const) expect([action, h.audits(action).length]).toEqual([action, n]);
     expect(JSON.parse(h.audits("articulator.level_lowered")[0].payload!)).toEqual({ from: "everyday", to: "very_simple" });
     const q = ArticulatorQuality.parse((await h.app.inject("/v1/quality/articulator")).json());
-    expect(q).toMatchObject({ flagged: 1, used: 1, kept: 1, understood: 2, notUnderstood: 1, explained: 1 });
+    expect(q).toMatchObject({ flagged: 2, used: 1, kept: 1, understood: 2, notUnderstood: 1, explained: 1 });
   });
 
   it("is confused once only: a second technical reply advances the step as normal", async () => {

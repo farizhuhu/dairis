@@ -57,13 +57,16 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     return ArticulatorKeepResponse.parse(await ctx.engine.articulatorKeep(chat.id, draftHash, chat.agentId ?? "unassigned"));
   });
 
-  /** Rule-based advice only (greeting-only, waiting note, bundled questions, exception). Never calls a model; read-only; not audited (LM4). */
+  /**
+   * Rule-based advice only, while the agent types: reply consolidation (greeting-only, waiting note, bundled questions, exception) and
+   * the Articulator AI strip. Never calls a model (LM4). Changes no message; the first flag of a draft audits articulator.draft_flagged.
+   */
   app.post<{ Params: { id: string } }>("/v1/chats/:id/messages/advise", async (req) => {
     const body = parseInput(CheckDraft, req.body);
     const chat = mustChat(req.params.id);
     if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
-    return AdviseDraftResponse.parse(ctx.engine.advise(chat.id, body.text));
+    return AdviseDraftResponse.parse(await ctx.engine.advise(chat.id, body.text, chat.agentId ?? "unassigned"));
   });
 
   /** Send Now: delivers the held reply at once. Audited chat.hold_sent. */

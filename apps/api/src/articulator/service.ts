@@ -94,14 +94,15 @@ async function modelVersions(ctx: AppContext, chat: ChatRow, text: string, check
 
 /**
  * The Articulator AI part of a draft check. With the Mock provider (or no usable model answer) the rules decide, and no model is called.
+ * useModel false (the advise route, while the agent types): the rules only, never a model call (LM4).
  * Notes the versions offered and, the first time a draft is flagged, audits articulator.draft_flagged (the hash, never the text).
  */
-export async function articulatorCheck(ctx: AppContext, chat: ChatRow, text: string, actor: string): Promise<ArticulatorCheck | null> {
+export async function articulatorCheck(ctx: AppContext, chat: ChatRow, text: string, actor: string, useModel = true): Promise<ArticulatorCheck | null> {
   const r = readerOf(ctx, chat);
   if (!r) return null;
-  const { check: ruled, canned } = ruleCheck(text, r.file, r.reader, r.art);
+  const { check: ruled, canned } = ruleCheck(text, r.file, r.reader, r.art, matchArticulated(chat, text) === "explain");
   let check = ruled;
-  if (check.fit !== "easy" && !canned && ctx.ai.provider !== "mock") {
+  if (useModel && check.fit !== "easy" && !canned && ctx.ai.provider !== "mock") {
     const versions = await modelVersions(ctx, chat, text, check, r);
     if (versions) check = withVersions(check, text, r.file, r.reader, versions);
   }

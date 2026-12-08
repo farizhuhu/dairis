@@ -171,6 +171,8 @@ Rules for the block:
 
 ### Draft check: the existing `POST /v1/chats/:id/messages/check` gains `articulator` (nullable)
 
+While the agent types, the strip reads the same block from `POST /v1/chats/:id/messages/advise`, which uses the rules only and never calls a model (typing must not cost tokens). The real provider's rewrites are asked only by the full check.
+
 ```
 { fit: "easy" | "bit_technical" | "hard",
   label,

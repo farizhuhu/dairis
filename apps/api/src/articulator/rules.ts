@@ -162,9 +162,13 @@ export function noteFor(file: ArticulatorFile, r: ReaderCtx, hardWritten: string
 export const fitLabel = (file: ArticulatorFile, r: ReaderCtx, fit: ArticulatorCheck["fit"]) => fill(file.copy.fitLabels[fit], { name: r.name });
 
 /** The whole rule-based check of a draft. `versions` may be replaced by the real provider's. */
-export function ruleCheck(text: string, file: ArticulatorFile, r: ReaderCtx, art?: ScenarioArticulator): { check: ArticulatorCheck; canned: boolean } {
-  const hard = hardWordsIn(text, r.level, file);
-  const long = isLong(text, file);
+/**
+ * explained: the draft is Airis's own Explain Simply text, which names the term it explains on purpose. It reads as easy, so Airis
+ * never flags the words it just chose.
+ */
+export function ruleCheck(text: string, file: ArticulatorFile, r: ReaderCtx, art?: ScenarioArticulator, explained = false): { check: ArticulatorCheck; canned: boolean } {
+  const hard = explained ? [] : hardWordsIn(text, r.level, file);
+  const long = !explained && isLong(text, file);
   const fit: ArticulatorCheck["fit"] = hard.length >= file.fit.hardAt ? "hard" : hard.length === 1 || long ? "bit_technical" : "easy";
   const versions = fit === "easy" ? [] : ruleVersions(text, file, r, art);
   const canned = !!art?.demoDraft && !differs(text, art.demoDraft) && !!art.versions;

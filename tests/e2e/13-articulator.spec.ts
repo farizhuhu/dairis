@@ -117,8 +117,9 @@ test("The customer asks what an ONT is: Not Understood, the hint names ONT, and 
 test("Explain Simply, then Send: the tag reads Adjusted by Articulator AI, and the scripted reply shows Understood", async () => {
   await thread(page).getByRole("group", { name: "Airis Hint" }).getByRole("button", { name: "Explain Simply" }).click();
   await expect(composer(page)).toHaveValue(/Sorry, my mistake, Mei Ling\. The ONT is the white fibre box/);
-  // The explanation names the ONT it explains, so the lowered level flags it; the agent sends it as it is.
-  await expect(strip()).toContainText("for Mei Ling", { timeout: T });
+  // The explanation names the ONT on purpose: Airis never flags its own words, so the strip reads Easy and offers nothing.
+  await expect(strip()).toContainText("Easy for Mei Ling", { timeout: T });
+  await expect(strip().getByRole("radiogroup")).toHaveCount(0);
   await shot("06-explain-simply");
   await action(page, "Send").click();
   await expect(thread(page).getByText("Chiew · Adjusted by Articulator AI")).toBeVisible({ timeout: T });
@@ -138,7 +139,7 @@ test("The card reads 2 of 3, and Quality and ROI shows the Articulator AI counts
   const q = page.getByRole("region", { name: "Articulator AI" });
   await expect(q).toBeVisible({ timeout: T });
   const count = (label: string) => q.locator(".tile").filter({ hasText: label }).locator("strong");
-  await expect(count("Drafts Flagged")).toHaveText("2", { timeout: T });
+  await expect(count("Drafts Flagged")).toHaveText("1", { timeout: T });
   await expect(count("Versions Used")).toHaveText("1");
   await expect(count("Kept as Written")).toHaveText("1");
   await expect(count("Replies Understood")).toHaveText("2");

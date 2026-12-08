@@ -208,9 +208,8 @@ test("FR5: a draft that asks one of the step's questions is offered the others i
   await prompt.getByRole("button", { name: "Add Questions", exact: true }).click();
   for (const q of adv.missing) await expect(composer(page)).toHaveValue(new RegExp(q.replace(/[?.]/g, "\\$&")));
   await expect(prompt).toHaveCount(0, { timeout: T });
-  // The advise route wrote no usage row of its own. The Articulator AI strip asks the draft check while the agent types, so the
-  // message_check rows are the send's check plus one per draft checked; the context analysis is still run once.
-  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM ai_usage WHERE chat_id = ? AND task = 'message_check' AND id NOT LIKE 'use-wa-%'", id)[0].n).toBeGreaterThanOrEqual(1);
+  // Typing never calls the model: the advise route wrote no usage row.
+  expect(rows<{ n: number }>("SELECT COUNT(*) AS n FROM ai_usage WHERE chat_id = ? AND task = 'message_check' AND id NOT LIKE 'use-wa-%'", id)[0].n).toBe(1);
 });
 
 test("AU1, AU3, AU5, AU6: WhatsApp Cost shows the locked baseline, live rows on top, reconciliation and the ROI", async () => {

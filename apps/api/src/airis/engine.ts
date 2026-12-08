@@ -759,10 +759,14 @@ export class Engine {
     };
   }
 
-  /** POST /v1/chats/:id/messages/advise: advice only, read-only, no model call and no audit row. */
-  advise(chatId: string, text: string) {
-    const chat = this.live(chatId);
-    return { chatId, text, advisories: this.advisories(chat, text) };
+  /** POST /v1/chats/:id/messages/advise: rule-based advice while the agent types. Never calls a model; the articulator rules may audit a first flag. */
+  advise(chatId: string, text: string, actor: string) {
+    return this.lock(chatId, async () => {
+      const chat = this.live(chatId);
+      const advisories = this.advisories(chat, text);
+      const articulator = await articulatorCheck(this.ctx, chat, text, actor, false);
+      return { chatId, text, advisories, articulator };
+    });
   }
 
   /**

@@ -33,38 +33,34 @@ export function useDraft(chatId: string, panel: AirisPanel | null, busy: boolean
     apply(receive(ref.current, request, outcome));
   }, [apply]);
 
-  /** Reply consolidation: rule-based advice from the advise route, never a model call (FR5 questions, FR6 exception). Asked after a short pause in typing; only while the queue has consolidation on. */
-  const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories } | null>(null);
+  /**
+   * Rule-based advice from the advise route, never a model call (LM4: typing must not cost tokens). Asked after a short pause in typing.
+   * One answer drives both reply consolidation (FR5 questions, FR6 exception) and the Articulator AI strip.
+   */
+  const [adv, setAdv] = useState<{ chatId: string; text: string; advisories: DraftAdvisories; articulator: ArticulatorCheck | null } | null>(null);
   const text = draft.text;
+  const adviseOn = consolidationOn || articulatorOn;
   useEffect(() => {
-    if (!consolidationOn || !text.trim() || busy) return;
+    if (!adviseOn || !text.trim() || busy) return;
     let live = true;
     const t = setTimeout(() => {
-      void adviseDraft(chatId, text).then((r) => { if (live && r.ok) setAdv({ chatId, text, advisories: r.data.advisories }); });
-    }, 700);
+      void adviseDraft(chatId, text).then((r) => { if (live && r.ok) setAdv({ chatId, text, advisories: r.data.advisories, articulator: r.data.articulator }); });
+    }, 500);
     return () => { live = false; clearTimeout(t); };
-  }, [chatId, text, consolidationOn, busy]);
-  const advisories = adv && adv.chatId === chatId && adv.text === text ? adv.advisories : null;
+  }, [chatId, text, adviseOn, busy]);
+  const fresh = adv && adv.chatId === chatId && adv.text === text ? adv : null;
+  const advisories = consolidationOn && fresh ? fresh.advisories : null;
 
   /** The send went out or is held: the composer empties. */
   const clear = useCallback(() => { setMark(null); apply(initialDraft(chatId, "")); }, [apply, chatId]);
   /** Edit on a held reply, Add Questions, a presenter draft or a version: put text in the composer. */
   const fill = useCallback((t: string, style?: ArticulatedSend["style"]) => { setMark(style ? { style } : null); apply(initialDraft(chatId, t)); }, [apply, chatId]);
 
-  /** Articulator AI: the draft check, asked after a short pause in typing. Its answer drives the strip. */
-  const [art, setArt] = useState<{ chatId: string; text: string; result: ArticulatorCheck | null } | null>(null);
+  /** Articulator AI: the strip reads the articulator part of the same advise answer. */
   const [kept, setKept] = useState<string[]>([]);
   const [chip, setChip] = useState<{ hash: string; style: ArticulatorStyle } | null>(null);
-  useEffect(() => {
-    if (!articulatorOn || !text.trim() || busy) return;
-    let live = true;
-    const t = setTimeout(() => {
-      void checkDraft(chatId, text).then((r) => { if (live && r.ok) setArt({ chatId, text, result: r.data.articulator }); });
-    }, 500);
-    return () => { live = false; clearTimeout(t); };
-  }, [chatId, text, articulatorOn, busy]);
   useEffect(() => { setKept([]); setChip(null); }, [chatId]);
-  const current = articulatorOn && art && art.chatId === chatId && art.text === text ? art.result : null;
+  const current = articulatorOn && fresh ? fresh.articulator : null;
   const hidden = !!current && kept.includes(current.draftHash);
   const shown = current && !hidden ? current : null;
   const selected: ArticulatorStyle | null = shown && shown.fit !== "easy"
