@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import { DemoSignIn, DemoUsers, LiveSignIn, Session } from "@dairis/contracts";
+import { DemoSignIn, DemoUsers, LiveSignIn, Session, SessionStatus, SignOutResponse } from "@dairis/contracts";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
-import { SESSION_COOKIE } from "../auth/sessions.js";
+import { SESSION_COOKIE, tokenOf } from "../auth/sessions.js";
 import { allPeople, personById } from "../gold/people.js";
 import { sameText, verifyPassword } from "../auth/livePassword.js";
 
@@ -67,6 +67,17 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     writeAudit(ctx.db, { actor: person.id, action: "auth.live_signed_in", target: person.id, payload: { username: username.slice(0, 64), agentId: person.id } });
     reply.header("set-cookie", `${SESSION_COOKIE}=${s.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}`);
     return Session.parse({ token: s.token, agentId: person.id, agentName: person.name, mode: s.mode, world: s.world, expiresAt: new Date(s.expiresAt).toISOString(), role: person.role, team: ctx.scenarios.live.brand.team, permissions: person.permissions });
+  });
+
+  /** Whether this browser's session is still known (the web app asks when its event stream keeps failing). Reads nothing else, so no audit row. */
+  app.get("/v1/auth/session", async (req) => SessionStatus.parse({ active: !!ctx.sessions.get(tokenOf(req)) }));
+
+  /** Sign Out: ends the session and clears the cookie. Audited when a session ended. */
+  app.post("/v1/auth/sign-out", async (req, reply) => {
+    const ended = ctx.sessions.delete(tokenOf(req));
+    if (ended) writeAudit(ctx.db, { actor: ended.agentId, action: "auth.signed_out", target: ended.agentId, payload: { mode: ended.mode, world: ended.world } });
+    reply.header("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+    return SignOutResponse.parse({ ok: true });
   });
 
   /** The people the header's Switch Demo User offers. */

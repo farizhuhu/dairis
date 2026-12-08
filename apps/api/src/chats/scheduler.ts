@@ -3,6 +3,7 @@ import { dueAction, autoClose, sendReminder } from "../airis/reminders.js";
 import type { AppContext } from "../context.js";
 import { stateOf } from "../airis/state.js";
 import { messagesOf } from "./views.js";
+import { keepWarmFollowUp, keepWarmOnQueue } from "./keepWarm.js";
 import { readChatTiming } from "./timing.js";
 import { computeWait, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
@@ -33,6 +34,14 @@ export async function tick(ctx: AppContext, now: Date): Promise<void> {
     if (chat.agentId && chat.section !== "ended" && chat.state.includes('"hold":{')) {
       try {
         await ctx.engine.deliverDue(chat.id, now);
+      } catch (err) {
+        console.error(`[scheduler] ${chat.id}: ${(err as Error).message}`);
+      }
+    }
+    // Kept Warm: the first message to a waiting customer who has not had one (queued before a restart), then one follow-up.
+    if (!chat.agentId && chat.section !== "ended") {
+      try {
+        await ctx.engine.exclusive(chat.id, () => keepWarmOnQueue(ctx, chat.id, now) || keepWarmFollowUp(ctx, chat.id, now));
       } catch (err) {
         console.error(`[scheduler] ${chat.id}: ${(err as Error).message}`);
       }

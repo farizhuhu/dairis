@@ -153,6 +153,28 @@ describe("POST /v1/auth/live", () => {
   });
 });
 
+describe("session status and Sign Out", () => {
+  it("says whether a token is still known, ends it on Sign Out with an audit row, and clears the cookie", async () => {
+    await boot();
+    const live = await liveToken();
+    expect((await get("/v1/auth/session", live)).json()).toEqual({ active: true });
+    expect((await get("/v1/auth/session")).json()).toEqual({ active: false });
+    expect((await get("/v1/auth/session", "token-from-before-a-restart")).json()).toEqual({ active: false });
+
+    const out = await post("/v1/auth/sign-out", undefined, live);
+    expect(out.statusCode).toBe(200);
+    expect(out.json()).toEqual({ ok: true });
+    expect(out.headers["set-cookie"]).toContain("Max-Age=0");
+    expect(auditRows("auth.signed_out").map((r) => JSON.parse(r.payload ?? "{}"))).toEqual([{ mode: "production", world: "ewallet" }]);
+    expect((await get("/v1/auth/session", live)).json()).toEqual({ active: false });
+    expect((await get(`/v1/events?token=${live}`)).statusCode).toBe(401);
+
+    // An unknown token signs out quietly: 200, no audit row.
+    expect((await post("/v1/auth/sign-out", undefined, "token-from-before-a-restart")).statusCode).toBe(200);
+    expect(auditRows("auth.signed_out")).toHaveLength(1);
+  });
+});
+
 describe("worlds", () => {
   it("availability and slots are per world", async () => {
     await boot();
@@ -542,6 +564,25 @@ describe("the Mock provider as the customer", () => {
     expect((await post("/v1/simulator/customer-turn", { chatId: await telcoChat() })).statusCode).toBe(409);
   });
 
+  it("keeps the Live customer who waits for a free slot warm, and the AI customer does not answer it", async () => {
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
+    const live = await liveToken();
+    await goAvailable(live);
+    const arrived = [];
+    for (let i = 0; i < 4; i++) {
+      const a = LiveNextResponse.parse(await app.ctx.live.next());
+      await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+      arrived.push(a.chatId);
+    }
+    const rows = app.ctx.db.select().from(schema.chats).where(eq(schema.chats.world, "ewallet")).all();
+    const waiting = rows.filter((c) => c.agentId === null);
+    expect(waiting).toHaveLength(1);
+    const msgs = ChatDetail.parse((await get(`/v1/chats/${waiting[0].id}`, live)).json()).messages;
+    expect(msgs.map((m) => [m.sender, m.tag])).toEqual([["customer", null], ["airis", app.ctx.scenarios.reminders.keepWarm.tag]]);
+    expect((await post("/v1/simulator/customer-turn", { chatId: waiting[0].id })).statusCode).toBe(409);
+    for (const c of rows.filter((r) => r.agentId)) expect(ChatDetail.parse((await get(`/v1/chats/${c.id}`, live)).json()).messages.some((m) => m.tag === app.ctx.scenarios.reminders.keepWarm.tag)).toBe(false);
+  });
+
   it("offers Verify Identity once the customer has written, asks the YAML question, and unmasks one field after 3 of 3", async () => {
     await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
     const live = await liveToken();
@@ -560,6 +601,8 @@ describe("the Mock provider as the customer", () => {
     // The Live customer answers with the step's tokens, as liveCustomerTurn does.
     for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"]) await post("/v1/channels/whatsapp/webhook", waPayload(a.from, t));
     expect((await panel()).verification).toMatchObject({ required: true, passed: 3, of: 3, verified: true });
+    // The Suggested Reply keeps coming after verification (the verify step carries sug too).
+    expect((await panel()).suggestedReply).toEqual(expect.any(String));
     const shown = await post(`/v1/chats/${a.chatId}/reveal`, { field: "nric" }, live);
     expect(shown.statusCode).toBe(200);
     expect(shown.json().value).toMatch(/^\d{6}-(18|19|20)-\d{4}$/);

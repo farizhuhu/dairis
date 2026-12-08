@@ -142,3 +142,12 @@ The demo owner agreed this design on 7 Dec 2026. Simulated data only. Contracts:
   - mood values through the scenarios and the emotion task
 - **Web unit:** the MoodAvatar state machine (loop, transition and back to loop, reduced motion, chat switch) using the manifest durations.
 - **e2e** (`tests/e2e/08-inbox-moods.spec.ts`): the mood transition on Nadia's price question, no filter buttons, overdue-first then fastest-replier order, the row layout (arrow, name, reply time, clock time), the overdue pill, and Priya's quiet demo with fast settings through to auto-close. Screenshots at 1366×768 go to `<E2E_OUT_DIR>/moods/`.
+
+## Kept Warm (Waiting for a Free Slot)
+
+When every slot is busy, a new chat waits in **Kept Warm by AI**. Airis now tells that customer so, in both Simulator and Live:
+- **On arrival:** `keepWarm.first` from `reminders.yaml`, tagged `Airis to Customer · Kept Warm, Waiting for a Free Slot`.
+- **Still waiting `followUpAfterSeconds` later (120):** `keepWarm.followUp`, once. Nothing more, and nothing once an agent has the chat.
+- Each message is audited as `airis.kept_warm` (`first` or `follow_up`). The waiting rules ignore Kept Warm messages, so on assignment the agent still owes the reply and no reminder starts.
+- The simulated customer does not answer them: a scripted customer has nothing left to send at that step, and a Live customer's turn is refused (409) until an agent has the chat.
+- `KEEP_WARM=off` turns it off; the unit tests and the older test stacks set it. Code: `apps/api/src/chats/keepWarm.ts`. Tests: `apps/api/src/keep-warm.test.ts`, `apps/api/src/live.test.ts`.

@@ -26,6 +26,7 @@ const env = {
   // Test stacks never read the owner's .env (keys, Live sign-in, providers).
   DAIRIS_NO_DOTENV: "1",
   CHAT_REMINDERS: "off",
+  KEEP_WARM: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
   NEXT_STEP_CHECK: "off",

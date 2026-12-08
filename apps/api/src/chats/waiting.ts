@@ -1,6 +1,7 @@
 import type { ChatTimingSettings } from "@dairis/contracts";
 import type { ChatState } from "../airis/state.js";
 import { minuteMs } from "./timing.js";
+import { KEPT_WARM_TAG_PREFIX } from "@dairis/scenarios";
 
 /** The slice of a message row the waiting rules read. */
 export interface WaitMessage {
@@ -11,13 +12,15 @@ export interface WaitMessage {
 
 /** Airis tags its messages to the customer "Airis to Customer · ...". Anything else Airis writes is a note for the agent. */
 const TO_CUSTOMER = /^Airis to Customer\b/;
+/** Kept Warm messages (reminders.yaml keepWarm) go out while the customer waits for a free slot: the customer is still the one waiting. */
+const isKeptWarm = (m: WaitMessage) => m.sender === "airis" && m.tag !== null && m.tag.startsWith(KEPT_WARM_TAG_PREFIX);
 
 /**
  * Customer-facing: the customer's own messages, every agent message (a blocked draft is never stored, so every stored
  * agent message reached the customer), and Airis messages tagged "Airis to Customer". An Airis note or card shown only to
- * the agent (no such tag) never changes who is waited on.
+ * the agent (no such tag) never changes who is waited on, and nor does a Kept Warm message (the customer is still waiting on an agent).
  */
-export const isCustomerFacing = (m: WaitMessage) => m.sender !== "airis" || (m.tag !== null && TO_CUSTOMER.test(m.tag));
+export const isCustomerFacing = (m: WaitMessage) => !isKeptWarm(m) && (m.sender !== "airis" || (m.tag !== null && TO_CUSTOMER.test(m.tag)));
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const patterns = new Map<string, RegExp>();
