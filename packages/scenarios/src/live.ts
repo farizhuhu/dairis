@@ -33,6 +33,14 @@ export const LiveFile = z.object({
   brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10) }),
   names: z.array(z.object({ group: z.string(), given: z.array(z.string().min(1)).min(1), family: z.array(z.string().length(1)).min(1) })).min(1),
   personas: z.array(LivePersona).min(1),
+  /** When the agent goes quiet the Live customer chases (apps/api/src/live/chase.ts). Mock lines carry the mood they move the chat to. */
+  chase: z.object({
+    firstAfterSeconds: z.number().int().min(10).max(3600),
+    everySeconds: z.number().int().min(10).max(3600),
+    max: z.number().int().min(1).max(5),
+    mockLines: z.array(z.object({ text: z.string().min(1), emotion: z.enum(["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral"]) })).min(1),
+    queueLine: z.object({ text: z.string().min(1), emotion: z.enum(["Angry", "Frustrated", "Disappointed", "Concerned", "Neutral"]) }),
+  }),
 });
 export type LiveFile = z.infer<typeof LiveFile>;
 

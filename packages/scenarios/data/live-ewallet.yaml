@@ -21,6 +21,26 @@ names:
     given: [Arvind, Kavitha, Suresh, Divya, Ganesh, Priyanka, Thinesh, Meena, Vignesh, Shanti, Karthik, Lavanya, Dinesh, Revathi, Nithya, Harish]
     family: [A, B, K, M, P, R, S, V]
 
+# Chasing: when the agent goes quiet, the Live customer writes again on their own. The first chase comes firstAfterSeconds
+# after the customer's unanswered message, then one every everySeconds, at most max times; any agent reply starts the count
+# again. A customer waiting for a free slot chases once, everySeconds after the second Kept Warm message.
+# A real model writes each chase in the persona's voice (it is told how long the customer has waited); the Mock provider
+# uses mockLines (in order) and queueLine, and moves the mood to each line's emotion. Never name a customer here.
+chase:
+  firstAfterSeconds: 60
+  everySeconds: 90
+  max: 3
+  mockLines:
+    - text: "Sorry, just checking you got my message. Is there anything else you need from me?"
+      emotion: Concerned
+    - text: "Hello? I've been waiting a while now. Is anyone looking at this?"
+      emotion: Frustrated
+    - text: "This is really slow. I need this sorted today, please."
+      emotion: Angry
+  queueLine:
+    text: "Is anyone there? I'm still waiting to speak to someone."
+    emotion: Frustrated
+
 personas:
   - id: abusive_unauthorised
     label: Unauthorised Payment
