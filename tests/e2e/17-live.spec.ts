@@ -90,8 +90,8 @@ test("Going Available brings Sutera Pay customers in: all slots in use and one w
 });
 
 test("Open a customer, send a reply, and the customer answers with one of the persona's lines", async () => {
-  // An assigned chat (Pulse Check); the fourth customer is still waiting for a slot in Kept Warm by AI.
-  const mine = inbox(live).locator("#inbox-pulse [data-chat-id]").first();
+  // An assigned chat (Active Chats: Live has no Pulse Check); the fourth customer is still waiting for a slot in Kept Warm by AI.
+  const mine = inbox(live).locator("#inbox-active [data-chat-id]").first();
   await mine.click();
   await expect(mine).toHaveAttribute("aria-pressed", "true");
   const said = async () => await thread(live).innerText();
