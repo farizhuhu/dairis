@@ -36,7 +36,8 @@ test("Demo reset: pnpm db:reset returns the start state in under 10 s", () => {
   const [agent] = dbRows<{ id: string; status: string; max_slots: number }>("SELECT id, status, max_slots FROM agents");
   expect(agent).toMatchObject({ id: "chiew", status: "offline", max_slots: 3 });
   const c = counts();
-  expect(c).toMatchObject({ agents: 3, customers: 7, contacts: 8, tickets: 11, chats: 0, messages: 0, interventions: 0, incidents: 0, evaluations: 6, review_followups: 0 });
+  // 10 customers: the 7 chat and survey customers plus the 3 directory accounts for Find an Account (accounts.yaml).
+  expect(c).toMatchObject({ agents: 3, customers: 10, contacts: 8, tickets: 11, chats: 0, messages: 0, interventions: 0, incidents: 0, evaluations: 6, review_followups: 0 });
   expect(dbRows<{ n: number }>("SELECT COUNT(*) AS n FROM surveys WHERE status = 'replied'")[0].n).toBe(4);
   expect(dbRows<{ n: number }>("SELECT COUNT(*) AS n FROM evaluations e WHERE route = 'human_reviewer' AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.evaluation_id = e.id)")[0].n).toBe(3);
   expect(dbRows("SELECT 1 FROM evaluations WHERE approved_by IS NOT NULL")).toHaveLength(0);
