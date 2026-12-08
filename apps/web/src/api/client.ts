@@ -2,14 +2,14 @@ import type { z } from "zod";
 import {
   GoldCaseRevision, Withdraw, ConfirmPlaybookResponse, PlaybookRun, AssistGoldCase, KnowledgeArticle, PlaybookSubmission, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
-  ChatTimingSettings, SimulatorQuietResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
+  ChatTimingSettings, SimulatorQuietResponse, AccountSearchResponse, SimulatorAnotherAccountResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
   HoldSendResponse, HoldCancelResponse, AdviseDraftResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
-  type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
+  type AccountSearch, type AddInquiry, type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
 import { getSession } from "./session";
 import { recordCall, redact, shortBody } from "./lastCall";
@@ -64,8 +64,12 @@ export const getJourney = (customerId: string) => call(`/v1/customers/${enc(cust
 
 // ---------- Phase 4 routes (may answer 404 or 501 until built) ----------
 export const getAirisPanel = (id: string) => call(`/v1/chats/${enc(id)}/airis`, { schema: AirisPanel });
-export const chatAction = (id: string, type: z.infer<typeof ChatAction>["type"]) => post(`/v1/chats/${enc(id)}/actions`, { type }, ChatActionResponse);
-export const revealField = (id: string, field: z.infer<typeof RevealField>["field"]) => post(`/v1/chats/${enc(id)}/reveal`, { field }, RevealResponse);
+export const chatAction = (id: string, type: z.infer<typeof ChatAction>["type"], inquiry?: number) => post(`/v1/chats/${enc(id)}/actions`, { type, ...(inquiry && inquiry > 1 ? { inquiry } : {}) }, ChatActionResponse);
+export const revealField = (id: string, field: z.infer<typeof RevealField>["field"], inquiry = 1) => post(`/v1/chats/${enc(id)}/reveal`, { field, ...(inquiry > 1 ? { inquiry } : {}) }, RevealResponse);
+export const searchAccounts = (id: string, body: z.infer<typeof AccountSearch>) => post(`/v1/chats/${enc(id)}/accounts/search`, body, AccountSearchResponse);
+export const addInquiry = (id: string, body: z.infer<typeof AddInquiry>) => post(`/v1/chats/${enc(id)}/inquiries`, body, ChatDetail);
+export const selectInquiry = (id: string, number: number) => post(`/v1/chats/${enc(id)}/inquiries/active`, { number }, AirisPanel);
+export const askAboutAnotherAccount = (id: string) => post(`/v1/simulator/chats/${enc(id)}/another-account`, {}, SimulatorAnotherAccountResponse);
 export const postIntervention = (id: string, body: z.infer<typeof Intervention>) => post(`/v1/chats/${enc(id)}/interventions`, body, ChatActionResponse);
 export const closeChat = (id: string, reason: z.infer<typeof CloseChat>["reason"]) => post(`/v1/chats/${enc(id)}/close`, { reason }, CloseChatResponse);
 export const getSettings = () => call("/v1/settings", { schema: DisplaySettings });

@@ -117,7 +117,35 @@ function JourneyCard({ journey, onRetry }: { journey: Loadable<Journey>; onRetry
   );
 }
 
-export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCase, onRetry, chatId, view, setView, tick, updated, onPanel, consolidationOn, waitingNoteHeld, onSendSuggested }: {
+/** The selected added inquiry's card: title, progress, steps, and the one next action the API names. */
+function InquiryCard({ q, busy, onAct }: { q: NonNullable<AirisPanel["inquiry"]>; busy: boolean; onAct: (type: "verify_identity" | "request_authorisation", inquiry: number) => void }) {
+  return (
+    <section aria-label={q.title} style={{ margin: "0 14px", background: q.verified ? "var(--status-ok-bg)" : "#fff", border: `2px solid ${q.verified ? "var(--status-ok-strong)" : "var(--purple)"}`, borderRadius: 14, padding: "12px 16px", fontSize: 14.5, color: "var(--ink)", boxShadow: "0 2px 10px rgba(93,63,211,0.18)" }}>
+      <h2 style={{ margin: 0, fontSize: 17, lineHeight: "24px", fontWeight: 700, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, color: q.verified ? "var(--status-ok-ink)" : "var(--purple)" }}>
+        <span>{q.title}</span>
+        <StatusPill tone={q.verified ? "ok" : "watch"}>{`${q.passed} of ${q.of}`}</StatusPill>
+      </h2>
+      <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+        {q.steps.map((st) => (
+          <li key={st.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {st.done
+              ? <span aria-hidden="true" style={{ width: 18, height: 18, flex: "none", borderRadius: "50%", background: "var(--status-ok-strong)", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Check size={11} /></span>
+              : <span aria-hidden="true" style={{ width: 18, height: 18, flex: "none", borderRadius: "50%", border: "2px solid var(--purple-200)", boxSizing: "border-box" }} />}
+            <span>{st.label}</span><span className="sr-only">{st.done ? "Done" : "To do"}</span>
+          </li>
+        ))}
+      </ul>
+      {q.nextAction && (
+        <div style={{ marginTop: 10 }}>
+          <Button disabled={busy} onClick={() => onAct(q.nextAction!, q.number)} style={{ borderRadius: 999, padding: "0 20px" }}>{q.nextAction === "request_authorisation" ? "Request Authorisation" : "Verify Identity"}</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function AirisColumn({ onInquiryAction, busy, chatSelected, panel, journey, caseState, onOpenCase, onRetry, chatId, view, setView, tick, updated, onPanel, consolidationOn, waitingNoteHeld, onSendSuggested }: {
+  onInquiryAction: (type: "verify_identity" | "request_authorisation", inquiry: number) => void; busy: boolean;
   chatSelected: boolean; panel: Loadable<AirisPanel>; journey: Loadable<Journey>; caseState: CaseState; onOpenCase: (a: "new" | "reopen" | "follow_up") => void; onRetry: () => void;
   chatId: string | null; view: AssistView; setView: (v: AssistView) => void; tick: number; updated: boolean; onPanel: (p: AirisPanel) => void;
   consolidationOn: boolean; waitingNoteHeld: boolean; onSendSuggested: (text: string) => void;
@@ -149,6 +177,7 @@ export function AirisColumn({ chatSelected, panel, journey, caseState, onOpenCas
           {chatSelected && panel.state === "loading" && !p && <StateMessage kind="loading" title="Loading the Airis Panel" />}
           {chatSelected && panel.state === "unavailable" && <Card title="Airis Panel" right="Not available yet">Airis checks for this chat appear here once the live logic is switched on.</Card>}
           {chatSelected && panel.state === "error" && !p && <StateMessage kind="error" title="Could Not Load the Airis Panel" text="The Airis API did not answer." onRetry={onRetry} />}
+          {p?.inquiry && <InquiryCard q={p.inquiry} busy={busy} onAct={onInquiryAction} />}
           {p && (p.brief || p.handover) && (
             <AgentBriefCard brief={p.brief} handover={p.handover} updated={updated} timelineOpen={timeline} onToggleTimeline={() => setTimeline((v) => !v)}
               onOpenArticle={(id) => open({ kind: "article", id, back: { kind: "brief" } })} onOpenPlaybook={(id) => open({ kind: "playbook", id })}>

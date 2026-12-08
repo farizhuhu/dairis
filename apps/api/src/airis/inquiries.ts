@@ -197,6 +197,7 @@ export function searchAccounts(ctx: AppContext, chat: ChatRow, refs: RefStore, b
   return AccountSearchResponse.parse({
     type: body.type,
     detectedType: detected,
+    topics: accountsOf(ctx).topics.map((t) => t.name),
     matches: found.map((c) => {
       const inChat = views.find((v) => v.customer.id === c.id);
       return {

@@ -73,7 +73,10 @@ test("Conversation header, collapsed Customer Details and speaker attribution", 
   await expect(details).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Show NRIC for three seconds" })).toHaveCount(0);
   await expect(page.getByText("General", { exact: true })).toBeVisible();
-  await expect(page.getByText("Not Verified", { exact: true })).toBeVisible();
+  // The header carries no Verified pill; the inquiry chip and the Customer Details line do.
+  await expect(page.locator("main > div > div").first()).not.toContainText(/Verif/);
+  await expect(page.getByRole("button", { name: /^Inquiry 1, .*Verify$/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(details).toContainText("Not Verified");
   await expect(page.getByText(/Assigned to Chiew/)).toBeVisible();
   // Airis speaks, labelled Airis with its tag
   await expect(thread(page).getByText("Airis", { exact: true }).first()).toBeVisible();
@@ -91,7 +94,9 @@ test("Conversation header, collapsed Customer Details and speaker attribution", 
   await expect(card).toContainText("Postcode");
   await expect(card).toContainText("Verified (3/3)", { timeout: T });
   expect(await thread(page).textContent()).not.toContain("[Answer");
-  await expect(page.getByText("Verified 3/3", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Inquiry 1, .*Verified$/ })).toBeVisible();
+  await expect(details).toContainText(/Verified/);
+  await expect(details).not.toContainText("Not Verified");
   await expect(airis(page).getByText(/Verified by Airis/)).toBeVisible();
 
   // Customer Details opens on demand and resets when the chat changes

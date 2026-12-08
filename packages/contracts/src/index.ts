@@ -236,6 +236,8 @@ export const ChatDetail = ChatSummary.extend({
   inquiries: z.array(Inquiry).default([]),
   /** The selected inquiry (default 1). */
   activeInquiry: z.number().int().min(1).default(1),
+  /** The chat's scenario has a Customer Asks About Another Account line, so the presenter control can run. */
+  anotherAccountDemo: z.boolean().default(false),
   /** Reply consolidation: the agent's held reply, if any. */
   hold: z.lazy(() => HeldReply).nullable().default(null),
   /** Reply consolidation is on for this chat's queue. */
@@ -358,7 +360,8 @@ export const AccountMatch = z.object({
   /** A topic name from the topic keywords, applied to the message's text (else the latest customer message). */
   suggestedTopic: z.string().nullable(),
 });
-export const AccountSearchResponse = z.object({ type: SearchType, detectedType: DetectedType, matches: z.array(AccountMatch).max(5) });
+/** topics: the topic names the agent can choose for a new inquiry, in order (from accounts.yaml). */
+export const AccountSearchResponse = z.object({ type: SearchType, detectedType: DetectedType, matches: z.array(AccountMatch).max(5), topics: z.array(z.string()).min(1) });
 /** POST /v1/chats/{id}/inquiries: adds the next inquiry, makes it active and returns ChatDetail. */
 export const AddInquiry = z.object({ ref: z.string().min(1), topic: z.string().min(1), messageId: z.string().optional() });
 /** POST /v1/chats/{id}/inquiries/active: selects the inquiry and returns the AirisPanel. */

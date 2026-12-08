@@ -72,6 +72,7 @@ describe("POST /v1/chats/{id}/accounts/search", () => {
     await meiLingChat();
     const byPhone = await found(MEI, { query: "012-000 4411", type: "any" });
     expect(byPhone).toMatchObject({ type: "any", detectedType: "phone" });
+    expect(byPhone.topics, "the topic names come from accounts.yaml, in order").toEqual(["Bill Query", "Network", "Roaming", "Plan Change", "Other"]);
     expect(byPhone.matches).toHaveLength(1);
     expect(byPhone.matches[0]).toMatchObject({ accountName: "Kirana Postpaid 98", accountNoMasked: "KM-••••4411", phoneMasked: "+60 12-••• 4411", relation: "same_owner", inquiryNumber: null });
     for (const [type, query] of [["phone", "+60 12-000 4411"], ["account_no", "km-30004411"], ["email", "MEI.LING.TAN.POSTPAID@example.com"], ["ticket", "DEMO-103655"]] as const) {
@@ -384,6 +385,15 @@ describe("a different owner's account", () => {
 });
 
 describe("the presenter control and Live Production", () => {
+  it("tells the web whether the chat's scenario has another-account line (anotherAccountDemo)", async () => {
+    await h.online();
+    await say(PHONES.meiLing, "My WiFi keeps dropping every evening.");
+    await say(PHONES.jason, "Hello, where is my SIM?");
+    expect((await h.chat(MEI)).anotherAccountDemo).toBe(true);
+    const jason = (await h.app.inject("/v1/chats")).json().chats.find((c: { customerName: string }) => /^J/.test(c.customerName));
+    expect((await h.chat(jason.id)).anotherAccountDemo).toBe(false);
+  });
+
   it("sends the scenario's line through the webhook and audits it; refuses a chat with no other account or no agent", async () => {
     await h.online();
     await say(PHONES.priya, "Hello");

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "../../api/session";
 import { MoodAvatar } from "./MoodAvatar";
 import type { AirisPanel, HeldReply } from "@dairis/contracts";
-import type { ChatDetailT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
+import type { ChatDetailT, ChatMessageT, CloseReason, FieldName, InquiryT, SendMessageResponseT } from "../../api/types";
 import { Avatar, Button, StatusPill } from "../../ui";
 import { blockReasonLabel } from "./labels";
 import { CustomerDetails } from "./CustomerDetails";
@@ -11,7 +11,9 @@ import { clock, initialsOf } from "./Inbox";
 import { initialCloseReason } from "./actions";
 import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
-import { buildTranscript, verificationCardChip, verificationHeaderChip, type TranscriptEntry } from "./transcript";
+import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
+import { InquiryBar } from "./InquiryBar";
+import { inquiryCardChip } from "./inquiryView";
 import { useDraft } from "./useDraft";
 import { appendQuestions, holdLabel, isLocked, lockUntil } from "./holdView";
 import { emotionTone } from "./tone";
@@ -45,13 +47,20 @@ function HeldBubble({ hold, now, busy, onSendNow, onEdit }: { hold: HeldReply; n
 
 const small = { fontSize: 12.5, color: "var(--muted-on-lavender)" } as const;
 
-function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntry; customerName: string; agentName: string; verification: AirisPanel["verification"] | null }) {
+const inquiryTag = (n: number) => (
+  <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--purple)", background: "var(--purple-100)", borderRadius: 999, padding: "0 8px", lineHeight: "18px" }}>{`Inquiry ${n}`}</span>
+);
+
+function Entry({ e, customerName, agentName, verification, inquiries, onLookUp }: { e: TranscriptEntry; customerName: string; agentName: string; verification: AirisPanel["verification"] | null; inquiries: InquiryT[]; onLookUp: (m: ChatMessageT) => void }) {
   if (e.kind === "verification") {
     return (
       <div role="group" aria-label="Identity Verification" style={{ alignSelf: "flex-start", width: "min(86%, 520px)", background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 14, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontWeight: 700, color: "var(--status-info-ink)", fontSize: 14 }}>
           <Sparkle /> Airis · Identity Verification
-          <StatusPill tone={verification?.verified ? "ok" : "watch"}>{verificationCardChip(verification, e.checks.length)}</StatusPill>
+          {e.inquiry >= 2 && inquiryTag(e.inquiry)}
+          <StatusPill tone={(e.inquiry >= 2 ? inquiries.find((i) => i.number === e.inquiry)?.verified : verification?.verified) ? "ok" : "watch"}>
+            {e.inquiry >= 2 ? inquiryCardChip(inquiries.find((i) => i.number === e.inquiry), e.checks.length) : verificationCardChip(verification, e.checks.length)}
+          </StatusPill>
           <span style={{ marginLeft: "auto", ...small }}>{clock(e.sentAt)}</span>
         </span>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -72,11 +81,21 @@ function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntr
       <div style={{ alignSelf: "flex-start", maxWidth: "82%", display: "flex", gap: 8, alignItems: "flex-end" }}>
         <Avatar initials={initialsOf(customerName)} size={32} />
         <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-          {e.showName && <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)" }}>{customerName}</span>}
+          {(e.showName || (m.inquiry ?? 0) >= 2) && (
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink)", display: "flex", gap: 8, alignItems: "center" }}>
+              {e.showName && customerName}{(m.inquiry ?? 0) >= 2 && inquiryTag(m.inquiry!)}
+            </span>
+          )}
           <div style={{ background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: "8px 14px" }}>
             {m.text}
             <span style={{ display: "block", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>{[m.tag, time].filter(Boolean).join(" ")}</span>
           </div>
+          {m.accountHint && (
+            <span role="group" aria-label="Airis Hint" style={{ alignSelf: "flex-start", marginTop: 4, display: "inline-flex", alignItems: "center", gap: 8, background: "var(--airis-card)", border: "1.5px solid var(--purple-200)", borderRadius: 999, padding: "3px 6px 3px 12px", fontSize: 13, color: "var(--status-info-ink)", fontWeight: 600 }}>
+              <Sparkle size={14} />Airis: another account mentioned
+              <button type="button" onClick={() => onLookUp(m)} style={{ border: 0, background: "var(--purple)", color: "#fff", borderRadius: 999, padding: "2px 12px", fontWeight: 700, fontSize: 13, fontFamily: "inherit", minHeight: 26 }}>Look Up</button>
+            </span>
+          )}
         </div>
       </div>
     );
@@ -102,7 +121,7 @@ function Entry({ e, customerName, agentName, verification }: { e: TranscriptEntr
 }
 
 /** Demo controls in the chat header, Simulator mode only. The menu reflects ChatDetail.customerQuiet. */
-function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void }) {
+function MoreMenu({ quiet, disabled, onQuiet, anotherAccount, onAnotherAccount }: { quiet: boolean; disabled: boolean; onQuiet: (quiet: boolean) => void; anotherAccount: boolean; onAnotherAccount: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -113,8 +132,8 @@ function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: bool
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const item = (label: string, on: boolean, next: boolean) => (
-    <button type="button" role="menuitem" disabled={!on} onClick={() => { setOpen(false); onQuiet(next); }}
+  const item = (label: string, on: boolean, run: () => void) => (
+    <button type="button" role="menuitem" disabled={!on} onClick={() => { setOpen(false); run(); }}
       style={{ textAlign: "left", minHeight: 40, border: 0, borderRadius: 8, background: "transparent", color: on ? "var(--ink)" : "var(--ink-muted)", padding: "0 10px", fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>
       {label}
     </button>
@@ -127,8 +146,9 @@ function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: bool
       </button>
       {open && (
         <div role="menu" aria-label="More Chat Actions" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 20, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 2 }}>
-          {item("Customer Goes Quiet (Demo)", !disabled && !quiet, true)}
-          {item("Customer Replies Again (Demo)", !disabled && quiet, false)}
+          {item("Customer Goes Quiet (Demo)", !disabled && !quiet, () => onQuiet(true))}
+          {item("Customer Replies Again (Demo)", !disabled && quiet, () => onQuiet(false))}
+          {item("Customer Asks About Another Account (Demo)", !disabled && anotherAccount, onAnotherAccount)}
         </div>
       )}
     </span>
@@ -137,9 +157,10 @@ function MoreMenu({ quiet, disabled, onQuiet }: { quiet: boolean; disabled: bool
 
 export function Conversation(props: {
   detail: ChatDetailT; panel: Loadable<AirisPanel>; revealed: Revealed | null; revealNote: string | null; actionNote: string | null; busy: boolean; agentName: string;
-  onReveal: (f: FieldName) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check") => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
+  onReveal: (f: FieldName, inquiry?: number) => void; onSend: (text: string, useRewrite?: boolean, sendAnyway?: boolean) => Promise<SendMessageResponseT | null>; onSendHeldNow: () => void; onEditHeld: () => Promise<string | null>; debounceSeconds: number; onAct: (t: "verify_identity" | "pulse_check", inquiry?: number) => void; onClose: (r: CloseReason) => void; onQuiet: (quiet: boolean) => void;
+  onSelectInquiry: (n: number) => void; onAddInquiry: () => void; onLookUp: (query: string, messageId: string) => void; onAnotherAccount: () => void;
 }) {
-  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet } = props;
+  const { detail, panel, revealed, revealNote, actionNote, busy, agentName, onReveal, onSend, onSendHeldNow, onEditHeld, debounceSeconds, onAct, onClose, onQuiet, onSelectInquiry, onAddInquiry, onLookUp, onAnotherAccount } = props;
   const simulator = useSession()?.mode === "simulator";
   const p = panel.data;
   const d = useDraft(detail.id, p, busy, detail.consolidationOn);
@@ -184,7 +205,7 @@ export function Conversation(props: {
 
   const runExtra = () => {
     if (!extra || !p) return;
-    if (extra === "Verify Identity") onAct("verify_identity");
+    if (extra === "Verify Identity") onAct("verify_identity", detail.activeInquiry);
     else if (extra === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
     else if (p.suggestedReply?.trim()) void onSend(p.suggestedReply);
   };
@@ -212,7 +233,6 @@ export function Conversation(props: {
   const exceptionAdvice = d.advisories?.exception ?? null;
 
   const emotion = p?.emotion ?? detail.emotion;
-  const vChip = verificationHeaderChip(p?.verification);
   const strip = closed ? p?.closed?.label ?? "Chat ended" : waiting ? "Kept warm by Airis · Waiting for a free slot" : null;
   const entries = buildTranscript(detail.messages);
 
@@ -240,16 +260,16 @@ export function Conversation(props: {
         <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <StatusPill tone="neutral">{QUEUE_NAME}</StatusPill>
           {emotion ? <StatusPill tone={emotionTone(emotion)}><SentimentIcon emotion={emotion} />{emotion}</StatusPill> : <StatusPill tone="neutral">Not Read Yet</StatusPill>}
-          <StatusPill tone={vChip.tone}>{vChip.tone === "ok" ? <Check size={12} /> : null}{vChip.label}</StatusPill>
           {strip && <StatusPill tone={closed ? "neutral" : "ok"}>{strip}</StatusPill>}
-          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} />}
+          {simulator && <MoreMenu quiet={detail.customerQuiet} disabled={closed || waiting || busy} onQuiet={onQuiet} anotherAccount={detail.anotherAccountDemo} onAnotherAccount={onAnotherAccount} />}
         </span>
       </div>
+      <InquiryBar inquiries={detail.inquiries} active={detail.activeInquiry} canAdd={!closed && !waiting} onSelect={onSelectInquiry} onAdd={onAddInquiry} />
       <div style={{ flex: "none" }}>
         <CustomerDetails key={detail.id} detail={detail} panel={p} revealed={revealed} note={revealNote} onReveal={onReveal} />
       </div>
-      <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" tabIndex={0} aria-label="Conversation" style={{ flex: "1 1 0", minHeight: 80, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-        {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} />)}
+      <div ref={scroller} onScroll={onThreadScroll} className="wb-col" aria-live="polite" tabIndex={0} aria-label="Conversation" style={{ flex: "1 1 0", minHeight: 56, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+        {entries.map((e, i) => <Entry key={e.kind === "verification" ? e.id : e.message.id + i} e={e} customerName={detail.customerName} agentName={agentName} verification={p?.verification ?? null} inquiries={detail.inquiries} onLookUp={(m) => m.accountHint && onLookUp(m.accountHint.query, m.id)} />)}
         {hold && <HeldBubble hold={hold} now={now} busy={busy} onSendNow={onSendHeldNow} onEdit={() => void editHeld()} />}
       </div>
       <div style={{ flex: "none", position: "relative", background: "#fff", borderTop: "1px solid var(--line)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>

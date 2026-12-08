@@ -157,6 +157,7 @@ export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date(
     messages: msgs.map((m) => ({ id: m.id, sender: m.sender, text: m.text, tag: m.tag ?? null, sentAt: m.sentAt, verificationCheck: verificationLabel(scenarios, m.sender, m.text), inquiry: m.inquiry ?? null, accountHint: hints.get(m.id) ?? null })),
     ...detailInquiries(ctx, row.chat),
     customerQuiet: stateOf(row.chat).quiet,
+    anotherAccountDemo: !!ctx.scenarios.chats.find((s) => s.id === row.chat.scenarioId)?.anotherAccount,
     hold: stateOf(row.chat).hold,
     consolidationOn: consolidationOn(ctx, row.chat),
   });

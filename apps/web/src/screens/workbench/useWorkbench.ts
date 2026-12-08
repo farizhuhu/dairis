@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirisPanel, Event, Journey } from "@dairis/contracts";
-import { chatAction, getAgent, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
+import { addInquiry, askAboutAnotherAccount, chatAction, getAgent, selectInquiry, getReplyConsolidation, holdCancel, holdSend, closeChat, getAirisPanel, getChat, getJourney, listChats, setCustomerQuiet, openCase, revealField, sendMessage, setAgentStatus } from "../../api/client";
 import type { ChatDetailT, ChatSummaryT, CloseReason, FieldName, SendMessageResponseT } from "../../api/types";
 
 export type Loadable<T> = { state: "idle" | "loading" | "ready" | "unavailable" | "error"; data: T | null; error?: string };
@@ -14,7 +14,11 @@ export type AssistView =
   | { kind: "gold"; id: string; back: AssistView };
 const BRIEF: AssistView = { kind: "brief" };
 
-export type Revealed = { chatId: string; field: FieldName; value: string; until: number };
+export type Revealed = { chatId: string; inquiry: number; field: FieldName; value: string; until: number };
+
+/** Find an Account: closed, or open with an optional query to search straight away (the Look Up hint passes the message). */
+export type Finder = { open: boolean; key: number; query: string; messageId: string | null };
+const FINDER_CLOSED: Finder = { open: false, key: 0, query: "", messageId: null };
 
 /** All Workbench data and actions. It renders what the API returns and refetches on events; it decides nothing. */
 export function useWorkbench(agentId: string) {
@@ -32,6 +36,7 @@ export function useWorkbench(agentId: string) {
   // Send stays locked this long after a click (LM5). The API's setting; 2 s until it answers.
   const [debounceSeconds, setDebounceSeconds] = useState(2);
   const [chatsError, setChatsError] = useState<string | null>(null);
+  const [finder, setFinder] = useState<Finder>(FINDER_CLOSED);
   const [caseState, setCaseState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const [views, setViews] = useState<Record<string, AssistView>>({});
@@ -96,7 +101,7 @@ export function useWorkbench(agentId: string) {
 
   const customerId = chats?.find((c) => c.id === selectedId)?.customerId ?? null;
   useEffect(() => {
-    setRevealed(null); setRevealNote(null); setActionNote(null); setCaseState({ busy: false, error: null });
+    setRevealed(null); setRevealNote(null); setActionNote(null); setFinder(FINDER_CLOSED); setCaseState({ busy: false, error: null });
     if (!selectedId) { setDetail(idle()); setPanel(idle()); setJourney(idle()); return; }
     setDetail((d) => (d.data?.id === selectedId ? d : { state: "loading", data: null }));
     setPanel({ state: "loading", data: null });
@@ -198,11 +203,11 @@ export function useWorkbench(agentId: string) {
     return r.ok ? r.data.composerText : null;
   };
 
-  const act = async (type: "verify_identity" | "pulse_check") => {
+  const act = async (type: "verify_identity" | "pulse_check" | "request_authorisation", inquiry?: number) => {
     const id = selected.current;
     if (!id) return;
     setBusy(true);
-    const r = await chatAction(id, type);
+    const r = await chatAction(id, type, inquiry);
     setBusy(false);
     note(r);
     if (r.ok) setPanel({ state: "ready", data: r.data.panel });
@@ -265,17 +270,51 @@ export function useWorkbench(agentId: string) {
   const retryConversation = () => { const id = selected.current; if (!id) return; setDetail((d) => (d.data ? d : { state: "loading", data: null })); void loadDetail(id); };
   const retryAiris = () => { const id = selected.current; if (!id) return; setPanel((p) => ({ ...p, state: "loading" })); setJourney((j) => ({ ...j, state: "loading" })); void loadPanel(id); if (customerId) void loadJourney(customerId, id); };
 
-  const reveal = async (field: FieldName) => {
+  const reveal = async (field: FieldName, inquiry = 1) => {
     const id = selected.current;
     if (!id) return;
     setRevealNote(null);
-    const r = await revealField(id, field);
-    if (r.ok) setRevealed({ chatId: id, field, value: r.data.value, until: Date.now() + r.data.ttlSeconds * 1000 });
+    const r = await revealField(id, field, inquiry);
+    if (r.ok) setRevealed({ chatId: id, inquiry, field, value: r.data.value, until: Date.now() + r.data.ttlSeconds * 1000 });
     else {
       setRevealed(null);
       setRevealNote(r.status === 403 ? "Verify identity first" : r.unavailable ? "Not available yet" : r.error);
     }
   };
 
-  return { chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
+  /** Selects an inquiry through the API; the answer is that inquiry's Airis panel. */
+  const chooseInquiry = async (number: number) => {
+    const id = selected.current;
+    if (!id) return;
+    setRevealed(null); setRevealNote(null);
+    const r = await selectInquiry(id, number);
+    note(r);
+    if (r.ok && selected.current === id) setPanel({ state: "ready", data: r.data });
+    void loadDetail(id);
+  };
+  /** Adds the found account as the next inquiry. The API answers with the whole chat, with the new inquiry selected. */
+  const addFoundInquiry = async (body: { ref: string; topic: string; messageId?: string }): Promise<string | null> => {
+    const id = selected.current;
+    if (!id) return "No chat is open.";
+    const r = await addInquiry(id, body);
+    if (!r.ok) return r.unavailable ? "Not available yet" : r.error;
+    if (selected.current === id) { setDetail({ state: "ready", data: r.data }); setFinder(FINDER_CLOSED); setRevealed(null); setRevealNote(null); void loadPanel(id); }
+    void loadChats();
+    return null;
+  };
+  const openFinder = (prefill?: { query: string; messageId: string | null }) => setFinder((f) => ({ open: true, key: f.key + 1, query: prefill?.query ?? "", messageId: prefill?.messageId ?? null }));
+  const closeFinder = () => setFinder(FINDER_CLOSED);
+  /** Demo control (Simulator mode): the simulated customer asks about another account. */
+  const askAnother = async () => {
+    const id = selected.current;
+    if (!id) return;
+    setBusy(true);
+    const r = await askAboutAnotherAccount(id);
+    setBusy(false);
+    note(r);
+    refreshSelected();
+    void loadChats();
+  };
+
+  return { finder, openFinder, closeFinder, chooseInquiry, addFoundInquiry, askAnother, chats, chatsError, caseState, view, setView, tick, recommendationUpdated: selectedId ? !!fresh[selectedId] : false, setPanelData: (p: AirisPanel) => setPanel({ state: "ready", data: p }), openCaseAction, retryInbox, retryConversation, retryAiris, selectedId, select: setSelectedId, detail, panel, journey, agent, revealed, revealNote, actionNote, busy, onEvent, refreshAll, toggleStatus, send, sendHeldNow, editHeld, debounceSeconds, act, close, setQuiet, reveal };
 }

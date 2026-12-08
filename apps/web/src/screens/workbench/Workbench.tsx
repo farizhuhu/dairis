@@ -10,6 +10,7 @@ import { ApiBarConnected } from "../../shell/ApiBarConnected";
 import { AirisColumn } from "./AirisColumn";
 import { Conversation } from "./Conversation";
 import { Inbox } from "./Inbox";
+import { FindAccountPanel } from "./FindAccountPanel";
 import { useWorkbench } from "./useWorkbench";
 import type { StreamState } from "../../api/events";
 
@@ -77,10 +78,17 @@ function Screen({ agentId, agentName, token }: { agentId: string; agentName: str
             )
           ) : (
             <Conversation detail={detail.data} panel={panel} revealed={wb.revealed} revealNote={wb.revealNote} actionNote={wb.actionNote} busy={wb.busy} agentName={agentName.split(" ")[0]}
-              onReveal={wb.reveal} onSend={wb.send} onSendHeldNow={wb.sendHeldNow} onEditHeld={wb.editHeld} debounceSeconds={wb.debounceSeconds} onAct={wb.act} onClose={wb.close} onQuiet={wb.setQuiet} />
+              onReveal={wb.reveal} onSend={wb.send} onSendHeldNow={wb.sendHeldNow} onEditHeld={wb.editHeld} debounceSeconds={wb.debounceSeconds} onAct={wb.act} onClose={wb.close} onQuiet={wb.setQuiet}
+              onSelectInquiry={(n) => void wb.chooseInquiry(n)} onAddInquiry={() => wb.openFinder()} onLookUp={(query, messageId) => wb.openFinder({ query, messageId })} onAnotherAccount={() => void wb.askAnother()} />
           )}
         </main>
-        <AirisColumn chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} consolidationOn={!!detail.data?.consolidationOn} waitingNoteHeld={detail.data?.hold?.reason === "waiting_note"} onSendSuggested={(t) => void wb.send(t)} />
+        <div className="wb-airis">
+        <AirisColumn onInquiryAction={(t, n) => void wb.act(t, n)} busy={wb.busy} chatSelected={!!wb.selectedId} panel={panel} journey={journey} caseState={wb.caseState} onOpenCase={wb.openCaseAction} onRetry={wb.retryAiris} chatId={wb.selectedId} view={wb.view} setView={wb.setView} tick={wb.tick} updated={wb.recommendationUpdated} onPanel={wb.setPanelData} consolidationOn={!!detail.data?.consolidationOn} waitingNoteHeld={detail.data?.hold?.reason === "waiting_note"} onSendSuggested={(t) => void wb.send(t)} />
+          {wb.finder.open && wb.selectedId && detail.data && (
+            <FindAccountPanel key={wb.finder.key} chatId={wb.selectedId} nextNumber={detail.data.inquiries.length + 1} initialQuery={wb.finder.query} initialMessageId={wb.finder.messageId}
+              onClose={wb.closeFinder} onAdd={wb.addFoundInquiry} onOpenInquiry={(n) => void wb.chooseInquiry(n)} />
+          )}
+        </div>
       </div>
       {apiActivityVisible && <ApiBarConnected stream={stream} />}
     </div>
