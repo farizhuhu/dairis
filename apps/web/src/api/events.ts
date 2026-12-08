@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Event } from "@dairis/contracts";
-import { signInDemo } from "./client";
+import { getSessionStatus, signInDemo } from "./client";
+import { signOut } from "./signOut";
 import { getSession, setSession } from "./session";
 import { recordEvent } from "./lastCall";
 
@@ -48,8 +49,12 @@ export function useEventStream(token: string | undefined, agentId: string | unde
         timer = setTimeout(async () => {
           if (failures >= 2) {
             const prev = getSession();
-            // A Live session is not replaced by a Simulator one: the person signs in to Live again.
-            if (prev?.mode === "production") { failures = 1; connect(); return; }
+            // A Live session is not replaced by a Simulator one. If the API no longer knows it (a restart), the person signs in to Live again.
+            if (prev?.mode === "production") {
+              const status = await getSessionStatus();
+              if (status.ok && !status.data.active) { stopped = true; void signOut(false); return; }
+              failures = 1; connect(); return;
+            }
             const r = await signInDemo({ mode: "simulator", agentId: prev?.agentId });
             if (r.ok && prev) { setSession(r.data); current = r.data.token; }
           }

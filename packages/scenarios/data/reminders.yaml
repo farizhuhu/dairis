@@ -9,3 +9,13 @@ closed: "We've closed this chat as we didn't hear back. Message us any time and 
 closeLabel: "Chat Closed · No Response"
 surveyHeldReason: "No response from the customer"
 tag: "Airis to Customer · Reminder {number} of {of}, Sent for {agent}"
+
+# Kept Warm: what Airis tells a customer who is waiting for a free slot (all of the agent's chat slots are in use).
+# first goes out as soon as the chat is queued; followUp once, if the customer is still waiting followUpAfterSeconds later.
+# Nothing more after that, and nothing once an agent takes the chat. Never name the customer. The tag must start
+# "Airis to Customer · Kept Warm": the waiting rules read that prefix, so these messages never start reminders.
+keepWarm:
+  first: "Thanks for your message. All our agents are helping other customers right now, so you're in the queue. An agent will reply here as soon as one is free."
+  followUp: "Thanks for waiting. You're still in the queue, and an agent will be with you shortly. There's no need to send your message again."
+  followUpAfterSeconds: 120
+  tag: "Airis to Customer · Kept Warm, Waiting for a Free Slot"

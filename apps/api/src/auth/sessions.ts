@@ -21,6 +21,14 @@ export class Sessions {
     return rec;
   }
 
+  /** Ends a session. Unknown tokens are ignored. */
+  delete(token: string | undefined | null): SessionRecord | undefined {
+    if (!token) return undefined;
+    const rec = this.byToken.get(token);
+    this.byToken.delete(token);
+    return rec;
+  }
+
   get(token: string | undefined | null): SessionRecord | undefined {
     if (!token) return undefined;
     const rec = this.byToken.get(token);
@@ -34,6 +42,12 @@ export class Sessions {
 }
 
 export const SESSION_COOKIE = "airis_session";
+
+/** The caller's session token: Bearer header, then ?token=, then the cookie. */
+export function tokenOf(req: { headers: { authorization?: string; cookie?: string }; query?: unknown }): string | undefined {
+  const bearer = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  return bearer ?? (req.query as { token?: string } | undefined)?.token ?? tokenFromCookie(req.headers.cookie);
+}
 
 export function tokenFromCookie(header: string | undefined): string | undefined {
   if (!header) return undefined;

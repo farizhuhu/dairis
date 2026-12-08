@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import {
+  SessionStatus,
+  SignOutResponse,
   GoldCaseRevision, Withdraw, ConfirmPlaybookResponse, PlaybookRun, AssistGoldCase, KnowledgeArticle, PlaybookSubmission, StpFlag, ConfirmPlaybookItem, PlaybookDraftRequest,
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   ChatTimingSettings, SimulatorQuietResponse, AccountSearchResponse, SimulatorAnotherAccountResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
@@ -59,6 +61,9 @@ export const getMeta = () => call("/v1/meta", { schema: Meta });
 export const signInDemo = (body: z.infer<typeof DemoSignIn>) => post("/v1/auth/demo", body, Session);
 /** Live sign-in (username and password). The API checks them; the password is never stored or shown here. */
 export const signInLive = (body: z.infer<typeof LiveSignIn>) => post("/v1/auth/live", body, Session);
+/** Whether the stored session is still known to the API (a restart ends every session). */
+export const getSessionStatus = () => call("/v1/auth/session", { schema: SessionStatus });
+export const signOutApi = () => call("/v1/auth/sign-out", { method: "POST", schema: SignOutResponse });
 export const getAgent = (agentId: string) => call(`/v1/agents/${enc(agentId)}`, { schema: AgentView });
 export const setAgentStatus = (agentId: string, status: z.infer<typeof SetAgentStatus>["status"]) => post(`/v1/agents/${enc(agentId)}/status`, { status }, AgentStatusResponse);
 export const postWhatsAppWebhook = (body: z.infer<typeof WhatsAppWebhook>) => post("/v1/channels/whatsapp/webhook", body, WebhookResponse);

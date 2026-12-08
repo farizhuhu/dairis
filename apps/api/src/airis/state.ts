@@ -80,6 +80,8 @@ export interface ChatState {
   livePace?: "fast" | "normal" | "slow";
   /** Live mode: a sent reply has covered the next step, so No Next Step stops checking this chat (docs/next-step-audit-trail.md). A Send Anyway reply never sets it. */
   nextStepGiven?: boolean;
+  /** Kept Warm (chats/keepWarm.ts): when the first queue message went out, and how many follow-ups since (at most 1). */
+  keptWarm?: { firstAt: string; followUps: number };
 }
 
 export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, activeInquiry: 1, verifyOrder: [], articulator: emptyArticulator(), waitSet: null, close: null });

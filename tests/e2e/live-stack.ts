@@ -40,6 +40,7 @@ const env = (hash: string, extra: Record<string, string> = {}): NodeJS.ProcessEn
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
   NEXT_STEP_CHECK: "off",
+  KEEP_WARM: "off",
   LIVE_PRODUCTION_ENABLED: "true",
   LIVE_USERNAME: LIVE_USER,
   LIVE_PASSWORD_HASH: hash,

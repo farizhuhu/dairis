@@ -34,6 +34,7 @@ const env = {
   LIVE_PASSWORD_HASH: "",
   LIVE_PERSONA_ORDER: "",
   CHAT_REMINDERS: "off",
+  KEEP_WARM: "off",
   REPLY_CONSOLIDATION: "off",
   SEND_PAUSE: "off",
   NEXT_STEP_CHECK: "off",

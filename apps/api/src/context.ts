@@ -49,6 +49,8 @@ export interface AppEnv {
   FREE_TEXT_MODE?: string;
   /** "off" makes remindersEnabled default to false (the e2e stacks and unit tests). The setting itself can still be turned on. */
   CHAT_REMINDERS?: string;
+  /** off: no Kept Warm messages to queued customers (the unit tests and the older test stacks). */
+  KEEP_WARM?: string;
   /** "off" makes sendPauseSec default to 0, so there is no send pause (the e2e stacks and unit tests). The setting itself can still be changed. */
   SEND_PAUSE?: string;
   /** "off" makes the No Next Step setting default to false (the e2e stacks for the older specs and the unit tests). The setting itself can still be changed. */

@@ -75,6 +75,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       USD_TO_MYR: process.env.USD_TO_MYR,
       FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
       CHAT_REMINDERS: process.env.CHAT_REMINDERS,
+      KEEP_WARM: process.env.KEEP_WARM,
       SEND_PAUSE: process.env.SEND_PAUSE,
       NEXT_STEP_CHECK: process.env.NEXT_STEP_CHECK,
       REPLY_CONSOLIDATION: process.env.REPLY_CONSOLIDATION,
