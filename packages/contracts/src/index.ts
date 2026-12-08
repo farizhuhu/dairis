@@ -134,6 +134,9 @@ export const CustomerTurnResponse = z.object({ text: z.string().min(1).max(1000)
 /** POST /v1/simulator/live/next: the API created a Live customer and chat; the simulator posts the opener through the WhatsApp webhook. 204 when none is due. */
 export const LiveNextResponse = z.object({ chatId: z.string(), opener: z.string().min(1).max(1000), from: z.string(), name: z.string(), pace: z.enum(["fast", "normal", "slow"]) });
 
+/** POST /v1/simulator/live/chase: a Live customer the agent has left waiting writes again; the simulator posts the text through the webhook. 204 when none is due. */
+export const LiveChaseResponse = z.object({ chatId: z.string(), text: z.string().min(1).max(1000), from: z.string(), name: z.string(), number: z.number().int().min(1), queued: z.boolean() });
+
 /** POST /v1/auth/demo. The token authorises GET /v1/events (?token= or the airis_session cookie). */
 export const Session = z.object({
   token: z.string(),

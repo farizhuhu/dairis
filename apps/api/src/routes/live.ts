@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { LiveNextResponse } from "@dairis/contracts";
+import { nextChase } from "../live/chase.js";
 import type { AppContext } from "../context.js";
 
 /** Live mode customers (docs/live-ewallet.md section 4). */
@@ -13,5 +14,12 @@ export async function liveRoutes(app: FastifyInstance, ctx: AppContext) {
     const out = await ctx.live.next();
     if ("none" in out) return reply.status(204).send();
     return LiveNextResponse.parse(out);
+  });
+
+  /** POST /v1/simulator/live/chase: a Live customer the agent left waiting writes again (live/chase.ts). 204 when none is due. */
+  app.post("/v1/simulator/live/chase", async (_req, reply) => {
+    const out = await nextChase(ctx);
+    if (!out) return reply.status(204).send();
+    return out;
   });
 }

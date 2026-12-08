@@ -76,6 +76,28 @@ describe("Kept Warm", () => {
     expect(row.waitingOn).toBe("agent");
   });
 
+  it("keeps warm a customer who was already waiting (for example queued before a restart), from the scheduler", async () => {
+    app.ctx.env.KEEP_WARM = "off";
+    const id = await fillAndQueue();
+    expect(await warmMessages(id)).toEqual([]);
+    app.ctx.env.KEEP_WARM = "on";
+    const now = Date.now();
+    await tick(app.ctx, new Date(now));
+    expect((await warmMessages(id)).map((m) => m.text)).toEqual([app.ctx.scenarios.reminders.keepWarm.first]);
+    await tick(app.ctx, new Date(now + 1000));
+    expect(await warmMessages(id)).toHaveLength(1);
+    await tick(app.ctx, new Date(now + app.ctx.scenarios.reminders.keepWarm.followUpAfterSeconds * 1000 + 1000));
+    expect(await warmMessages(id)).toHaveLength(2);
+  });
+
+  it("says nothing to a waiting chat whose customer has not written yet (a Live chat before its opener)", async () => {
+    expect((await post("/v1/agents/chiew/status", { status: "available" })).statusCode).toBe(200);
+    for (const p of [PHONES.nadia, PHONES.meiLing, PHONES.jason]) await say(p, "Hello");
+    app.ctx.db.insert(schema.chats).values({ ...app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, "C-1001")).get()!, id: "C-1099", agentId: null, section: "warm", state: "{}" }).run();
+    await tick(app.ctx, new Date());
+    expect(await warmMessages("C-1099")).toEqual([]);
+  });
+
   it("KEEP_WARM=off sends nothing", async () => {
     await app.close();
     await boot({ KEEP_WARM: "off" });
