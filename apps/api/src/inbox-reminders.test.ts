@@ -325,8 +325,8 @@ describe("auto-close (no_response)", () => {
 describe("GET and PUT /v1/settings/chat-timing", () => {
   const get = async () => ChatTimingSettings.parse((await h.app.inject("/v1/settings/chat-timing")).json());
 
-  it("returns the defaults (reminders off here because of CHAT_REMINDERS=off)", async () => {
-    expect(await get()).toEqual({ remindersEnabled: false, firstReminderAfterMin: 3, reminderCount: 2, betweenRemindersMin: 3, closeAfterFinalMin: 2, agentWaitAlertMin: 2, demoSpeed: true });
+  it("returns the defaults (reminders off and the send pause 0 here because of CHAT_REMINDERS=off and SEND_PAUSE=off)", async () => {
+    expect(await get()).toEqual({ remindersEnabled: false, firstReminderAfterMin: 3, reminderCount: 2, betweenRemindersMin: 3, closeAfterFinalMin: 2, agentWaitAlertMin: 2, demoSpeed: true, sendPauseSec: 0 });
   });
 
   it("saves valid changes under chatTiming. keys and returns them", async () => {

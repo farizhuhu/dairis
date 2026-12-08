@@ -99,6 +99,10 @@ The customer's mood shows as a 64 px animated face in the chat header (the DAISY
 
 Airis works out whose turn it is from the last message. The agent can override it with the **Waiting for** switch in the chat header (Agent or Customer). Use Customer when the customer said they will come back, and Agent when you owe them a reply. The switch stops the wait timer or the reminders, moves the chat to the right part of the inbox, and lasts until the next customer or agent message (Airis messages do not end it). Choosing the side the last message already gives puts the chat back to automatic. The API stores it in the chat state (`POST /v1/chats/{id}/waiting`, audited as `chat.waiting_set`). Design: `docs/waiting-switch.md`. Spec: `tests/e2e/14-waiting-switch.spec.ts`.
 
+## Message Sent and the Send Pause
+
+After a reply is delivered to the customer, the chat shows a green **Message Sent** pill with `Focus on your other chats. Send unlocks in 0:24, or as soon as the customer replies.` Send (and Use Suggested Reply) stay off for 30 seconds, or until the customer writes back, whichever comes first. The reply box stays editable. A reply that is only held, warned or blocked starts no pause; a held reply starts it when it goes out. The API works it out from the messages (`sendPausedUntil` on the chat) and answers a send during the pause with 409 `send_paused`, writing nothing. Change the length in Settings, Chat Timing, **Pause Send After a Reply (Sec)** (0 to 120 seconds, 0 turns it off). `SEND_PAUSE=off` makes the default 0 (the unit tests and test stacks use it); leave it unset for the demo. Design: `docs/send-pause.md`. Specs: `apps/api/src/send-pause.test.ts`, `tests/e2e/15-send-pause.spec.ts`.
+
 ## WhatsApp Reply Consolidation
 
 Agents' replies to a WhatsApp customer are held for a few seconds and merged, so the customer gets one message instead of several. The design is in `docs/reply-consolidation.md`. Simulated data only: the business numbers use the 000 block and the invoices are fictional.

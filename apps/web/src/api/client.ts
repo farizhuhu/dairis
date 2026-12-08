@@ -44,7 +44,9 @@ async function call<S extends z.ZodTypeAny>(path: string, { method = "GET", body
     if (parsed.success) return { ok: true, status, data: parsed.data };
     return { ok: false, status, error: "The API answered in an unexpected shape.", unavailable: false };
   }
-  const error = json && typeof json === "object" && "error" in json && typeof (json as { error: unknown }).error === "string" ? (json as { error: string }).error : `Request failed (${status}).`;
+  // Most errors are { error }; the send pause's 409 is { code, message, pausedUntil }.
+  const text = (k: string) => (json && typeof json === "object" && typeof (json as Record<string, unknown>)[k] === "string" ? ((json as Record<string, string>)[k]) : null);
+  const error = text("error") ?? text("message") ?? `Request failed (${status}).`;
   return { ok: false, status, error, unavailable: status === 404 || status === 501 || status === 503, body: json };
 }
 

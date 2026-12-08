@@ -64,6 +64,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       USD_TO_MYR: process.env.USD_TO_MYR,
       FREE_TEXT_MODE: process.env.FREE_TEXT_MODE,
       CHAT_REMINDERS: process.env.CHAT_REMINDERS,
+      SEND_PAUSE: process.env.SEND_PAUSE,
       REPLY_CONSOLIDATION: process.env.REPLY_CONSOLIDATION,
     },
     sessions: new Sessions(),

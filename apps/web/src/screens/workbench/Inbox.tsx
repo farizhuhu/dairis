@@ -51,9 +51,15 @@ const FACE_LIFT = -Math.round(FACE_H * (40 / 135)) + 2;
 const PILL_H = 24;
 const secondsUntil = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
 
-function useNow() {
+/** The clock, ticking each second. `active` false stops the timer (the send pause line only ticks while a pause shows). */
+export function useNow(active = true) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
   return now;
 }
 

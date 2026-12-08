@@ -17,7 +17,7 @@ Asked for by the demo owner on 8 Dec 2026: after a reply goes out, show that it 
 
 - `ChatTimingSettings` gains `sendPauseSec`: whole seconds, 0 to 120, default 30. 0 switches the pause off. It is part of `GET` and `PUT /v1/settings/chat-timing`; a change writes audit `settings.updated` like the other keys.
 - The env `SEND_PAUSE=off` makes the default 0. The unit tests and every existing e2e stack use it, so their quick back-to-back sends are unchanged. The new spec turns it on through the settings route. `.env.example` documents it, and the live demo keeps the default 30.
-- The Settings screen's chat timing card gets a field **Pause Send After a Reply**, in seconds, with the caption "Send switches off for this long after a reply goes out, or until the customer replies. 0 turns it off."
+- The Settings screen's chat timing card gets a field **Pause Send After a Reply (Sec)**, in seconds, with the caption "Send switches off for this long after a reply goes out, or until the customer replies. 0 turns it off."
 
 ## 3. Web
 

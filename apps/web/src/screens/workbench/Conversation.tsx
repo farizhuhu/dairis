@@ -7,7 +7,7 @@ import { Avatar, Button, StatusPill } from "../../ui";
 import { blockReasonLabel } from "./labels";
 import { CustomerDetails } from "./CustomerDetails";
 import { RevealButton } from "./RevealButton";
-import { clock, initialsOf } from "./Inbox";
+import { clock, initialsOf, useNow } from "./Inbox";
 import { initialCloseReason } from "./actions";
 import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
@@ -17,7 +17,7 @@ import { WaitingSwitch } from "./WaitingSwitch";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
 import { useDraft } from "./useDraft";
-import { appendQuestions, holdLabel, isLocked, lockUntil } from "./holdView";
+import { appendQuestions, clockLabel, holdLabel, isLocked, lockUntil, secondsLeft } from "./holdView";
 import { emotionTone } from "./tone";
 import type { Loadable, Revealed } from "./useWorkbench";
 
@@ -197,6 +197,10 @@ export function Conversation(props: {
   // A held-note notice goes when the hold does (delivered, replaced or edited).
   useEffect(() => { if (!hold) setNotice((n) => (n?.kind === "waiting_note" ? null : n)); }, [hold]);
   const locked = isLocked(lockedTo, now);
+  // Message Sent and the Send Pause (docs/send-pause.md): the API's sendPausedUntil, counted down here. Nothing decides whether the pause applies.
+  const pauseNow = useNow(!!detail.sendPausedUntil);
+  const pauseSec = detail.sendPausedUntil ? secondsLeft(detail.sendPausedUntil, pauseNow) : 0;
+  const paused = pauseSec > 0;
   const [picking, setPicking] = useState(false);
   const [reason, setReason] = useState<CloseReason | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -351,6 +355,12 @@ export function Conversation(props: {
           </div>
         )}
         {canType && d.articulator && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
+        {canType && paused && (
+          <div role="status" data-send-pause style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13.5, color: "var(--ink-muted)" }}>
+            <StatusPill tone="ok"><Check size={12} />Message Sent</StatusPill>
+            <span>{`Focus on your other chats. Send unlocks in ${clockLabel(pauseSec)}, or as soon as the customer replies.`}</span>
+          </div>
+        )}
         <textarea ref={composerRef} aria-label="Reply" value={closed ? "" : d.text} disabled={!canType || busy} rows={2}
           placeholder={closed ? "Chat closed." : waiting ? "Waiting for a free slot." : "Type a reply"}
           onChange={(e) => typed(e.target.value)}
@@ -359,10 +369,10 @@ export function Conversation(props: {
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
             {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
           </span>
-          {canType && extra && <Button variant="primary" disabled={busy} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
+          {canType && extra && <Button variant="primary" disabled={busy || (paused && extra === "Use Suggested Reply")} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
           {canType && (
-            <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked} aria-busy={checking || undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
-              {checking ? "Checking" : <>Send <SendIcon /></>}
+            <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked || paused} aria-busy={checking || undefined} aria-label={paused ? `Send, paused for ${pauseSec} ${pauseSec === 1 ? "second" : "seconds"}` : undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {paused ? `Send · ${clockLabel(pauseSec)}` : checking ? "Checking" : <>Send <SendIcon /></>}
             </Button>
           )}
         </div>

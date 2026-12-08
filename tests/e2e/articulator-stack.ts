@@ -23,6 +23,7 @@ const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
   AI_PROVIDER: "mock",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
+  SEND_PAUSE: "off",
   CHAT_REMINDERS: "off",
   SIM_ARRIVAL_SECONDS: "2",
   SIM_REPLY_MIN_MS: "300",

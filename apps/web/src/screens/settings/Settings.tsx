@@ -7,13 +7,14 @@ import { ScreenHeader } from "../../shell/ScreenHeader";
 import { Button, Card, Toggle } from "../../ui";
 import { ReplyConsolidation } from "./ReplyConsolidation";
 
-type NumberKey = "firstReminderAfterMin" | "reminderCount" | "betweenRemindersMin" | "closeAfterFinalMin" | "agentWaitAlertMin";
+type NumberKey = "firstReminderAfterMin" | "reminderCount" | "betweenRemindersMin" | "closeAfterFinalMin" | "agentWaitAlertMin" | "sendPauseSec";
 const FIELDS: { key: NumberKey; label: string; hint: string; step: number; min: number; max: number }[] = [
   { key: "firstReminderAfterMin", label: "First Reminder After (Min)", hint: "Customer silence before Airis sends the first reminder.", step: 0.5, min: 0.5, max: 60 },
   { key: "reminderCount", label: "Number of Reminders", hint: "From 0 to 3. The last one warns that the chat will close.", step: 1, min: 0, max: 3 },
   { key: "betweenRemindersMin", label: "Time Between Reminders (Min)", hint: "Gap between one reminder and the next.", step: 0.5, min: 0.5, max: 60 },
   { key: "closeAfterFinalMin", label: "Close After Final Reminder (Min)", hint: "Airis closes the chat as No Response after this wait.", step: 0.5, min: 0.5, max: 60 },
   { key: "agentWaitAlertMin", label: "Agent Wait Alert (Min)", hint: "A chat waiting on the agent turns amber at this time, and bold amber at twice that.", step: 0.5, min: 0.5, max: 60 },
+  { key: "sendPauseSec", label: "Pause Send After a Reply (Sec)", hint: "Send switches off for this long after a reply goes out, or until the customer replies. 0 turns it off.", step: 1, min: 0, max: 120 },
 ];
 
 const input: CSSProperties = { width: 110, minHeight: 40, boxSizing: "border-box", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "0 10px", fontSize: 15, fontFamily: "inherit", color: "var(--ink)", background: "#fff" };
@@ -22,7 +23,7 @@ const input: CSSProperties = { width: 110, minHeight: 40, boxSizing: "border-box
 function ChatTiming() {
   const [saved, setSaved] = useState<ChatTimingSettings | null>(null);
   const [flags, setFlags] = useState({ remindersEnabled: true, demoSpeed: true });
-  const [nums, setNums] = useState<Record<NumberKey, string>>({ firstReminderAfterMin: "", reminderCount: "", betweenRemindersMin: "", closeAfterFinalMin: "", agentWaitAlertMin: "" });
+  const [nums, setNums] = useState<Record<NumberKey, string>>({ firstReminderAfterMin: "", reminderCount: "", betweenRemindersMin: "", closeAfterFinalMin: "", agentWaitAlertMin: "", sendPauseSec: "" });
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -31,7 +32,7 @@ function ChatTiming() {
   const show = (s: ChatTimingSettings) => {
     setSaved(s);
     setFlags({ remindersEnabled: s.remindersEnabled, demoSpeed: s.demoSpeed });
-    setNums({ firstReminderAfterMin: String(s.firstReminderAfterMin), reminderCount: String(s.reminderCount), betweenRemindersMin: String(s.betweenRemindersMin), closeAfterFinalMin: String(s.closeAfterFinalMin), agentWaitAlertMin: String(s.agentWaitAlertMin) });
+    setNums({ firstReminderAfterMin: String(s.firstReminderAfterMin), reminderCount: String(s.reminderCount), betweenRemindersMin: String(s.betweenRemindersMin), closeAfterFinalMin: String(s.closeAfterFinalMin), agentWaitAlertMin: String(s.agentWaitAlertMin), sendPauseSec: String(s.sendPauseSec) });
   };
   useEffect(() => {
     let live = true;

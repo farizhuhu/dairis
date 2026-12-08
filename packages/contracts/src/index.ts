@@ -234,6 +234,8 @@ export const ChatSummary = z.object({
   reminders: z.object({ sent: z.number().int().min(0).max(3), of: z.number().int().min(0).max(3), nextAt: z.string().nullable(), closesAt: z.string().nullable() }).nullable().default(null),
   /** When the agent set whose turn it is (docs/waiting-switch.md). Null while the last-message rule decides. */
   waitingSetAt: z.string().nullable().default(null),
+  /** Message Sent and the Send Pause (docs/send-pause.md): Send is off until this time. Null when there is no pause. Computed from the messages. */
+  sendPausedUntil: z.string().nullable().default(null),
 });
 export const ChatList = z.object({ chats: z.array(ChatSummary) });
 
@@ -352,10 +354,16 @@ export const ChatTimingSettings = z.object({
   closeAfterFinalMin: settingMinutes,
   agentWaitAlertMin: settingMinutes,
   demoSpeed: z.boolean(),
+  /** Whole seconds Send stays off after a reply goes out, or until the customer replies. 0 switches the pause off. SEND_PAUSE=off makes the default 0. */
+  sendPauseSec: z.number().int().min(0).max(120),
 });
 export type ChatTimingSettings = z.infer<typeof ChatTimingSettings>;
 export const ChatTimingSettingsUpdate = ChatTimingSettings.partial();
-export const CHAT_TIMING_DEFAULTS: ChatTimingSettings = { remindersEnabled: true, firstReminderAfterMin: 3, reminderCount: 2, betweenRemindersMin: 3, closeAfterFinalMin: 2, agentWaitAlertMin: 2, demoSpeed: true };
+export const CHAT_TIMING_DEFAULTS: ChatTimingSettings = { remindersEnabled: true, firstReminderAfterMin: 3, reminderCount: 2, betweenRemindersMin: 3, closeAfterFinalMin: 2, agentWaitAlertMin: 2, demoSpeed: true, sendPauseSec: 30 };
+
+/** 409 body of POST /v1/chats/{id}/messages during the send pause. Nothing is written. */
+export const SendPausedError = z.object({ code: z.literal("send_paused"), message: z.string(), pausedUntil: z.string() });
+export type SendPausedError = z.infer<typeof SendPausedError>;
 
 /** POST /v1/simulator/chats/{id}/quiet (Simulator mode only; 403 in Live Production; audited simulator.customer_quiet). */
 export const SimulatorQuiet = z.object({ quiet: z.boolean() });

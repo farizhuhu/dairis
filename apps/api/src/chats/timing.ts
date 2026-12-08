@@ -9,9 +9,11 @@ export const TIMING_KEYS = Object.keys(CHAT_TIMING_DEFAULTS) as Array<keyof Chat
 /** One setting minute lasts this long, in ms, for a chat set to Customer Goes Quiet while demoSpeed is on (10 s instead of 60 s). */
 export const DEMO_MINUTE_MS = 10_000;
 
-/** The defaults. CHAT_REMINDERS=off makes remindersEnabled default to false; everything else is CHAT_TIMING_DEFAULTS. */
+const isOff = (v: string | undefined) => String(v ?? "").trim().toLowerCase() === "off";
+
+/** The defaults. CHAT_REMINDERS=off makes remindersEnabled default to false, SEND_PAUSE=off makes sendPauseSec default to 0; everything else is CHAT_TIMING_DEFAULTS. */
 export function timingDefaults(env: AppContext["env"]): ChatTimingSettings {
-  return { ...CHAT_TIMING_DEFAULTS, remindersEnabled: String(env.CHAT_REMINDERS ?? "").trim().toLowerCase() !== "off" };
+  return { ...CHAT_TIMING_DEFAULTS, remindersEnabled: !isOff(env.CHAT_REMINDERS), sendPauseSec: isOff(env.SEND_PAUSE) ? 0 : CHAT_TIMING_DEFAULTS.sendPauseSec };
 }
 
 const parseStored = (key: keyof ChatTimingSettings, raw: string): unknown => {

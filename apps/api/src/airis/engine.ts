@@ -24,6 +24,7 @@ import { detectException, holdDue, judge, mergeParts, missingQuestions, topicCha
 import { readReplySettings } from "../replies/settings.js";
 import { redact } from "../audit/index.js";
 import { readChatTiming } from "../chats/timing.js";
+import { sendPausedUntil, sendPausedMessage } from "../chats/sendPause.js";
 import { messagesOf } from "../chats/views.js";
 import { computeWait, reminderTagPattern, waitLevelOf } from "../chats/waiting.js";
 import { fillAccount, inquiryRows, inquiryViews, needsAuthorisation, relationOf, searchAccounts, RefStore, viewOf, waitingInquiry, MAX_ADDED, accountsOf } from "./inquiries.js";
@@ -527,6 +528,12 @@ export class Engine {
   send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean; articulated?: { style: string } }, actor: string, now: Date = new Date()) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
+      // Message Sent and the Send Pause (docs/send-pause.md): refused before anything is checked, written or audited.
+      const pausedUntil = sendPausedUntil(messagesOf(this.ctx.db, chatId), readChatTiming(this.ctx).sendPauseSec, now);
+      if (pausedUntil) {
+        const message = sendPausedMessage(pausedUntil, now);
+        throw new HttpError(409, message, { code: "send_paused", message, pausedUntil });
+      }
       const sc = scenarioOf(this.ctx, chat);
       const state = stateOf(chat);
       const useRewrite = !!body.useRewrite && !!state.lastBlock;

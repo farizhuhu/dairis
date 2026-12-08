@@ -25,6 +25,7 @@ const env = {
   AI_PROVIDER: "mock",
   CHAT_REMINDERS: "off",
   REPLY_CONSOLIDATION: "off",
+  SEND_PAUSE: "off",
   SIM_ARRIVAL_SECONDS: RECORD ? "6" : "2",
   SIM_REPLY_MIN_MS: RECORD ? "1500" : "300",
   SIM_REPLY_MAX_MS: RECORD ? "3000" : "600",

@@ -8,6 +8,7 @@ import { consolidationOn } from "../replies/context.js";
 import { accountHintsFor, detailInquiries } from "../airis/inquiries.js";
 import { demoDraftOf } from "../articulator/service.js";
 import { readChatTiming } from "./timing.js";
+import { sendPausedUntil } from "./sendPause.js";
 import { computeWait, customerReplySecOf, isCustomerFacing, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
 type Summary = z.infer<typeof ChatSummary>;
@@ -97,6 +98,7 @@ function toSummary(db: Db, chat: ChatRow, customerName: string, env: ViewEnv): S
     waitLevel: wait.waitingOn === "agent" && wait.waitingSince ? waitLevelOf(wait.waitingSince, env.now, env.timing) : null,
     reminders,
     waitingSetAt: wait.setAt,
+    sendPausedUntil: sendPausedUntil(msgs, env.timing.sendPauseSec, env.now),
   });
 }
 
