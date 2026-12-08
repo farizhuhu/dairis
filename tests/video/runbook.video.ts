@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { VIDEO_DIR } from "../support/paths";
-import { JASON, MEI, NADIA, PRIYA, T, airis, clickAction, closeWith, goTo, openCustomerDetails, row, select, thread } from "../e2e/helpers";
+import { JASON, MEI, NADIA, PRIYA, airis, clickAction, closeWith, goTo, openCustomerDetails, row, select, thread } from "../e2e/helpers";
 
 /**
  * Backup video: the 10-minute Demo-Day Runbook, recorded at 1440 x 900 on the Mock provider with deliberate pauses.
@@ -8,6 +8,8 @@ import { JASON, MEI, NADIA, PRIYA, T, airis, clickAction, closeWith, goTo, openC
  * A purple dot follows the pointer and a caption names each runbook step; both exist only on the page being filmed.
  */
 const OUT = VIDEO_DIR;
+/** Realistic customer replies: a slow customer takes up to 20 s, and a multi-line answer several more, so waits for customer-driven changes are 60 s. */
+const T = 60_000;
 const started = Date.now();
 const stamp = () => `${Math.floor((Date.now() - started) / 60000)}:${String(Math.floor(((Date.now() - started) / 1000) % 60)).padStart(2, "0")}`;
 
@@ -62,8 +64,8 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await caption(page, "Pulse Check: Airis greets the customer as Chiew, with no agent action");
   await expect(thread(page).getByText(/I’m Chiew from Kirana Mobile/).first()).toBeVisible({ timeout: T });
   await beat(page, 5000);
-  await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: 40_000 });
-  await expect(row(page, PRIYA)).toContainText("Waiting for a free slot", { timeout: 20_000 });
+  await expect(page.getByText("Using 3 of 3 chat slots")).toBeVisible({ timeout: 90_000 });
+  await expect(row(page, PRIYA)).toContainText("Waiting for a free slot", { timeout: 60_000 });
   await caption(page, "Three of three slots in use; the fourth customer is kept warm");
   await beat(page, 5000);
 
@@ -139,7 +141,7 @@ test("Demo-Day Runbook, recorded", async ({ page }) => {
   await beat(page, 8000);
 
   // ---- Priya goes quiet: moods, waiting filters, reminders and the automatic No Response close (1:30)
-  await expect(row(page, PRIYA)).not.toContainText("Waiting for a free slot", { timeout: 40_000 });
+  await expect(row(page, PRIYA)).not.toContainText("Waiting for a free slot", { timeout: 90_000 });
   await caption(page, "Chat Timing: reminders are an administrator setting. Switch them on, with demo speed");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("menuitem", { name: "Chat Timing Settings" }).click();

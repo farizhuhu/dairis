@@ -21,8 +21,9 @@ Set these in `.env`; the defaults are in `.env.example`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AIRIS_AUTO_DELAY_MS` | `800` | Pause before Airis posts its automatic reply. |
-| `SIM_REPLY_MIN_MS` | `1500` | Shortest delay before a simulated customer replies. |
-| `SIM_REPLY_MAX_MS` | `3500` | Longest delay before a simulated customer replies. |
+| `SIM_REPLY_MIN_SECONDS` | `5` | Shortest wait before a normal simulated customer replies, in seconds (fast customers take 0.4 times, slow customers 2 times). Decimals allowed. |
+| `SIM_REPLY_MAX_SECONDS` | `10` | Longest wait before a normal simulated customer replies, in seconds. Longer messages take longer. |
+| `SIM_LINE_GAP_SECONDS` | unset | Fixed pause between lines of one reply. Unset: each line takes its own typing time (1.5 to 4 s, times the pace). |
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | Mailpit SMTP, where Caira sends survey email and the simulator sends replies. An empty `SMTP_HOST` switches sending off. |
 | `MAILPIT_API` | `http://localhost:8025` | Mailpit REST address the API reads survey replies from (and the simulator reads survey email from). |
 | `SURVEY_FROM` | `caira-survey@kirana.demo` | Address surveys are sent from and replies come back to. |

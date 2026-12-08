@@ -9,11 +9,11 @@ import { loadScenarios, type ChatScenario } from "@dairis/scenarios";
 export interface SimTimings {
   /** Gap between the four customers' first messages. */
   arrivalMs: number;
-  /** Pause before a customer answers an Airis or agent message (random between min and max). */
+  /** The normal customer's wait before answering an Airis or agent message (see replyDelayMs). */
   replyMinMs: number;
   replyMaxMs: number;
-  /** Pause between lines of one scripted reply (the three identity-check tokens). */
-  gapMs: number;
+  /** Fixed pause between lines of one reply (the three identity-check tokens). Unset: each line takes its own typing time (see lineGapMs). */
+  gapMs?: number;
   /** Wait before reconnecting to the event stream. */
   reconnectMs: number;
   /** How long a late survey reply (arrivesLate in surveys.yaml) waits before the customer answers. */
@@ -21,21 +21,41 @@ export interface SimTimings {
 }
 
 /**
- * Scales the configured reply wait by the customer's replyPace (scenario YAML), so the demo shows fast and slow customers.
- * The ranges must not overlap: with the default 1.5 to 3.5 s, fast replies in 0.75 to 1.75 s and normal in 2.25 to 5.25 s,
- * so the inbox's fastest-first order always puts a fast customer above a normal one.
+ * Scales the normal customer's reply wait by the customer's replyPace (scenario YAML), so the demo shows fast and slow customers.
+ * With the default 5 to 10 s, fast customers take 2 to 4 s, normal 5 to 10 s and slow 10 to 20 s, so the inbox's fastest-first order holds.
  */
-export const PACE_SCALE = { fast: 0.5, normal: 1.5, slow: 2.5 } as const;
+export const PACE_SCALE = { fast: 0.4, normal: 1, slow: 2 } as const;
+export type ReplyPace = keyof typeof PACE_SCALE;
 
-export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 1500, replyMaxMs: 3500, gapMs: 400, reconnectMs: 1000, surveyReplyMs: 8000 };
+export const DEFAULT_TIMINGS: SimTimings = { arrivalMs: 6000, replyMinMs: 5000, replyMaxMs: 10000, reconnectMs: 1000, surveyReplyMs: 8000 };
+
+const firstLine = (s: string) => s.split("\n")[0] ?? "";
+
+/**
+ * How long a customer takes to answer: reading the last agent or Airis message (4 words a second) plus typing the reply's first line
+ * (3 characters a second). Longer messages take longer, with some natural spread from rand (0 to 1). Result in milliseconds.
+ */
+export function replyDelayMs(pace: ReplyPace, agentText: string, replyText: string, rand: number, range: { min: number; max: number } = { min: DEFAULT_TIMINGS.replyMinMs, max: DEFAULT_TIMINGS.replyMaxMs }): number {
+  const words = agentText.trim() ? agentText.trim().split(/\s+/).length : 0;
+  const effort = words / 4 + firstLine(replyText).length / 3;
+  const f = 0.7 * Math.min(1, effort / 20) + 0.3 * Math.min(1, Math.max(0, rand));
+  return (range.min + (range.max - range.min) * f) * PACE_SCALE[pace];
+}
+
+/** The pause before a line that follows another in one reply: its typing time (3 characters a second, 1.5 to 4 s) times the pace, unless a fixed gap is set. */
+export function lineGapMs(pace: ReplyPace, lineText: string, fixedMs?: number): number {
+  if (fixedMs !== undefined) return fixedMs;
+  return Math.min(4000, Math.max(1500, (firstLine(lineText).length / 3) * 1000)) * PACE_SCALE[pace];
+}
 
 export function timingsFromEnv(env: Record<string, string | undefined> = process.env): SimTimings {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
     ...DEFAULT_TIMINGS,
     arrivalMs: num(env.SIM_ARRIVAL_SECONDS, DEFAULT_TIMINGS.arrivalMs / 1000) * 1000,
-    replyMinMs: num(env.SIM_REPLY_MIN_MS, DEFAULT_TIMINGS.replyMinMs),
-    replyMaxMs: num(env.SIM_REPLY_MAX_MS, DEFAULT_TIMINGS.replyMaxMs),
+    replyMinMs: num(env.SIM_REPLY_MIN_SECONDS, DEFAULT_TIMINGS.replyMinMs / 1000) * 1000,
+    replyMaxMs: num(env.SIM_REPLY_MAX_SECONDS, DEFAULT_TIMINGS.replyMaxMs / 1000) * 1000,
+    gapMs: env.SIM_LINE_GAP_SECONDS !== undefined && env.SIM_LINE_GAP_SECONDS !== "" && Number.isFinite(Number(env.SIM_LINE_GAP_SECONDS)) ? Number(env.SIM_LINE_GAP_SECONDS) * 1000 : undefined,
     surveyReplyMs: num(env.SIM_SURVEY_REPLY_MS, DEFAULT_TIMINGS.surveyReplyMs),
   };
 }
@@ -73,6 +93,10 @@ export function createSimulator(opts: SimulatorOptions) {
   const t: SimTimings = { ...DEFAULT_TIMINGS, ...opts.timings };
   const scenarios = loadScenarios().chats;
   const log = opts.log ?? (() => undefined);
+  const paceOf = (chatId: string): ReplyPace => scenarios.find((s) => s.chatId === chatId)?.customer.replyPace ?? "normal";
+  /** The last agent or Airis message text per chat: what the customer reads before answering. */
+  const lastAgentText = new Map<string, string>();
+  const scheduling = new Set<string>();
   const api = opts.apiUrl.replace(/\/$/, "");
 
   const mail = opts.mail ?? mailFromEnv();
@@ -174,7 +198,7 @@ export function createSimulator(opts: SimulatorOptions) {
       }
       log(`${sc.customer.fullName} · free-text reply posted`);
       if (!/^\[answer:/i.test(text)) return;
-      await sleep(t.gapMs);
+      await sleep(lineGapMs(paceOf(chatId), text, t.gapMs));
     }
   }
 
@@ -206,7 +230,7 @@ export function createSimulator(opts: SimulatorOptions) {
       if (!post.ok) return true;
       log(`${sc.customer.fullName} · inquiry ${turn.inquiry} · answer posted`);
       acted = true;
-      await sleep(t.gapMs);
+      await sleep(lineGapMs(paceOf(chatId), turn.text, t.gapMs));
     }
     return acted;
   }
@@ -255,7 +279,7 @@ export function createSimulator(opts: SimulatorOptions) {
       if (stopped) return;
       if (sent.has(`sim-${chatId}-${step}-${i}`)) continue;
       await postLine(sc, step, i, lines[i].text);
-      if (i < lines.length - 1) await sleep(t.gapMs);
+      if (i < lines.length - 1) await sleep(lineGapMs(paceOf(chatId), lines[i + 1].text, t.gapMs));
     }
   }
 
@@ -270,15 +294,36 @@ export function createSimulator(opts: SimulatorOptions) {
     }
   }
 
+  /** The first scripted line not yet sent, when the API says the chat is at a step that has one. Empty when unknown (free text, inquiry, Articulator). */
+  async function knownReplyText(chatId: string): Promise<string> {
+    try {
+      const sc = scenarios.find((s) => s.chatId === chatId);
+      const res = await fetch(`${api}/v1/chats/${chatId}/airis`);
+      if (!sc || !res.ok) return "";
+      const { step } = (await res.json()) as { step: number };
+      const lines = sc.steps[step]?.customerReplies ?? [];
+      return lines.find((_, i) => !sent.has(`sim-${chatId}-${step}-${i}`))?.text ?? "";
+    } catch {
+      return "";
+    }
+  }
+
   function scheduleReply(chatId: string) {
-    if (stopped || replyTimers.has(chatId)) return;
-    const pace = PACE_SCALE[scenarios.find((s) => s.chatId === chatId)?.customer.replyPace ?? "normal"];
-    const wait = (t.replyMinMs + Math.random() * Math.max(0, t.replyMaxMs - t.replyMinMs)) * pace;
-    const timer = setTimeout(() => {
-      replyTimers.delete(chatId);
-      replyTo(chatId).catch((e) => log(`reply failed: ${(e as Error).message}`));
-    }, wait);
-    replyTimers.set(chatId, timer);
+    if (stopped || replyTimers.has(chatId) || scheduling.has(chatId)) return;
+    scheduling.add(chatId);
+    const agentText = lastAgentText.get(chatId) ?? "";
+    void (async () => {
+      const free = await freeTextOn();
+      const replyText = free ? "" : await knownReplyText(chatId);
+      scheduling.delete(chatId);
+      if (stopped || replyTimers.has(chatId)) return;
+      const wait = replyDelayMs(paceOf(chatId), agentText, replyText, Math.random(), { min: t.replyMinMs, max: t.replyMaxMs });
+      const timer = setTimeout(() => {
+        replyTimers.delete(chatId);
+        replyTo(chatId).catch((e) => log(`reply failed: ${(e as Error).message}`));
+      }, wait);
+      replyTimers.set(chatId, timer);
+    })();
   }
 
   /**
@@ -346,7 +391,7 @@ export function createSimulator(opts: SimulatorOptions) {
       firstConnect = null;
       return;
     }
-    let e: { type?: string; status?: string; chatId?: string; from?: string; surveyId?: string; ticketId?: string };
+    let e: { type?: string; status?: string; chatId?: string; from?: string; text?: string; surveyId?: string; ticketId?: string };
     try {
       e = JSON.parse(data);
     } catch {
@@ -362,7 +407,10 @@ export function createSimulator(opts: SimulatorOptions) {
       void resumeSkipped();
     } else if (type === "survey.sent" && e.surveyId && e.ticketId) {
       void answerSurvey(e.surveyId, e.ticketId).catch((err) => log(`survey reply failed: ${(err as Error).message}`));
-    } else if (type === "message.received" && e.chatId && (e.from === "airis" || e.from === "agent")) scheduleReply(e.chatId);
+    } else if (type === "message.received" && e.chatId && (e.from === "airis" || e.from === "agent")) {
+      lastAgentText.set(e.chatId, e.text ?? "");
+      scheduleReply(e.chatId);
+    }
   }
 
   async function connectOnce() {
@@ -421,6 +469,7 @@ export function createSimulator(opts: SimulatorOptions) {
       skipped.clear();
       for (const timer of replyTimers.values()) clearTimeout(timer);
       replyTimers.clear();
+      scheduling.clear();
       for (const timer of surveyTimers) clearTimeout(timer);
       surveyTimers.clear();
     },
