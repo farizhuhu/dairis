@@ -77,6 +77,15 @@ describe("password hash", () => {
     expect(verifyPassword(PASSWORD, "scrypt$zz$yy")).toBe(false);
     expect(verifyPassword(PASSWORD, undefined)).toBe(false);
   });
+
+  it("accepts the same hash written with colons, for hosts that expand $ in env values", () => {
+    const colons = HASH.replaceAll("$", ":");
+    expect(verifyPassword(PASSWORD, colons)).toBe(true);
+    expect(verifyPassword("another-password", colons)).toBe(false);
+    expect(verifyPassword(PASSWORD, "scrypt:zz:yy")).toBe(false);
+    // What Compose leaves of an unquoted $ hash: the salt and hash cut away.
+    expect(verifyPassword(PASSWORD, "scrypt")).toBe(false);
+  });
 });
 
 describe("POST /v1/auth/live", () => {
