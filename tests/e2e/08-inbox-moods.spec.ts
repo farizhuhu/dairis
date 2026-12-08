@@ -305,6 +305,9 @@ test("Quiet customer: Priya goes quiet, gets Reminder 1 of 2 and Reminder 2 of 2
   // Chiew closes Mei Ling to free a slot, so Priya is assigned.
   await select(page, MEI);
   await clickAction(page, "Use Suggested Reply");
+  // Use Suggested Reply sends the step's reply; the reply box then fills with the next step's draft. Send only once it has,
+  // or Send can go out with the old text while the panel is still catching up.
+  await expect(composer(page)).toHaveValue(/booked a technician for tomorrow/, { timeout: T });
   await clickAction(page, "Send");
   await expect(thread(page).getByText(/booked a technician for tomorrow/)).toBeVisible({ timeout: T });
   await clickAction(page, "Close Chat");
