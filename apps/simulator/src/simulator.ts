@@ -350,11 +350,26 @@ export function createSimulator(opts: SimulatorOptions) {
     log(`${next.name} · live customer ${ok ? "arrived" : "could not be posted"}`);
   }
 
+  /** Asks the API whether a Live customer the agent left waiting writes again (204 means none is due) and posts it through the webhook. */
+  async function liveChaseTick() {
+    let res: Response;
+    try {
+      res = await fetch(`${api}/v1/simulator/live/chase`, { method: "POST" });
+    } catch {
+      return;
+    }
+    if (res.status !== 200) return;
+    const c = (await res.json()) as { chatId: string; text: string; from: string; name: string; number: number; queued: boolean };
+    const ok = await postLive(c.from, c.name, `sim-live-${c.chatId}-chase-${Date.now().toString(36)}-${freeSeq++}`, c.text);
+    log(`${c.name} · ${c.queued ? "still in the queue, asked again" : `chased the agent (${c.number})`}${ok ? "" : ", could not be posted"}`);
+  }
+
   function startLive() {
     if (liveLoop) return;
     liveLoop = (async () => {
       while (!stopped) {
         await liveTick().catch((e) => log(`live arrivals: ${(e as Error).message}`));
+        await liveChaseTick().catch((e) => log(`live chase: ${(e as Error).message}`));
         await sleep(t.livePollMs);
       }
     })().finally(() => (liveLoop = null));

@@ -107,6 +107,8 @@ export interface PlayCustomerInput extends ScenarioInput {
   /** Live mode (e-wallet chats): the persona the model plays. Fictional values only. */
   world?: "ewallet";
   persona?: { label: string; type: string; goal: string; temperament: string; facts: string[]; brand: string; wallet: string };
+  /** Live mode: the agent has not answered. The customer writes again (number of max) after waiting waitedSeconds; queued: no agent has the chat yet. */
+  chase?: { number: number; of: number; waitedSeconds: number; queued: boolean };
 }
 export const PlayCustomerOut = z.object({ text: z.string().min(1).max(1000) });
 export type PlayCustomerOut = z.infer<typeof PlayCustomerOut>;

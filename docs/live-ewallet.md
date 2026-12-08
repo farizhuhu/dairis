@@ -168,3 +168,12 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
   3. Run `pnpm demo`.
   4. Choose Live.
 - A real-model smoke test runs once a key is available. It is not part of the gate.
+
+## Chasing: When the Agent Goes Quiet
+
+A Live customer the agent leaves unanswered writes again on their own (`chase` in `live-ewallet.yaml`, code in `apps/api/src/live/chase.ts`):
+- **Timing:** the first chase `firstAfterSeconds` (60) after the customer's unanswered message, then one every `everySeconds` (90), at most `max` (3). Any agent message, or an Airis message to the customer, ends the wait; the count starts again from the next unanswered customer message. A held reply that has not gone out yet counts as answered.
+- **Tone:** a real model writes each chase in the persona's voice and is told the wait and the chase number: 1 polite with a follow-up question or detail, 2 impatient, 3 frustrated (as rude as the temperament allows). The Mock provider uses `mockLines` in order and moves the mood to each line's `emotion`; a real model's emotion call reads the transcript.
+- **Queue:** a customer still waiting for a free slot asks once (`queueLine`), `everySeconds` after the second Kept Warm message.
+- **Path:** the simulator polls `POST /v1/simulator/live/chase` with each Live tick (204 when none is due) and posts the text through the WhatsApp webhook, so emotion, abuse checks and the audit run as usual. Each chase is claimed before it is written and audited as `live.customer_chased` `{ number, queued, waitedSeconds, source }`. No chase after `MAX_CUSTOMER_TURNS` or while the customer is quiet.
+- Tests: `apps/api/src/live-chase.test.ts`.

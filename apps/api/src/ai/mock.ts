@@ -118,7 +118,10 @@ export class MockAirisModel implements AirisModel {
         if (sc) for (let s = i.step; s >= 0; s--) if (typeof airisOf(sc.steps[s]).emotion === "string") { emotion = airisOf(sc.steps[s]).emotion as string; break; }
         // Live chats: the customer's latest words move the mood (insults make it Angry, thanks make it Satisfied).
         const lastCustomer = sc?.world === "ewallet" ? ((input as { lastCustomer?: string }).lastCustomer ?? "") : "";
-        if (ABUSE_WORDS.test(lastCustomer)) emotion = "Angry";
+        // A chase line (live-ewallet.yaml chase) carries the mood the wait has moved the customer to.
+        const chased = sc?.world === "ewallet" && this.live?.chase ? [...this.live.chase.mockLines, this.live.chase.queueLine].find((l) => l.text === lastCustomer) : undefined;
+        if (chased) emotion = chased.emotion;
+        else if (ABUSE_WORDS.test(lastCustomer)) emotion = "Angry";
         else if (/\b(thanks|thank you)\b/i.test(lastCustomer)) emotion = "Satisfied";
         return { output: { emotion }, confidence: 0.92 };
       }
@@ -142,6 +145,11 @@ export class MockAirisModel implements AirisModel {
         // Free-text mode on the Mock provider: the customer says the scripted line for the current step.
         const pc = input as PlayCustomerInput;
         const persona = sc?.world === "ewallet" ? this.live?.personas.find((p) => p.id === sc.id) : undefined;
+        if (persona && pc.chase && this.live?.chase) {
+          // The agent went quiet: the YAML chase line for this chase (the last one again past the end), or the queue line.
+          const c = this.live.chase;
+          return { output: { text: pc.chase.queued ? c.queueLine.text : c.mockLines[Math.min(pc.chase.number - 1, c.mockLines.length - 1)].text }, confidence: 0.9 };
+        }
         if (persona) {
           // The first message is the persona's opener; then mockLines in order, and the last one again when they run out.
           if (pc.repliesSoFar <= 0) return { output: { text: persona.openers[0] }, confidence: 0.9 };
