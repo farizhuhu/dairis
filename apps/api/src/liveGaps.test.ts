@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Journey, LiveNextResponse, NextStepDetails, OpenCaseResponse, SendMessageResponse, Session } from "@dairis/contracts";
 import { schema } from "@dairis/db";
@@ -29,6 +29,9 @@ const BASE_ENV: AppEnv = {
   LIVE_ARRIVAL_MAX_SECONDS: "0",
 };
 const ON: AppEnv = { NEXT_STEP_CHECK: "on" };
+
+// The demo seed (about 290,000 rows) is built once per file. Doing it here, with room to spare, keeps the first test from paying for it against its own 5 s limit.
+beforeAll(() => { freshDb(); }, 120_000);
 
 let app: App;
 afterEach(async () => {
@@ -164,6 +167,26 @@ describe("No Next Step in Live", () => {
       expect(good.check.result, id).toBe("passed");
       await app.close();
     }
+  });
+});
+
+describe("a verified Live chat is on step 1", () => {
+  it("keeps the suggested reply and the mood, and runs No Next Step there until a reply gives it", async () => {
+    const { live, a, chat, persona } = await arriveAs("inquiry_duitnow", ON);
+    const panel = () => get(`/v1/chats/${a.chatId}/airis`, live).then((r) => r.json());
+    expect(chat().step).toBe(0);
+    expect((await panel()).suggestedReply).toBeTruthy();
+    expect((await post(`/v1/chats/${a.chatId}/actions`, { type: "verify_identity" }, live)).statusCode).toBe(200);
+    for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"]) await post("/v1/channels/whatsapp/webhook", waPayload(a.from, t));
+    await app.ctx.engine.settled();
+    expect(chat()).toMatchObject({ step: 1, verified: true, emotion: persona.emotion });
+    const p = await panel();
+    expect(p.emotion).toBe(persona.emotion);
+    expect(p.suggestedReply).toBeTruthy();
+    const check = async (text: string) => (await post(`/v1/chats/${a.chatId}/messages/check`, { text }, live)).json().nextStep;
+    expect(await check(persona.nextStep.demoDraft)).toMatchObject({ title: "No Next Step" });
+    expect((await post(`/v1/chats/${a.chatId}/messages`, { text: `${persona.nextStep.demoDraft} ${persona.nextStep.verified.insert}` }, live)).statusCode).toBe(200);
+    expect(await check(persona.nextStep.demoDraft)).toBeNull();
   });
 });
 

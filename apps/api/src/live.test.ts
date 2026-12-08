@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq, like } from "drizzle-orm";
 import { z } from "zod";
 import { ChatList, ChatDetail, KnowledgeArticle, LiveNextResponse, Meta, Session } from "@dairis/contracts";
@@ -35,6 +35,9 @@ const BASE_ENV: AppEnv = {
   LIVE_ARRIVAL_MIN_SECONDS: "20",
   LIVE_ARRIVAL_MAX_SECONDS: "40",
 };
+
+// The demo seed (about 290,000 rows) is built once per file. Doing it here, with room to spare, keeps the first test from paying for it against its own 5 s limit.
+beforeAll(() => { freshDb(); }, 120_000);
 
 let app: App;
 afterEach(async () => {
