@@ -1,11 +1,36 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import type { HeldReply, MessageCheck } from "@dairis/contracts";
+import type { ArticulatorHint, ArticulatorStyle, HeldReply, MessageCheck, ReaderVerdict } from "@dairis/contracts";
 import type { z } from "zod";
 import type { CaseCheckOut, HandoverOut } from "../ai/types.js";
 import type { Db } from "../context.js";
 
 /** Step-engine bookkeeping for one chat, stored as JSON in chats.state. Only the engine writes it. Tokens, never real answers. */
+/** Articulator AI (docs/articulator.md section 3). Hashes, ids and short rule outputs only; the draft text itself is never stored. */
+export interface ArticulatorState {
+  /** The versions the draft check offered, last 10, by text hash. A send is recognised against them. */
+  offered: Array<{ hash: string; style: ArticulatorStyle }>;
+  /** Hashes of drafts already flagged (audit once per draft). */
+  flagged: string[];
+  /** Hashes of drafts the agent kept as written. */
+  kept: string[];
+  /** Hashes of sent texts that were an offered version or an explain text: the tag survives a hold. */
+  adjusted: string[];
+  /** Agent message id to verdict. */
+  verdicts: Record<string, ReaderVerdict>;
+  /** Customer message id to hint. */
+  hints: Record<string, ArticulatorHint>;
+  /** Each lowering of the reader's level. */
+  lowered: Array<{ at: string; from: string; to: string; quote: string }>;
+  /** The simulated customer has been confused once in this chat. */
+  confused: boolean;
+  /** An agent message left the simulated customer confused and the customer has not said so yet. */
+  pendingConfusion: { messageId: string } | null;
+  /** The real provider's versions by "analysisVersion:hash" (like checkCache). */
+  cache: Record<string, Array<{ style: ArticulatorStyle; text: string }>>;
+}
+export const emptyArticulator = (): ArticulatorState => ({ offered: [], flagged: [], kept: [], adjusted: [], verdicts: {}, hints: {}, lowered: [], confused: false, pendingConfusion: null, cache: {} });
+
 export interface ChatState {
   /** Customer replies received for the current step. */
   replies: number;
@@ -46,14 +71,17 @@ export interface ChatState {
   /** Multiple inquiries (docs/multi-inquiry.md): the selected inquiry (1 is the chat's own account), and the order identity checks were requested in. */
   activeInquiry: number;
   verifyOrder: number[];
+  /** Articulator AI. Always whole: use patchArticulator to change it. */
+  articulator: ArticulatorState;
   close: { ticketId: string | null; linkedTicket: string | null; incidentId: string | null; surveyStatus: "sent" | "held" | "not_sent"; surveyReason: string | null } | null;
 }
 
-export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, activeInquiry: 1, verifyOrder: [], close: null });
+export const emptyState = (): ChatState => ({ replies: 0, verifyRequested: false, verifyPassed: 0, warnings: 0, policyPending: false, supervisorAlerted: false, suggestion: null, handover: null, caseCheck: null, lastBlock: null, openedCase: null, playbook: {}, reminders: null, quiet: false, hold: null, holdMeta: null, pendingGreeting: null, analysis: null, checkCache: {}, lastSend: null, activeInquiry: 1, verifyOrder: [], articulator: emptyArticulator(), close: null });
 
 export function parseState(raw: string | null | undefined): ChatState {
   try {
-    return { ...emptyState(), ...(JSON.parse(raw || "{}") as Partial<ChatState>) };
+    const parsed = JSON.parse(raw || "{}") as Partial<ChatState>;
+    return { ...emptyState(), ...parsed, articulator: { ...emptyArticulator(), ...(parsed.articulator ?? {}) } };
   } catch {
     return emptyState();
   }
@@ -67,4 +95,11 @@ export function patchState(db: Db, chatId: string, patch: Partial<ChatState>): C
   const next = { ...parseState(row?.state), ...patch };
   db.update(schema.chats).set({ state: JSON.stringify(next) }).where(eq(schema.chats.id, chatId)).run();
   return next;
+}
+
+/** Changes the Articulator AI part of a chat's state in one synchronous step. */
+export function patchArticulator(db: Db, chatId: string, fn: (a: ArticulatorState) => Partial<ArticulatorState>): ChatState {
+  const row = db.select({ state: schema.chats.state }).from(schema.chats).where(eq(schema.chats.id, chatId)).get();
+  const cur = parseState(row?.state).articulator;
+  return patchState(db, chatId, { articulator: { ...cur, ...fn(cur) } });
 }

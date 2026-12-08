@@ -18,7 +18,7 @@ const ABUSE_MARKER = "[abusive language removed]";
 const ABUSE_WORDS = /\b(idiots?|stupid|useless|morons?|shut up)\b/i;
 
 /** Fixed prompt overhead per task, so token counts look like a real system prompt plus the input. */
-const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640, context_analysis: 220 };
+const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640, context_analysis: 220, articulate: 300 };
 
 const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 

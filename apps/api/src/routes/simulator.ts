@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { CustomerTurnRequest, CustomerTurnResponse, SimulatorAnotherAccountResponse, SimulatorAuthoriseResponse, SimulatorInquiryTurn, SimulatorQuiet, SimulatorQuietResponse, WebhookResponse } from "@dairis/contracts";
+import { CustomerTurnRequest, CustomerTurnResponse, SimulatorAnotherAccountResponse, SimulatorArticulatorTurn, SimulatorAuthoriseResponse, SimulatorInquiryTurn, SimulatorQuiet, SimulatorQuietResponse, WebhookResponse } from "@dairis/contracts";
 import { PlayCustomerOut, type PlayCustomerInput } from "../ai/types.js";
 import { freeTextOn } from "../ai/service.js";
 import { writeAudit, redact } from "../audit/index.js";
@@ -113,6 +113,13 @@ export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
     simulatorOnly(req, "The inquiry simulator");
     if (!ctx.db.select({ id: schema.chats.id }).from(schema.chats).where(eq(schema.chats.id, req.params.id)).get()) throw new HttpError(404, `Chat ${req.params.id} not found`);
     return SimulatorInquiryTurn.parse(ctx.engine.inquiryTurn(req.params.id));
+  });
+
+  /** GET /v1/simulator/chats/:id/articulator-turn: whether the simulated customer is confused by the last agent message (Articulator AI). Changes nothing. */
+  app.get<{ Params: { id: string } }>("/v1/simulator/chats/:id/articulator-turn", async (req) => {
+    simulatorOnly(req, "The Articulator AI simulator");
+    if (!ctx.db.select({ id: schema.chats.id }).from(schema.chats).where(eq(schema.chats.id, req.params.id)).get()) throw new HttpError(404, `Chat ${req.params.id} not found`);
+    return SimulatorArticulatorTurn.parse(ctx.engine.articulatorTurn(req.params.id));
   });
 
   /** POST /v1/simulator/chats/:id/inquiries/:number/authorise: the simulated account holder approves. Audited inquiry.authorisation_granted. */

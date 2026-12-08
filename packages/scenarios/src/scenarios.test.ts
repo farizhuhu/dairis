@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AccountsFile, airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
+import { ArticulatorFile, ScenarioArticulator, articulatorIssues, findAll, hasPhrase, AccountsFile, airisTextIssues, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -204,5 +204,66 @@ describe("accounts and inquiries (docs/multi-inquiry.md section 2)", () => {
     expect(AccountsFile.safeParse({ ...first, verifyQuestion: "No placeholders" }).success).toBe(false);
     const customer = s.chats[0].customer;
     for (const patch of [{ accountNo: "30004411" }, { email: "x@example.org" }, { passportFull: "K9999" }]) expect(ChatScenario.shape.customer.safeParse({ ...customer, ...patch }).success).toBe(false);
+  });
+});
+
+describe("articulator.yaml (docs/articulator.md section 2)", () => {
+  const s = loadScenarios();
+  const a = s.articulator;
+
+  it("holds the three levels low to high, the three length bands and a mood line for every emotion a scenario uses", () => {
+    expect(a.levels.map((l) => [l.id, l.label, l.advice])).toEqual([["very_simple", "Very simple", "No tech words at all"], ["everyday", "Everyday", "No tech terms"], ["technical", "Technical", "Tech terms are fine"]]);
+    expect(a.lengthBands.map((b) => [b.upTo ?? null, b.label, b.advice])).toEqual([[12, "Short", "One step at a time"], [30, "Medium", "Two or three steps"], [null, "Detailed", "Full detail is fine"]]);
+    const used = new Set(s.chats.flatMap((c) => c.steps.map((st) => (st.airis as { emotion?: string } | undefined)?.emotion)).filter(Boolean));
+    for (const e of used) expect(a.moodAdvice[e as string], e as string).toBeTruthy();
+    expect(a.moodAdvice.Frustrated).toBe("Start with a sorry");
+  });
+
+  it("holds about twenty glossary terms with plain words, matched on whole words", () => {
+    expect(a.glossary).toHaveLength(20);
+    expect(a.glossary.find((g) => g.term === "ONT")!.plain).toBe("the white fibre box");
+    expect(findAll("Reset the ONT and the FONT", a.glossary.map((g) => g.term)).map((f) => f.term)).toEqual(["ONT"]);
+    expect(hasPhrase("Sorry, what is an ONT?", a.confusionPhrases)).toBe(true);
+    expect(hasPhrase("Finally. Thank you", a.understoodPhrases)).toBe(true);
+  });
+
+  it("opens by emotion, with a default, and keeps the fit thresholds", () => {
+    expect(a.warmOpeners.Angry).toBe("Sorry about this, {name}.");
+    expect(a.warmOpeners.default).toBe("Thanks for waiting, {name}.");
+    expect(a.fit).toEqual({ hardAt: 2, longSentenceWords: 25 });
+    expect(a.fillers).toContain("for your information,");
+  });
+
+  it("rejects a file with a missing default opener or too few glossary terms", () => {
+    const { default: _d, ...openers } = a.warmOpeners;
+    expect(() => ArticulatorFile.parse({ ...a, warmOpeners: openers })).toThrow();
+    expect(() => ArticulatorFile.parse({ ...a, glossary: a.glossary.slice(0, 3) })).toThrow();
+  });
+
+  it("Mei Ling's block validates, and a chat without one still loads", () => {
+    const mei = s.chats.find((c) => c.id === "mei-ling-wifi")!.articulator!;
+    expect(mei.reader).toEqual({ words: "everyday", language: "English" });
+    expect(Object.keys(mei.versions!)).toEqual(["simpler", "warmer", "shorter", "bm"]);
+    expect(mei.confusion!.terms).toEqual(["ONT", "OLT", "optical attenuation", "FTTH"]);
+    expect(mei.demoDraft).toContain("I’ve raised");
+    expect(s.chats.filter((c) => !c.articulator)).toHaveLength(3);
+  });
+
+  it("validates the block: versions differ from the draft and each other, terms are in the draft, the reply is a confusion phrase", () => {
+    const mei = s.chats.find((c) => c.id === "mei-ling-wifi")!.articulator!;
+    expect(() => ScenarioArticulator.parse({ ...mei, versions: { ...mei.versions, simpler: mei.demoDraft } })).toThrow(/equals the demoDraft/);
+    expect(() => ScenarioArticulator.parse({ ...mei, versions: { ...mei.versions, simpler: mei.demoDraft!.replace(/’/g, "'") } })).toThrow(/equals the demoDraft/);
+    expect(() => ScenarioArticulator.parse({ ...mei, versions: { ...mei.versions, shorter: mei.versions!.warmer } })).toThrow(/equals versions/);
+    expect(() => ScenarioArticulator.parse({ ...mei, confusion: { ...mei.confusion!, terms: ["PPPoE"] } })).toThrow(/not in the demoDraft/);
+    expect(() => ScenarioArticulator.parse({ reader: { words: "everyday" }, versions: mei.versions })).toThrow(/need a demoDraft/);
+    expect(() => ScenarioArticulator.parse({ ...mei, reader: { words: "expert" } })).toThrow();
+    const bad = { id: "x", articulator: { ...mei, confusion: { ...mei.confusion!, reply: "Thanks, fine." } } };
+    expect(articulatorIssues([bad], a)).toEqual(["x: articulator.confusion.reply does not match a confusion phrase"]);
+    expect(articulatorIssues([{ id: "mei", articulator: mei }], a)).toEqual([]);
+  });
+
+  it("writes the sentences it needs about a reader with no pronoun for the customer", () => {
+    const texts = [...Object.values(a.copy.fitLabels), ...Object.values(a.copy.notes), ...Object.values(a.copy.hint), ...Object.values(a.copy.explain), a.copy.adjustedTag];
+    for (const t of texts) for (const p of [" her ", " she ", " his ", " he ", " him ", " their "]) expect(` ${t.toLowerCase()} `).not.toContain(p);
   });
 });

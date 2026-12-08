@@ -13,7 +13,10 @@ import { closeChat } from "./close.js";
 import { postMessage } from "./messages.js";
 import { buildPanel, scenarioOf } from "./panel.js";
 import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
-import { patchState, stateOf } from "./state.js";
+import { patchArticulator, patchState, stateOf } from "./state.js";
+import { articulatorCheck, keepDraft, matchArticulated, recordFeedback } from "../articulator/service.js";
+import { draftHash } from "../articulator/rules.js";
+import { findAll } from "@dairis/scenarios";
 import { classify, playbookKey, playbookRun } from "../gold/brief.js";
 import { chatInput, chatMeta, consolidationOn, customerMessageCount } from "../replies/context.js";
 import { logIntervention } from "../replies/history.js";
@@ -236,6 +239,10 @@ export class Engine {
 
     // A queued chat only keeps the customer warm; Airis starts when it is assigned.
     if (!chat.agentId) return;
+
+    // Articulator AI: the customer has spoken, so a pending confusion is over; the verdict on the last agent message follows (rules only, no model call).
+    if (state.articulator.pendingConfusion) state = patchArticulator(this.ctx.db, chatId, () => ({ pendingConfusion: null }));
+    if (recordFeedback(this.ctx, this.mustChat(chatId), messageId, text)) this.ctx.bus.publish({ type: "airis.updated", chatId });
 
     // Identity answers are tokens only: count them, never store or log what they stand for.
     // They count toward the most recently requested inquiry that is not verified yet (inquiry 1 as before when it is the one waiting).
@@ -514,7 +521,7 @@ export class Engine {
    * With reply consolidation on for the chat's queue the reply then goes through the rules of docs/reply-consolidation.md section 3
    * (greeting-only, exceptions, hold and merge); with it off the reply goes out at once, exactly as before. `now` is for tests.
    */
-  send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean }, actor: string, now: Date = new Date()) {
+  send(chatId: string, body: { text: string; useRewrite?: boolean; sendAnyway?: boolean; articulated?: { style: string } }, actor: string, now: Date = new Date()) {
     return this.lock(chatId, async () => {
       const chat = this.live(chatId);
       const sc = scenarioOf(this.ctx, chat);
@@ -549,10 +556,16 @@ export class Engine {
       }
 
       this.ctx.bus.publish({ type: "airis.check", chatId, check });
+      // Articulator AI: an offered version (or the Explain Simply text) sent as it was offered is tagged and audited. Anything else is a normal reply.
+      const style = body.articulated && !useRewrite ? matchArticulated(chat, text) : null;
+      if (style) {
+        patchArticulator(this.ctx.db, chatId, (a) => ({ adjusted: [...a.adjusted, draftHash(text)].slice(-20) }));
+        this.audit(actor, "articulator.version_used", chatId, { style, draftHash: draftHash(text) });
+      }
       if (!rc) {
         // Queue off: the reply goes out at once.
-        const m = await this.postAgent(chatId, text, null, now, useRewrite ? "rewrite" : "plain");
-        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null };
+        const m = await this.postAgent(chatId, text, null, now, useRewrite ? "rewrite" : style ? "adjusted" : "plain");
+        message = { id: m.id, sender: "agent", text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null };
         this.audit(actor, "chat.message_sent", chatId, { messageId: message.id, check: check.result, reason: check.reason ?? null, length: text.length, useRewrite, step: this.mustChat(chatId).step });
         return SendMessageResponse.parse({ message, check, consolidation: { status: "sent", rule: null, title: null, text: null, hold: null, delivered: [message] } });
       }
@@ -562,19 +575,26 @@ export class Engine {
     });
   }
 
-  /** Posts one agent message and moves the scripted step on when the current step is complete (the step advances at delivery only). */
-  private async postAgent(chatId: string, text: string, tag: string | null, now: Date, mode: "plain" | "rewrite" = "plain") {
+  /**
+   * Posts one agent message and moves the scripted step on when the current step is complete (the step advances at delivery only).
+   * Articulator AI: when the scenario has a confusion and this message uses one of its terms (once per chat), the step does not advance:
+   * the simulated customer will say they did not follow, and the agent's next message moves the step on.
+   */
+  private async postAgent(chatId: string, text: string, tag: string | null, now: Date, mode: "plain" | "rewrite" | "adjusted" = "plain") {
     const chat = this.mustChat(chatId);
     const sc = scenarioOf(this.ctx, chat);
     const state = stateOf(chat);
     const complete = !sc || state.replies >= expectedReplies(sc, chat.step);
-    const adv = sc && complete ? nextAgentMessageStep(sc, chat.step) : null;
-    const finalTag = tag ?? adv?.tag ?? (mode === "rewrite" ? "Articulator AI · Passed by Airis" : "Passed by Airis");
+    const confusion = sc?.articulator?.confusion;
+    const confuse = !!confusion && !state.articulator.confused && findAll(text, confusion.terms).length > 0;
+    const adv = sc && complete && !confuse ? nextAgentMessageStep(sc, chat.step) : null;
+    const finalTag = tag ?? (mode === "adjusted" ? this.ctx.scenarios.articulator.copy.adjustedTag : (adv?.tag ?? (mode === "rewrite" ? "Articulator AI · Passed by Airis" : "Passed by Airis")));
     if (adv) this.enterStep(chatId, adv.idx);
     else patchState(this.ctx.db, chatId, { lastBlock: null });
     const m = postMessage(this.ctx, chatId, "agent", text, finalTag, "passed", now.toISOString());
+    if (confuse) patchArticulator(this.ctx.db, chatId, () => ({ confused: true, pendingConfusion: { messageId: m.id } }));
     if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);
-    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null };
+    return { id: m.id, sender: "agent" as const, text: m.text, tag: m.tag, sentAt: m.sentAt, verificationCheck: null, inquiry: null, accountHint: null, readerVerdict: null, articulatorHint: null };
   }
 
   private agentName(agentId: string | null) {
@@ -653,10 +673,12 @@ export class Engine {
     const agent = this.agentName(chat.agentId);
     // A warned greeting that folded into this message counts as one of the replies, so the tag and Messages Avoided agree.
     const count = hold.parts.length + folded.length;
-    const tag = count >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(count)) : wa.tags.afterHold.replace("{agent}", agent);
+    // A single part the agent sent as an offered Articulator AI version keeps that tag; a merged delivery keeps its "N Replies Sent as 1" tag.
+    const adjusted = count < 2 && state.articulator.adjusted.includes(draftHash(hold.mergedText));
+    const tag = adjusted ? null : count >= 2 ? wa.tags.merged.replace("{agent}", agent).replace("{count}", String(count)) : wa.tags.afterHold.replace("{agent}", agent);
     const avoided = count - 1;
     patchState(this.ctx.db, chatId, { hold: null, holdMeta: null });
-    const m = await this.postAgent(chatId, hold.mergedText, tag, now);
+    const m = await this.postAgent(chatId, hold.mergedText, tag, now, adjusted ? "adjusted" : "plain");
     const texts = hold.parts.map((p) => p.text);
     const hasNote = hold.parts.some((p) => p.kind === "waiting_note");
     logIntervention(this.ctx, chat, avoided
@@ -752,8 +774,26 @@ export class Engine {
       const chat = this.live(chatId);
       const { confidence: _confidence, cacheHit, ...check } = await checkMessage(this.ctx, chat, text);
       this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
-      return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null });
+      const articulator = await articulatorCheck(this.ctx, this.mustChat(chatId), text, actor);
+      return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null, articulator });
     });
+  }
+
+  /** POST /v1/chats/:id/articulator/keep (Keep Mine): remembers that the agent kept this draft as written. Audited articulator.version_kept. */
+  articulatorKeep(chatId: string, draftHash: string, actor: string) {
+    return this.lock(chatId, () => {
+      keepDraft(this.ctx, this.live(chatId), draftHash, actor);
+      return { ok: true as const };
+    });
+  }
+
+  /** Simulator only: the simulated customer says they did not follow, once, after an agent message that used one of the scenario's hard terms. Changes nothing. */
+  articulatorTurn(chatId: string) {
+    const chat = this.mustChat(chatId);
+    const pending = stateOf(chat).articulator.pendingConfusion;
+    const confusion = scenarioOf(this.ctx, chat)?.articulator?.confusion;
+    if (!pending || !confusion || !chat.agentId || chat.section === "ended") return { action: "none" as const };
+    return { action: "confused" as const, text: confusion.reply };
   }
 
   // ---------- open case ----------

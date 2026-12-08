@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
+import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -48,6 +48,13 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!chat.agentId) throw new HttpError(409, "This chat is still waiting for an agent");
     if (chat.section === "ended") throw new HttpError(409, "This chat has ended");
     return CheckDraftResponse.parse(await ctx.engine.checkDraft(chat.id, body.text, chat.agentId));
+  });
+
+  /** Keep Mine: the agent kept the draft as written. Audited articulator.version_kept. */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/articulator/keep", async (req) => {
+    const { draftHash } = parseInput(ArticulatorKeep, req.body);
+    const chat = mustChat(req.params.id);
+    return ArticulatorKeepResponse.parse(await ctx.engine.articulatorKeep(chat.id, draftHash, chat.agentId ?? "unassigned"));
   });
 
   /** Rule-based advice only (greeting-only, waiting note, bundled questions, exception). Never calls a model; read-only; not audited (LM4). */

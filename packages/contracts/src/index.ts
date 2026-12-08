@@ -45,7 +45,7 @@ export const WhatsAppWebhook = z.object({
 /** inquiry: the inquiry (2 and up) the action is for; omitted or 1 is the chat's own account. See docs/multi-inquiry.md. */
 export const ChatAction = z.object({ type: z.enum(["pulse_check", "verify_identity", "request_authorisation"]), auto: z.boolean().optional(), inquiry: z.number().int().min(1).max(20).optional() });
 /** sendAnyway: send a greeting-only reply in warn mode (refused in block mode). See docs/reply-consolidation.md section 3. */
-export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional() });
+export const SendMessage = z.object({ text: z.string().min(1).max(4000), useRewrite: z.boolean().optional(), sendAnyway: z.boolean().optional(), articulated: z.lazy(() => ArticulatedSend).optional() });
 export const RevealField = z.object({ field: z.enum(["name", "nric", "phone"]), /** Which inquiry's customer to reveal. Default 1. */ inquiry: z.number().int().min(1).max(20).optional() });
 /** no_response: the customer did not reply after the reminders (Airis closes it), or the agent chose No Response. */
 export const CloseChat = z.object({ reason: z.enum(["resolved", "pending_technician", "pending_delivery", "abuse_policy", "no_response"]) });
@@ -195,6 +195,10 @@ export const ChatMessage = z.object({
   inquiry: z.number().int().nullable().default(null),
   /** A customer message that names a phone, account number, NRIC, passport, email or ticket no inquiry of this chat holds yet. query is the customer's own text. Computed by the API. */
   accountHint: z.object({ query: z.string(), type: DetectedType.exclude(["unknown"]) }).nullable().default(null),
+  /** Articulator AI: on an agent message, whether the customer's next reply showed they followed it. Computed by the API. */
+  readerVerdict: z.lazy(() => ReaderVerdict).nullable().default(null),
+  /** Articulator AI: on a customer message that shows confusion, the hint under it. Computed by the API. */
+  articulatorHint: z.lazy(() => ArticulatorHint).nullable().default(null),
 });
 
 /** One inbox row. Customer fields are masked; full values only leave through POST /v1/chats/{id}/reveal. */
@@ -242,6 +246,8 @@ export const ChatDetail = ChatSummary.extend({
   hold: z.lazy(() => HeldReply).nullable().default(null),
   /** Reply consolidation is on for this chat's queue. */
   consolidationOn: z.boolean().default(false),
+  /** Articulator AI: the scenario's presenter draft (the control "Agent Types a Technical Reply (Demo)" puts it in the reply box), or null. */
+  articulatorDemoDraft: z.string().nullable().default(null),
 });
 
 /** POST /v1/chats/{id}/messages. message is null when Airis blocked the draft. */
@@ -423,6 +429,8 @@ export const AirisPanel = z.object({
   openedCase: z.object({ ticketId: z.string(), action: CaseAction, status: TicketStatus }).nullable().optional(),
   /** Proactive playbook guidance: the Agent Brief at the top of the Airis column. See AgentBrief below. */
   brief: z.lazy(() => AgentBrief).nullable().optional(),
+  /** Articulator AI: "How Mei Ling Reads", the card at the top of the Airis column. Null for a chat with no scenario. */
+  reader: z.lazy(() => ReaderProfile).nullable().default(null),
   /** The selected inquiry's card while an added inquiry (2 and up) is active; null while inquiry 1 is active. */
   inquiry: z
     .object({
@@ -1094,7 +1102,7 @@ export type ImprovementsMetrics = z.infer<typeof ImprovementsMetrics>;
  * The web app uses it after Use Rewrite; sending still re-checks on the server.
  */
 export const CheckDraft = z.object({ text: z.string().min(1).max(4000) });
-export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck, advisories: DraftAdvisories.nullable().default(null) });
+export const CheckDraftResponse = z.object({ chatId: z.string(), text: z.string(), check: MessageCheck, advisories: DraftAdvisories.nullable().default(null), /** Articulator AI: how well the draft suits this customer. Null when the chat has no reader. */ articulator: z.lazy(() => ArticulatorCheck).nullable().default(null) });
 
 /**
  * POST /v1/chats/{id}/case: opens (new), reopens (reopen) or attaches to (follow_up) the case Airis recommends,
@@ -1756,3 +1764,79 @@ export const WaServiceMessageList = z.object({ total: z.number().int(), page: z.
 
 /** GET /v1/whatsapp-cost/export/{interventions|llm-calls|service-messages|roi}.csv: text/csv with a header row, same filters as the lists. Audited whatsapp_cost.exported. */
 export const WaExportKind = z.enum(["interventions", "llm-calls", "service-messages", "roi"]);
+
+// =====================================================================================
+// Articulator AI: Writing for the Customer (docs/articulator.md section 3). Additive only.
+// =====================================================================================
+
+export const ArticulatorStyle = z.enum(["simpler", "warmer", "shorter", "bm"]);
+export type ArticulatorStyle = z.infer<typeof ArticulatorStyle>;
+export const ArticulatorFit = z.enum(["easy", "bit_technical", "hard"]);
+export type ArticulatorFit = z.infer<typeof ArticulatorFit>;
+export const ReaderVerdict = z.enum(["understood", "not_understood"]);
+export type ReaderVerdict = z.infer<typeof ReaderVerdict>;
+
+/**
+ * POST /v1/chats/{id}/messages/check gains this. label is Title Case ("Hard to Follow for Mei Ling"); note is sentence case.
+ * draftHash identifies the draft text for Keep Mine. No text names the customer by a pronoun.
+ */
+export const ArticulatorCheck = z.object({
+  fit: ArticulatorFit,
+  label: z.string(),
+  hardWords: z.array(z.string()),
+  note: z.string(),
+  draftHash: z.string(),
+  versions: z.array(z.object({ style: ArticulatorStyle, text: z.string() })),
+  recommended: ArticulatorStyle.nullable(),
+});
+export type ArticulatorCheck = z.infer<typeof ArticulatorCheck>;
+
+/** POST /v1/chats/{id}/messages: the version the agent used. explain is the Explain Simply text of a hint. */
+export const ArticulatedSend = z.object({ style: z.enum(["simpler", "warmer", "shorter", "bm", "explain"]) });
+export type ArticulatedSend = z.infer<typeof ArticulatedSend>;
+
+/** POST /v1/chats/{id}/articulator/keep: Keep Mine. */
+export const ArticulatorKeep = z.object({ draftHash: z.string().min(1).max(64) });
+export const ArticulatorKeepResponse = z.object({ ok: z.literal(true) });
+
+/** On a customer message that shows confusion. explain is the text Explain Simply puts in the reply box. */
+export const ArticulatorHint = z.object({ term: z.string().nullable(), text: z.string(), explain: z.string() });
+export type ArticulatorHint = z.infer<typeof ArticulatorHint>;
+
+/** AirisPanel.reader: how this customer reads. Every label and line comes from articulator.yaml. */
+export const ReaderProfile = z.object({
+  /** The displayed name without its last initial ("Mei Ling"), or "the Customer" for a masked name. */
+  name: z.string(),
+  words: z.object({
+    level: z.enum(["very_simple", "everyday", "technical"]),
+    label: z.string(),
+    advice: z.string(),
+    /** Set after a lowering: at is an ISO time; note is the amber line under the card. */
+    lowered: z.object({ at: z.string(), quote: z.string(), note: z.string() }).nullable(),
+  }),
+  length: z.object({ label: z.string(), advice: z.string() }),
+  /** Null when the chat has no emotion Airis has advice for. */
+  mood: z.object({ label: z.string(), advice: z.string() }).nullable(),
+  language: z.string(),
+  /** The customer's messages Airis read, leaving out identity answers. */
+  fromMessages: z.number().int().nonnegative(),
+  /** Agent messages with a verdict: yes of them were understood. The footer is left out when of is 0. */
+  understood: z.object({ yes: z.number().int().nonnegative(), of: z.number().int().nonnegative() }),
+});
+export type ReaderProfile = z.infer<typeof ReaderProfile>;
+
+/** GET /v1/simulator/chats/{id}/articulator-turn (Simulator mode only; 403 in Live Production). Changes nothing. */
+export const SimulatorArticulatorTurn = z.discriminatedUnion("action", [z.object({ action: z.literal("confused"), text: z.string() }), z.object({ action: z.literal("none") })]);
+
+/** GET /v1/quality/articulator: today's counts, from audit_events. */
+export const ArticulatorQuality = z.object({
+  /** The day counted, YYYY-MM-DD in Malaysia time. */
+  date: z.string(),
+  flagged: z.number().int().nonnegative(),
+  used: z.number().int().nonnegative(),
+  kept: z.number().int().nonnegative(),
+  understood: z.number().int().nonnegative(),
+  notUnderstood: z.number().int().nonnegative(),
+  explained: z.number().int().nonnegative(),
+});
+export type ArticulatorQuality = z.infer<typeof ArticulatorQuality>;

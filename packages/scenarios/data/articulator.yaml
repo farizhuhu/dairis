@@ -1,0 +1,87 @@
+# Articulator AI: Writing for the Customer (docs/articulator.md section 2). Simulated telco terms only. Edit here, not in code.
+# Matching is case-insensitive and on whole words.
+
+# Low to high. A customer who does not follow is moved one step down.
+levels:
+  - { id: very_simple, label: Very simple, advice: No tech words at all }
+  - { id: everyday, label: Everyday, advice: No tech terms }
+  - { id: technical, label: Technical, advice: Tech terms are fine }
+
+# By the average word count of the customer's messages: the first band whose upTo is not below the average; the last band has none.
+lengthBands:
+  - { upTo: 12, label: Short, advice: One step at a time }
+  - { upTo: 30, label: Medium, advice: Two or three steps }
+  - { label: Detailed, advice: Full detail is fine }
+
+moodAdvice:
+  Angry: Stay calm and say sorry first
+  Frustrated: Start with a sorry
+  Concerned: Reassure first
+  Neutral: Keep it friendly
+  Pleased: Keep it warm
+  Reassured: Keep it warm
+  Satisfied: Keep it warm
+
+glossary:
+  - { term: ONT, plain: the white fibre box }
+  - { term: OLT, plain: our fibre exchange }
+  - { term: optical attenuation, plain: a weak fibre signal }
+  - { term: FTTH, plain: fibre }
+  - { term: field engineer, plain: technician }
+  - { term: PPPoE, plain: your internet login }
+  - { term: SSID, plain: WiFi name }
+  - { term: 5 GHz, plain: the WiFi name ending in -5G }
+  - { term: APN, plain: your phone’s internet setting }
+  - { term: Mbps, plain: internet speed }
+  - { term: latency, plain: delay }
+  - { term: throttled, plain: slowed down }
+  - { term: FUP, plain: fair usage limit }
+  - { term: MNP, plain: number transfer }
+  - { term: MSISDN, plain: your mobile number }
+  - { term: PLMN, plain: the partner network }
+  - { term: firmware, plain: the box’s software }
+  - { term: DNS, plain: the internet address setting }
+  - { term: provisioning, plain: setting up }
+  - { term: port-out, plain: moving your number out }
+
+confusionPhrases: [huh, what is, what’s, what does, what do you mean, don’t understand, dont understand, not sure what, sorry what, apa itu, apa maksud, tak faham, maksudnya]
+understoodPhrases: [ok, okay, got it, done, found it, thanks, thank you, works, noted, faham, dah, baik, finally]
+
+# A draft that already holds one of these is not told to add a sorry or a warm opening.
+sorryWords: [sorry, maaf, apologise, apologize]
+warmWords: [sorry, maaf, thanks, thank you, terima kasih, apologise, apologize]
+
+# By emotion, with {name}. The default covers every emotion not listed.
+warmOpeners:
+  Angry: "Sorry about this, {name}."
+  Frustrated: "Sorry about this, {name}."
+  default: "Thanks for waiting, {name}."
+
+# Shorter removes these.
+fillers: [please be informed that, kindly note that, I would like to inform you that, "for your information,"]
+
+fit:
+  hardAt: 2
+  longSentenceWords: 25
+
+# Every sentence the API writes about the reader. {name} is the reader name; no generated text uses a pronoun for the customer.
+copy:
+  readerFallback: the Customer
+  # The tag on an agent message sent as an offered version or an Explain Simply text. The agent name goes in front.
+  adjustedTag: Adjusted by Articulator AI
+  fitLabels:
+    easy: "Easy for {name}"
+    bit_technical: "A Bit Technical for {name}"
+    hard: "Hard to Follow for {name}"
+  notes:
+    hardWords: "{terms} may confuse {name}."
+    mood: "{name} writes in {words} words and is {mood}, so {advice}."
+    long: "Long sentences are hard to follow on WhatsApp. Try two short ones."
+    easy: "Plain words, short and warm. Matches how {name} writes."
+    lowered: "{name} asked “{quote}”, so Airis now flags any tech word."
+  hint:
+    term: "Airis: {name} didn’t follow “{term}”"
+    noTerm: "Airis: {name} didn’t follow the last reply"
+  explain:
+    withTerm: "Sorry, my mistake. {Term} means {plain}."
+    noTerm: "Sorry, my mistake."

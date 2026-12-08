@@ -211,6 +211,28 @@ export function createSimulator(opts: SimulatorOptions) {
     return acted;
   }
 
+  /**
+   * Articulator AI (docs/articulator.md section 3): when the last agent message used a term the customer would not follow, the API says so
+   * once and gives the customer's words. They are posted through the webhook like any other message, and the scripted lines wait for the explanation.
+   * Returns true when it acted.
+   */
+  async function articulatorReply(chatId: string, sc: ChatScenario): Promise<boolean> {
+    let turn: { action: string; text?: string };
+    try {
+      const res = await fetch(`${api}/v1/simulator/chats/${chatId}/articulator-turn`);
+      if (!res.ok) return false;
+      turn = (await res.json()) as typeof turn;
+    } catch {
+      return false;
+    }
+    if (turn.action !== "confused" || !turn.text) return false;
+    if (await heldQuiet(chatId)) return true;
+    const id = `sim-art-${chatId}-${Date.now().toString(36)}-${freeSeq++}`;
+    const post = await fetch(`${api}/v1/channels/whatsapp/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(whatsappPayload(sc, id, turn.text)) });
+    if (post.ok) log(`${sc.customer.fullName} · did not follow the last reply, said so`);
+    return true;
+  }
+
   /** Answer the chat's current step with the scripted lines not yet sent. The API says which step that is. */
   async function replyTo(chatId: string) {
     const sc = scenarios.find((s) => s.chatId === chatId);
@@ -223,6 +245,7 @@ export function createSimulator(opts: SimulatorOptions) {
       return;
     }
     if (await inquiryReply(chatId, sc)) return;
+    if (await articulatorReply(chatId, sc)) return;
     if (await freeTextOn()) return freeReply(chatId);
     const res = await fetch(`${api}/v1/chats/${chatId}/airis`);
     if (!res.ok) return;

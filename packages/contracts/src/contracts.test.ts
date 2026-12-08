@@ -383,3 +383,30 @@ describe("Existing schemas are unchanged in behaviour", () => {
     expect(c.DisplaySettingsUpdate.parse({ turnArrowsAnimated: false })).toEqual({ turnArrowsAnimated: false });
   });
 });
+
+describe("Articulator AI contracts (docs/articulator.md section 3)", () => {
+  it("defaults the new fields, so older shapes still parse", () => {
+    const msg = c.ChatMessage.parse({ id: "m", sender: "agent", text: "t", tag: null, sentAt: "x" });
+    expect(msg).toMatchObject({ readerVerdict: null, articulatorHint: null });
+    expect(c.CheckDraftResponse.parse({ chatId: "C", text: "t", check: { result: "passed" } }).articulator).toBeNull();
+    expect(c.SendMessage.parse({ text: "t" }).articulated).toBeUndefined();
+  });
+
+  it("accepts the five send styles and refuses another", () => {
+    for (const style of ["simpler", "warmer", "shorter", "bm", "explain"]) expect(c.SendMessage.safeParse({ text: "t", articulated: { style } }).success).toBe(true);
+    expect(c.SendMessage.safeParse({ text: "t", articulated: { style: "formal" } }).success).toBe(false);
+    expect(c.ArticulatorKeep.safeParse({ draftHash: "" }).success).toBe(false);
+  });
+
+  it("takes the confused turn and refuses an unknown action", () => {
+    expect(c.SimulatorArticulatorTurn.parse({ action: "confused", text: "huh" })).toEqual({ action: "confused", text: "huh" });
+    expect(c.SimulatorArticulatorTurn.safeParse({ action: "confused" }).success).toBe(false);
+    expect(c.SimulatorArticulatorTurn.parse({ action: "none" })).toEqual({ action: "none" });
+  });
+
+  it("holds the reader card shape", () => {
+    const ok = { name: "Mei Ling", words: { level: "everyday", label: "Everyday", advice: "No tech terms", lowered: null }, length: { label: "Short", advice: "One step at a time" }, mood: null, language: "English", fromMessages: 3, understood: { yes: 0, of: 0 } };
+    expect(c.ReaderProfile.safeParse(ok).success).toBe(true);
+    expect(c.ReaderProfile.safeParse({ ...ok, words: { ...ok.words, level: "expert" } }).success).toBe(false);
+  });
+});

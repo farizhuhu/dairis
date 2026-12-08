@@ -20,6 +20,20 @@ inquiryTopic: WiFi Drops
 # Presenter control "Customer Asks About Another Account (Demo)": the line the simulated customer sends. Same owner (same NRIC).
 anotherAccount:
   text: "Also, can you check my other line, 012-000 4411? The bill looks wrong."
+# Articulator AI (docs/articulator.md section 2). demoDraft is the presenter draft; versions are its canned suggestions;
+# confusion is the simulated customer's one reaction to an agent message that uses one of these terms.
+articulator:
+  reader: { words: everyday, language: English }
+  demoDraft: "The OLT shows high optical attenuation on your ONT at peak hours, so I’ve raised an FTTH fault and booked a field engineer for tomorrow, 10 am to 12 pm."
+  versions:
+    simpler: "Sorry about this, Mei Ling. Our test shows your fibre signal gets weak every evening, so restarting won’t help. I’ve booked a technician for tomorrow, 10 am to 12 pm."
+    warmer: "Sorry about this, Mei Ling. The OLT shows high optical attenuation on your ONT at peak hours, so I’ve raised an FTTH fault and booked a field engineer for tomorrow, 10 am to 12 pm."
+    shorter: "Your fibre signal drops every evening. A technician is booked for tomorrow, 10 am to 12 pm."
+    bm: "Maaf atas kesulitan ini, Mei Ling. Ujian kami menunjukkan isyarat fiber anda lemah setiap petang, jadi mulakan semula tidak akan membantu. Saya telah menempah juruteknik untuk esok, 10 pagi hingga 12 tengah hari."
+  confusion:
+    terms: [ONT, OLT, optical attenuation, FTTH]
+    reply: "Sorry, what is an ONT? I don’t understand."
+    explain: "Sorry, my mistake, Mei Ling. The ONT is the white fibre box where your internet comes in. Our test shows its signal gets weak every evening, so I’ve booked a technician for tomorrow, 10 am to 12 pm."
 needsVerify: false
 arrivesAt: 9:44
 closeLabel: Chat Closed · Case Open, Technician Booked

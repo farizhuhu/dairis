@@ -3,10 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { z } from "zod";
+import { ArticulatorFile, ScenarioArticulator, articulatorIssues } from "./articulator.js";
 import { detectException, isGreetingOnly, nameWords, wouldMerge, type ExceptionRule, type ReplyLists } from "./replyRules.js";
 
 export * from "./replyRules.js";
 export * from "./pricing.js";
+export * from "./articulator.js";
 
 /** Scenario content for the simulator, the seed and the tests. One source: packages/scenarios/data/*.yaml. */
 export const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
@@ -43,6 +45,8 @@ export const ChatScenario = z.object({
   inquiryTopic: z.string().min(1),
   /** The line the simulated customer sends for the presenter control Customer Asks About Another Account (Demo). */
   anotherAccount: z.object({ text: z.string().min(1) }).optional(),
+  /** Articulator AI (docs/articulator.md section 2): the reader, the presenter draft with its canned versions, and the simulated confusion. */
+  articulator: ScenarioArticulator.optional(),
   /** Agent Brief "Now" line per Gold Case scenario id this chat can be classified as. */
   briefTopics: z.record(z.string()).optional(),
   needsVerify: z.boolean(),
@@ -392,6 +396,13 @@ export function loadScenarios() {
   for (const p of waCost.periods) for (const q of p.pilotQueues ?? []) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: pilot queue "${q}" is unknown`);
   for (const q of Object.values(waCost.generator.conversations).flatMap((m) => Object.keys(m))) if (!queues.has(q)) throw new Error(`${WA_COST_STAFF_TEXT}: generator queue "${q}" is unknown`);
   const accounts = AccountsFile.parse(read("accounts.yaml"));
+  const articulator = ArticulatorFile.parse(read("articulator.yaml"));
+  const artIssues = articulatorIssues(chats, articulator);
+  for (const c of chats) for (const st of c.steps) {
+    const e = (st.airis as { emotion?: string } | undefined)?.emotion;
+    if (e && !articulator.moodAdvice[e]) artIssues.push(`${c.id}: emotion ${e} has no moodAdvice line`);
+  }
+  if (artIssues.length) throw new Error(`articulator: ${artIssues.join(" | ")}`);
   const gold = GoldFile.parse(read("gold-cases.yaml"));
   const known = new Set(gold.knowledgeArticles.map((k) => k.id));
   for (const t of accounts.topics) if (t.articleId && !known.has(t.articleId)) throw new Error(`accounts.yaml: topic "${t.name}" cites unknown article ${t.articleId}`);
@@ -412,5 +423,6 @@ export function loadScenarios() {
     metricsData: MetricsData.parse(read("metrics.yaml")),
     gold,
     accounts,
+    articulator,
   };
 }

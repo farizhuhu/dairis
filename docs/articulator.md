@@ -299,3 +299,23 @@ The verdicts live in `chats.state.articulator.verdicts` (message id to verdict),
   7. The card shows "Replies Understood 1 of 2".
   8. Quality and ROI shows the Articulator AI counts.
   9. Nothing leaves the machine, and the page throws no errors.
+
+## 8. API decisions
+
+Choices the API builder made where sections 1 to 4 left room. The web builder and the e2e spec should rely on these.
+
+- **Draft hash.** `articulator` in the check response also carries `draftHash` (a short hash of the draft with spaces, quote marks and case normalised). Keep Mine sends it back as `{ draftHash }`.
+- **Wording in YAML.** All words the API writes about a reader (pill labels, notes, hint and explain templates, the fallback name "the Customer", the tag "Adjusted by Articulator AI") are in a `copy:` block of `articulator.yaml`. `sorryWords` and `warmWords` there say when a draft already says sorry or opens warmly.
+- **Reader name.** A masked displayed name gives "the Customer". Nadia ("N•••• A.") and Priya ("P•••• N.") are masked in the seed, so their cards read "How the Customer Reads"; Mei Ling reads by name.
+- **Mood.** The mood row follows the chat's current emotion, which the scripted steps move (Mei Ling is Frustrated at the start, Neutral after "OK. It happens around 8 pm every night."). An emotion with no `moodAdvice` line (Disappointed, Happy) gives `mood: null`. The mood clause in a hard-words note appears only when the advice asks for a sorry or for reassurance.
+- **Lowering.** A level is lowered only when it changes. A second confusion at `very_simple` still gets its verdict and hint, but records no lowering and writes no `articulator.level_lowered`. `reader.words.lowered.at` is an ISO time.
+- **Lowered note quote.** State keeps the first 80 characters of the customer message. The note quotes only its first sentence, so it reads “Sorry, what is an ONT?” as in section 1.
+- **Verdict counts.** The "OK." in Mei Ling's step 2 reply is an understood phrase, so the agent message before it is Understood. After the full flow the footer reads 2 of 3 (the first reply and the explanation understood, the technical draft not), not 1 of 2.
+- **Where feedback runs.** In the engine's customer-message handler, for chats with an agent, on every customer message. Any customer message clears a pending confusion.
+- **Tag.** "Adjusted by Articulator AI" replaces "Passed by Airis" and "Sent After Hold". Exception ("Sent Separately") and merged ("N Replies Sent as 1") deliveries keep their own tags. The tag needs the `articulated` field in the send body and a text that matches an offered version or the latest Explain Simply text; it is ignored together with `useRewrite`. The `version_used` audit carries `{ style, draftHash }`, written when the send passes the Airis check (also when the reply is held).
+- **Recommended.** Only a style that has a version is recommended. A long draft with no `shorter` version (two sentences or fewer) falls back to `simpler`.
+- **Rules.** `simpler` also absorbs an article before the term ("the OLT" becomes "our fibre exchange"). `shorter` for a draft of two sentences or fewer removes the fillers only.
+- **Real provider.** The `articulate` model answer replaces the rule versions for drafts with no canned match. A failed or empty answer (confidence 0) falls back to the rules. Cached results are in `chats.state.articulator.cache`, keyed by analysis version and draft hash.
+- **State.** `chats.state.articulator` holds `offered`, `flagged`, `kept`, `adjusted`, `verdicts`, `hints`, `lowered`, `confused`, `pendingConfusion` and `cache`. Hashes and ids only, no draft text.
+- **Quality.** "Today" is the Malaysia day (UTC+8). `GET /v1/quality/articulator` returns `{ date, flagged, used, kept, understood, notUnderstood, explained }`.
+- **No reader.** `articulator` in the check response is null, and `reader` in the panel is null, for a chat with no scenario.

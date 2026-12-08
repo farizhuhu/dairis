@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
+import { ArticulatorStyle, CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis"] as const;
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis", "articulate"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -56,6 +56,9 @@ export type SuggestOut = z.infer<typeof SuggestOut>;
 /** LM1/LM2: the rolling summary of a chat, made once per customer message. */
 export const ContextAnalysisOut = z.object({ summary: z.string(), intent: z.string(), language: z.string() });
 export type ContextAnalysisOut = z.infer<typeof ContextAnalysisOut>;
+/** Articulator AI: versions of an agent draft written for how this customer reads. The real provider only; the Mock provider uses the rules. */
+export const ArticulateOut = z.object({ versions: z.array(z.object({ style: ArticulatorStyle, text: z.string() })) });
+export type ArticulateOut = z.infer<typeof ArticulateOut>;
 export const CaseCheckOut = CaseCheck.extend({ verdict: z.string(), tone: z.string() });
 export type CaseCheckOut = z.infer<typeof CaseCheckOut>;
 
