@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArticulatorFile, ScenarioArticulator, articulatorIssues, findAll, hasPhrase, AccountsFile, airisTextIssues, nextStepMissing, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
+import { ArticulateFile, ARTICULATE_LANGUAGES, articulateIssues, findText, scriptedAgentTexts, splitSentences, stripWrap, wrapTemplates, ArticulatorFile, ScenarioArticulator, articulatorIssues, findAll, hasPhrase, AccountsFile, airisTextIssues, nextStepMissing, ChatScenario, loadScenarios, reminderNameLeaks, RemindersFile, replyListsOf } from "./index";
 
 describe("scenarios", () => {
   const s = loadScenarios();
@@ -315,5 +315,55 @@ describe("next-step.yaml and the step nextStep (docs/next-step-audit-trail.md se
   it("labels every audit action with a decision, an outcome and a tone", () => {
     expect(Object.keys(s.auditTrail.actions)).toEqual(expect.arrayContaining(["chat.message_sent", "chat.next_step_flagged", "chat.field_revealed", "chat.closed"]));
     expect(s.auditTrail.actions["ai.call"]).toBeUndefined();
+  });
+});
+
+describe("articulate.yaml (docs/articulate-button.md section 2)", () => {
+  const s = loadScenarios();
+  const a = s.articulate;
+  const texts = [...scriptedAgentTexts(s.chats), ...s.kb.articles.map((k) => ({ where: `kb ${k.id}`, text: k.agentAnswer }))];
+
+  it("has three languages, three tones and three levels, each tone in all three languages", () => {
+    expect(a.languages.map((l) => [l.id, l.label])).toEqual([["en", "English"], ["bm", "Bahasa Malaysia"], ["zh", "Mandarin"]]);
+    expect(a.tones.map((t) => t.label)).toEqual(["Empathetic", "Supportive", "Assertive"]);
+    expect(a.levels.map((l) => l.label)).toEqual(["Non-Technical", "Everyday", "Technical"]);
+    for (const t of a.tones) for (const l of ARTICULATE_LANGUAGES) expect(t[l].open || t[l].close, `${t.id} ${l}`).toBeTruthy();
+  });
+
+  it("gives Bahasa Malaysia and Mandarin plain words for every glossary term", () => {
+    for (const g of s.articulator.glossary) expect(a.glossary[g.term], g.term).toMatchObject({ bm: expect.any(String), zh: expect.any(String) });
+  });
+
+  it("holds every scripted agent sentence and every Sutera Pay answer, so the offline demo translates them all", () => {
+    expect(texts.length).toBeGreaterThan(20);
+    expect(articulateIssues(a, s.articulator, texts)).toEqual([]);
+    const templates = wrapTemplates(a, s.articulator);
+    for (const t of texts) expect(findText(a, stripWrap(t.text, templates)), t.where).not.toBeNull();
+  });
+
+  it("makes Mei Ling's technical draft a line with every level", () => {
+    const line = a.lines.find((l) => l.technical.en === s.chats.find((c) => c.id === "mei-ling-wifi")!.articulator!.demoDraft);
+    expect(line?.everyday && line.very_simple).toBeTruthy();
+  });
+
+  it("reports a missing sentence, a missing glossary term and a sentence written twice", () => {
+    const fewer = ArticulateFile.parse({ ...structuredClone(a), sentences: a.sentences.filter((e) => e.en !== "I’m running a line check now.") });
+    expect(articulateIssues(fewer, s.articulator, texts).join(" | ")).toContain("is not in the phrase book");
+    const glossary = { ...a.glossary };
+    delete glossary.ONT;
+    expect(articulateIssues({ ...a, glossary }, s.articulator, texts)).toContain('glossary term "ONT" has no bm and zh plain words');
+    expect(() => ArticulateFile.parse({ ...structuredClone(a), sentences: [...a.sentences, a.sentences[0]] })).toThrow(/twice/);
+    expect(() => ArticulateFile.parse({ ...structuredClone(a), tones: a.tones.slice(0, 2) })).toThrow(/tones must be exactly/);
+  });
+
+  it("splits sentences in English and Mandarin, and strips tone lines with any name", () => {
+    expect(splitSentences("One. Two? Three!")).toEqual(["One.", "Two?", "Three!"]);
+    expect(splitSentences("RM 0.50 is the minimum. Done.")).toEqual(["RM 0.50 is the minimum.", "Done."]);
+    expect(splitSentences("您好。谢谢！好吗？")).toEqual(["您好。", "谢谢！", "好吗？"]);
+    const templates = wrapTemplates(a, s.articulator);
+    expect(stripWrap("I’m here to help, Aina. Your SIM is on its way. If anything is unclear, tell me and I’ll guide you step by step.", templates)).toBe("Your SIM is on its way.");
+    expect(stripWrap("Sorry about this, Mei Ling. Your SIM is on its way.", templates)).toBe("Your SIM is on its way.");
+    expect(stripWrap("Aina，我直接跟您说明：您的 SIM 卡在路上。", templates)).toBe("您的 SIM 卡在路上。");
+    expect(stripWrap("I’m here to help.", templates)).toBe("I’m here to help.");
   });
 });

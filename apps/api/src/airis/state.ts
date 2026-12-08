@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import type { ArticulatorHint, ArticulatorStyle, HeldReply, MessageCheck, ReaderVerdict } from "@dairis/contracts";
+import type { ArticulateOptions, ArticulatorHint, ArticulatorStyle, HeldReply, MessageCheck, ReaderVerdict } from "@dairis/contracts";
 import type { z } from "zod";
 import type { CaseCheckOut, HandoverOut } from "../ai/types.js";
 import type { Db } from "../context.js";
@@ -9,7 +9,7 @@ import type { Db } from "../context.js";
 /** Articulator AI (docs/articulator.md section 3). Hashes, ids and short rule outputs only; the draft text itself is never stored. */
 export interface ArticulatorState {
   /** The versions the draft check offered, last 10, by text hash. A send is recognised against them. */
-  offered: Array<{ hash: string; style: ArticulatorStyle }>;
+  offered: Array<{ hash: string; style: ArticulatorStyle | "articulate"; options?: ArticulateOptions }>;
   /** Hashes of drafts already flagged (audit once per draft). */
   flagged: string[];
   /** Hashes of drafts the agent kept as written. */
@@ -28,8 +28,10 @@ export interface ArticulatorState {
   pendingConfusion: { messageId: string } | null;
   /** The real provider's versions by "analysisVersion:hash" (like checkCache). */
   cache: Record<string, Array<{ style: ArticulatorStyle; text: string }>>;
+  /** Articulate (docs/articulate-button.md section 4): the real provider's rewrites by "draftHash:language:tone:level", last 20. */
+  custom: Record<string, string>;
 }
-export const emptyArticulator = (): ArticulatorState => ({ offered: [], flagged: [], kept: [], adjusted: [], verdicts: {}, hints: {}, lowered: [], confused: false, pendingConfusion: null, cache: {} });
+export const emptyArticulator = (): ArticulatorState => ({ offered: [], flagged: [], kept: [], adjusted: [], verdicts: {}, hints: {}, lowered: [], confused: false, pendingConfusion: null, cache: {}, custom: {} });
 
 export interface ChatState {
   /** Customer replies received for the current step. */

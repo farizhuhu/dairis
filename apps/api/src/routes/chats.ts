@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_TODAY, schema } from "@dairis/db";
-import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ChatAuditTrail, NextStepDetails, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse, SetWaiting, SetWaitingResponse } from "@dairis/contracts";
+import { AccountSearch, AccountSearchResponse, AddInquiry, SelectInquiry, AdviseDraftResponse, AirisPanel, ChatAuditTrail, NextStepDetails, ArticulateRequest, ArticulateResponse, ArticulatorKeep, ArticulatorKeepResponse, HoldCancelResponse, HoldSendResponse, CheckDraft, CheckDraftResponse, ChatAction, ChatActionResponse, ChatDetail, AssistGoldCase, ConfirmPlaybookItem, ConfirmPlaybookResponse, ChatList, KnowledgeArticle, PlaybookRun, CloseChat, CloseChatResponse, Intervention, Journey, OpenCase, OpenCaseResponse, RevealField as RevealFieldBody, RevealResponse, SendMessage, SendMessageResponse, SetWaiting, SetWaitingResponse } from "@dairis/contracts";
 import { ticketStatusOf } from "../airis/cases.js";
 import { caseCheckFromScenario } from "../airis/caseCheck.js";
 import { HttpError, type AppContext } from "../context.js";
@@ -76,6 +76,16 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
 
   /** The chat's Audit Trail: Airis decisions read from audit_events, newest first. Read-only; writes no audit row. */
   app.get<{ Params: { id: string } }>("/v1/chats/:id/audit", async (req) => ChatAuditTrail.parse(chatAuditTrail(ctx, mustChat(req.params.id).id)));
+
+  /**
+   * Articulate (docs/articulate-button.md section 4): the draft rewritten in the chosen language, tone and level, by the chat's own
+   * provider, or by the offline rules with the Mock provider. Audited articulator.articulated. 409 for a chat with no agent or one that has ended.
+   */
+  app.post<{ Params: { id: string } }>("/v1/chats/:id/articulator/articulate", async (req) => {
+    const body = parseInput(ArticulateRequest, req.body);
+    const chat = mustChat(req.params.id);
+    return ArticulateResponse.parse(await ctx.engine.articulate(chat.id, body, chat.agentId ?? "unassigned"));
+  });
 
   /** Keep Mine: the agent kept the draft as written. Audited articulator.version_kept. */
   app.post<{ Params: { id: string } }>("/v1/chats/:id/articulator/keep", async (req) => {

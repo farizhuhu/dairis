@@ -20,5 +20,6 @@ export function articulatorQuality(ctx: AppContext, now: Date = new Date()): Art
     understood: count("articulator.reply_understood"),
     notUnderstood: count("articulator.reply_not_understood"),
     explained,
+    articulated: count("articulator.articulated"),
   });
 }

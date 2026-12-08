@@ -1,0 +1,334 @@
+# Articulate: rewrite a reply on demand (docs/articulate-button.md section 2). Simulated content only. Edit here, not in code.
+# The offline rules (Mock provider, Wi-Fi off) read every word from this file. The real provider gets the guide lines.
+# Mandarin is Simplified Chinese as written in Malaysia. Customer names stay as written.
+
+languages:
+  - id: en
+    label: English
+    model: English
+    # The reader's language (the handover "Language:" line) is matched against these, case-blind.
+    names: [English]
+    markers: []
+  - id: bm
+    label: Bahasa Malaysia
+    model: Bahasa Malaysia
+    names: [Bahasa Malaysia, Bahasa Melayu, Malay, BM]
+    # Two or more of these (whole words) make a draft Bahasa Malaysia.
+    markers: [saya, anda, untuk, tidak, akan, dengan, kami, ini, itu, sudah, telah, boleh, esok, jadi, sila, terima kasih, maaf, dalam, kepada, yang, sedang, apabila, jika]
+  - id: zh
+    label: Mandarin
+    model: Mandarin in Simplified Chinese, as written in Malaysia
+    names: [Mandarin, Chinese, 中文, 华语]
+    # Mandarin is found by its Han characters.
+    markers: []
+
+# {name} is the reader name. A masked reader has no name: the rules drop it with its comma.
+tones:
+  - id: empathetic
+    label: Empathetic
+    hint: "says sorry first and shows {name} you understand"
+    guide: "Open with a sincere apology and acknowledge how the customer feels, then give the facts. Warm, never dramatic."
+    en: { open: "I’m really sorry about this, {name}.", close: "I understand how frustrating this has been." }
+    bm: { open: "Saya benar-benar minta maaf atas perkara ini, {name}.", close: "Saya faham betapa mengecewakannya keadaan ini." }
+    zh: { open: "{name}，真的很抱歉给您带来不便。", close: "我明白这件事让您很困扰。" }
+  - id: supportive
+    label: Supportive
+    hint: "offers help and guides {name} step by step"
+    guide: "Reassure the customer, offer help and make the next step easy to follow."
+    en: { open: "I’m here to help, {name}.", close: "If anything is unclear, tell me and I’ll guide you step by step." }
+    bm: { open: "Saya sedia membantu, {name}.", close: "Jika ada yang kurang jelas, beritahu saya dan saya akan bimbing anda langkah demi langkah." }
+    zh: { open: "{name}，我在这里帮您。", close: "如果有任何不清楚的地方，请告诉我，我会一步一步带您完成。" }
+  - id: assertive
+    label: Assertive
+    hint: "clear and direct, with no hedging"
+    guide: "Be clear, confident and direct: state the facts and the next step plainly, with no hedging, while staying polite and respectful."
+    en: { open: "To be clear, {name}:", close: "" }
+    bm: { open: "Biar saya jelaskan, {name}:", close: "" }
+    zh: { open: "{name}，我直接跟您说明：", close: "" }
+    # Words that soften a statement. Assertive removes them (whole words).
+    hedges:
+      en: [I think, I believe, I guess, maybe, perhaps, hopefully, possibly, kindly, just]
+      bm: [saya rasa, saya fikir, rasanya, barangkali]
+      zh: [也许, 大概, 我觉得]
+
+levels:
+  - id: very_simple
+    label: Non-Technical
+    hint: "plain words only, short sentences"
+    guide: "No technical terms at all: use the plain words given. Short sentences, one idea each."
+  - id: everyday
+    label: Everyday
+    hint: "each tech word explained in brackets"
+    guide: "Plain, everyday words. When a technical term must stay, explain it once in brackets."
+  - id: technical
+    label: Technical
+    hint: "tech terms kept as written"
+    guide: "Technical terms are fine: keep them as written."
+
+# The first tone by the chat's emotion; default covers every other emotion.
+toneForMood:
+  Angry: empathetic
+  Frustrated: empathetic
+  Disappointed: empathetic
+  Concerned: supportive
+  default: supportive
+
+# The first level by the reader's level (articulator.yaml levels).
+levelForReader:
+  very_simple: very_simple
+  everyday: everyday
+  technical: technical
+
+# Bahasa Malaysia and Mandarin plain words for every term in articulator.yaml's glossary (the English plain words stay there).
+glossary:
+  ONT: { bm: kotak fiber putih, zh: 白色光纤盒 }
+  OLT: { bm: pusat fiber kami, zh: 我们的光纤机房 }
+  optical attenuation: { bm: isyarat fiber yang lemah, zh: 光纤信号变弱 }
+  FTTH: { bm: fiber, zh: 光纤 }
+  field engineer: { bm: juruteknik, zh: 技术人员 }
+  PPPoE: { bm: log masuk internet anda, zh: 您的上网登录 }
+  SSID: { bm: nama WiFi, zh: WiFi 名称 }
+  5 GHz: { bm: nama WiFi yang berakhir dengan -5G, zh: 以 -5G 结尾的 WiFi 名称 }
+  APN: { bm: tetapan internet telefon anda, zh: 手机的上网设置 }
+  Mbps: { bm: kelajuan internet, zh: 网速 }
+  latency: { bm: kelewatan, zh: 延迟 }
+  throttled: { bm: diperlahankan, zh: 被限速 }
+  FUP: { bm: had penggunaan wajar, zh: 合理使用上限 }
+  MNP: { bm: pemindahan nombor, zh: 携号转网 }
+  MSISDN: { bm: nombor telefon bimbit anda, zh: 您的手机号码 }
+  PLMN: { bm: rangkaian rakan kongsi, zh: 合作网络 }
+  firmware: { bm: perisian kotak, zh: 设备软件 }
+  DNS: { bm: tetapan alamat internet, zh: 网址设置 }
+  provisioning: { bm: penyediaan, zh: 开通设置 }
+  port-out: { bm: memindahkan nombor anda keluar, zh: 把号码转出 }
+
+# A text that already says sorry gets no second sorry from Empathetic.
+sorryWords:
+  en: [sorry, apologise, apologize]
+  bm: [maaf]
+  zh: [抱歉, 对不起, 道歉]
+
+# A reply whose first sentence opens with one of these keeps that greeting first: the tone's opening line goes after it.
+greetings:
+  en: [Hi, Hello, Good morning, Good afternoon, Good evening]
+  bm: [Hai, Helo, Selamat pagi, Selamat petang]
+  zh: [您好, 你好]
+
+# Openers removed before a text is looked up (besides the tone lines above and articulator.yaml's warmOpeners), with {name}.
+alsoStrip:
+  bm: ["Maaf atas kesulitan ini, {name}."]
+
+# Whole texts with a version per level. The levels here are written by hand, so the level rule never runs on them.
+# A line with only technical uses it at every level.
+lines:
+  - id: mei-ling-technical-draft
+    technical:
+      en: "The OLT shows high optical attenuation on your ONT at peak hours, so I’ve raised an FTTH fault and booked a field engineer for tomorrow, 10 am to 12 pm."
+      bm: "OLT menunjukkan optical attenuation yang tinggi pada ONT anda pada waktu puncak, jadi saya telah membuka laporan kerosakan FTTH dan menempah field engineer untuk esok, 10 pagi hingga 12 tengah hari."
+      zh: "OLT 显示您的 ONT 在高峰时段 optical attenuation 偏高，所以我已经提交了 FTTH 故障单，并预约了 field engineer 明天上午10点到中午12点上门。"
+    everyday:
+      en: "Our test shows a weak signal on your ONT (the white fibre box) every evening, so restarting won’t help. I’ve raised a fibre fault and booked a technician for tomorrow, 10 am to 12 pm."
+      bm: "Ujian kami menunjukkan isyarat yang lemah pada ONT (kotak fiber putih) anda setiap petang, jadi memulakan semula tidak akan membantu. Saya telah membuka laporan kerosakan fiber dan menempah juruteknik untuk esok, 10 pagi hingga 12 tengah hari."
+      zh: "我们的检测显示，您的 ONT（白色光纤盒）每天傍晚信号都会变弱，所以重启也没有用。我已经提交了光纤故障单，并为您预约了技术人员，明天上午10点到中午12点上门。"
+    very_simple:
+      en: "Our test shows your fibre signal gets weak every evening, so restarting won’t help. I’ve booked a technician for tomorrow, 10 am to 12 pm."
+      bm: "Ujian kami menunjukkan isyarat fiber anda lemah setiap petang, jadi mulakan semula tidak akan membantu. Saya telah menempah juruteknik untuk esok, 10 pagi hingga 12 tengah hari."
+      zh: "我们的检测显示，您的光纤信号每天傍晚都会变弱，所以重启也没有用。我已经为您预约了技术人员，明天上午10点到中午12点上门。"
+  - id: mei-ling-explain
+    technical:
+      en: "Sorry, my mistake, Mei Ling. The ONT is the white fibre box where your internet comes in. Our test shows its signal gets weak every evening, so I’ve booked a technician for tomorrow, 10 am to 12 pm."
+      bm: "Maaf, salah saya, Mei Ling. ONT ialah kotak fiber putih tempat internet anda masuk ke rumah. Ujian kami menunjukkan isyaratnya lemah setiap petang, jadi saya telah menempah juruteknik untuk esok, 10 pagi hingga 12 tengah hari."
+      zh: "Mei Ling，抱歉，是我没说清楚。ONT 就是您家里接入网络的那个白色光纤盒。我们的检测显示它的信号每天傍晚都会变弱，所以我已经为您预约了技术人员，明天上午10点到中午12点上门。"
+
+# The phrase book: one sentence each. Every scripted agent sentence in the Simulator scenarios and every agentAnswer sentence in
+# kb-sutera-pay.yaml is here, so the offline demo can translate them. Looked up in any of the three languages.
+sentences:
+  # Kirana Mobile (Simulator)
+  - en: "You won’t need to repeat anything, Mei Ling."
+    bm: "Anda tidak perlu mengulang apa-apa, Mei Ling."
+    zh: "Mei Ling，您不需要再重复说明任何事情。"
+  - en: "I have your chat, your email and the earlier ticket."
+    bm: "Saya sudah ada rekod sembang, e-mel dan tiket anda yang terdahulu."
+    zh: "我已经有您的聊天记录、电邮和之前的工单。"
+  - en: "I’m running a line check now."
+    bm: "Saya sedang menjalankan semakan talian sekarang."
+    zh: "我现在就为您检查线路。"
+  - en: "The line check shows the signal dipping every evening, so a restart won’t fix it."
+    bm: "Semakan talian menunjukkan isyarat menurun setiap petang, jadi memulakan semula tidak akan menyelesaikan masalah ini."
+    zh: "线路检查显示信号每天傍晚都会下降，所以重启解决不了问题。"
+  - en: "I’ve booked a technician for tomorrow, 10 am to 12 pm."
+    bm: "Saya telah menempah juruteknik untuk esok, 10 pagi hingga 12 tengah hari."
+    zh: "我已经为您预约了技术人员，明天上午10点到中午12点上门。"
+  - en: "Your fibre signal drops every evening."
+    bm: "Isyarat fiber anda menurun setiap petang."
+    zh: "您的光纤信号每天傍晚都会下降。"
+  - en: "A technician is booked for tomorrow, 10 am to 12 pm."
+    bm: "Juruteknik telah ditempah untuk esok, 10 pagi hingga 12 tengah hari."
+    zh: "技术人员已预约在明天上午10点到中午12点上门。"
+  - en: "Thanks, Nadia, you’re verified."
+    bm: "Terima kasih, Nadia, identiti anda telah disahkan."
+    zh: "谢谢，Nadia，您的身份已经验证。"
+  - en: "I can add Asia Roam for your Tokyo trip."
+    bm: "Saya boleh tambah Asia Roam untuk perjalanan anda ke Tokyo."
+    zh: "我可以为您的东京之旅加上 Asia Roam。"
+  - en: "I guarantee you won’t pay anything extra."
+    bm: "Saya jamin anda tidak akan membayar apa-apa caj tambahan."
+    zh: "我保证您不需要支付任何额外费用。"
+  - en: "Asia Roam is RM 38 for 7 days with 5 GB of data."
+    bm: "Asia Roam berharga RM 38 untuk 7 hari dengan data 5 GB."
+    zh: "Asia Roam 的价格是 RM 38，可用 7 天，包含 5 GB 数据。"
+  - en: "You’re only charged once it starts."
+    bm: "Anda hanya akan dicaj apabila pelan itu bermula."
+    zh: "只有在开始使用后才会收费。"
+  - en: "Your SIM was dispatched on 3 Dec and is with the courier."
+    bm: "SIM anda telah dihantar pada 3 Dis dan kini berada dengan kurier."
+    zh: "您的 SIM 卡已于 12 月 3 日寄出，目前在快递员手上。"
+  - en: "I’m sending you the tracking link now."
+    bm: "Saya sedang menghantar pautan penjejakan kepada anda sekarang."
+    zh: "我现在就把追踪链接发给您。"
+  - en: "Postpaid 89 gives you 80 GB instead of 40 GB, plus 5 GB of roaming data each month."
+    bm: "Postpaid 89 memberi anda 80 GB berbanding 40 GB, serta 5 GB data perayauan setiap bulan."
+    zh: "Postpaid 89 每月提供 80 GB 数据（原本是 40 GB），另加 5 GB 漫游数据。"
+  - en: "It costs RM 20 more a month."
+    bm: "Harganya RM 20 lebih setiap bulan."
+    zh: "每月多付 RM 20。"
+  # Sutera Pay (Live): the agentAnswer of every article in kb-sutera-pay.yaml
+  - en: "Hi, thanks for your patience."
+    bm: "Hai, terima kasih atas kesabaran anda."
+    zh: "您好，感谢您的耐心等待。"
+  - en: "A Basic wallet has a limit of RM 200 and no transfers."
+    bm: "Dompet Basic mempunyai had RM 200 dan tidak boleh membuat pemindahan."
+    zh: "Basic 钱包的限额是 RM 200，并且不能转账。"
+  - en: "To raise it, verify your wallet in the app with a photo of your MyKad and a selfie."
+    bm: "Untuk menaikkannya, sahkan dompet anda dalam aplikasi dengan foto MyKad dan swafoto."
+    zh: "要提高限额，请在应用程序里用 MyKad 照片和自拍验证您的钱包。"
+  - en: "A Verified wallet has a limit of RM 5,000 with DuitNow transfers on, and the upgrade usually takes 10 minutes."
+    bm: "Dompet Verified mempunyai had RM 5,000 dengan pemindahan DuitNow diaktifkan, dan naik taraf biasanya mengambil masa 10 minit."
+    zh: "Verified 钱包的限额是 RM 5,000，可以使用 DuitNow 转账，升级通常需要 10 分钟。"
+  - en: "If it fails 3 times, I can raise a manual review, which takes 2 working days."
+    bm: "Jika gagal 3 kali, saya boleh membuka semakan manual, yang mengambil masa 2 hari bekerja."
+    zh: "如果失败 3 次，我可以为您申请人工审核，需要 2 个工作日。"
+  - en: "Hi, I am sorry about the failed reload."
+    bm: "Hai, saya minta maaf atas tambah nilai yang gagal."
+    zh: "您好，充值失败的事，我很抱歉。"
+  - en: "When a failed reload has been charged to your bank account, it reverses by itself within 3 working days."
+    bm: "Apabila tambah nilai yang gagal telah dicaj ke akaun bank anda, ia akan dipulangkan secara automatik dalam masa 3 hari bekerja."
+    zh: "如果充值失败但银行账户已被扣款，款项会在 3 个工作日内自动退回。"
+  - en: "If it has not reversed after that, I raise a Reload Investigation and the refund comes within 7 working days."
+    bm: "Jika masih belum dipulangkan selepas itu, saya akan membuka Siasatan Tambah Nilai dan bayaran balik akan diterima dalam masa 7 hari bekerja."
+    zh: "如果之后仍未退回，我会提交充值调查，退款会在 7 个工作日内到账。"
+  - en: "For next time, FPX and debit card reloads are free, and a credit card reload costs 1 percent, with a minimum of RM 0.50."
+    bm: "Untuk lain kali, tambah nilai melalui FPX dan kad debit adalah percuma, manakala tambah nilai kad kredit dikenakan 1 peratus, minimum RM 0.50."
+    zh: "下次提醒您，用 FPX 和借记卡充值是免费的，用信用卡充值收取 1%，最低 RM 0.50。"
+  - en: "Hi, thanks for waiting."
+    bm: "Hai, terima kasih kerana menunggu."
+    zh: "您好，谢谢您的等待。"
+  - en: "DuitNow transfers are normally instant."
+    bm: "Pemindahan DuitNow biasanya diterima serta-merta."
+    zh: "DuitNow 转账通常是即时到账的。"
+  - en: "When one stays pending for more than 30 minutes, I check its status for you."
+    bm: "Jika ia masih belum selesai selepas lebih daripada 30 minit, saya akan menyemak statusnya untuk anda."
+    zh: "如果转账处理中超过 30 分钟，我会为您查询状态。"
+  - en: "The money either arrives at the recipient or returns to your wallet within 1 working day."
+    bm: "Wang itu sama ada akan sampai kepada penerima atau dipulangkan ke dompet anda dalam masa 1 hari bekerja."
+    zh: "这笔钱会在 1 个工作日内到达收款人，或者退回您的钱包。"
+  - en: "I will check the transfer now."
+    bm: "Saya akan menyemak pemindahan itu sekarang."
+    zh: "我现在就为您查看这笔转账。"
+  - en: "Hi, I am sorry this happened."
+    bm: "Hai, saya minta maaf atas apa yang berlaku."
+    zh: "您好，发生这样的事，我很抱歉。"
+  - en: "I am freezing your wallet right now so nothing else can leave it."
+    bm: "Saya sedang membekukan dompet anda sekarang supaya tiada wang lain boleh keluar."
+    zh: "我现在就冻结您的钱包，确保不会再有钱被转出。"
+  - en: "Please file a dispute for the payment in the app."
+    bm: "Sila buat pertikaian untuk pembayaran itu dalam aplikasi."
+    zh: "请在应用程序里为这笔付款提出争议。"
+  - en: "The investigation finishes within 14 working days."
+    bm: "Siasatan akan selesai dalam masa 14 hari bekerja."
+    zh: "调查会在 14 个工作日内完成。"
+  - en: "Sutera Pay never asks for your PIN or an OTP, so please do not share them with anyone."
+    bm: "Sutera Pay tidak pernah meminta PIN atau OTP anda, jadi jangan kongsikannya dengan sesiapa."
+    zh: "Sutera Pay 绝不会向您索取 PIN 或 OTP，请不要告诉任何人。"
+  - en: "Hi, I am very sorry this happened."
+    bm: "Hai, saya benar-benar minta maaf atas apa yang berlaku."
+    zh: "您好，发生这样的事，我真的很抱歉。"
+  - en: "I am freezing your wallet now."
+    bm: "Saya sedang membekukan dompet anda sekarang."
+    zh: "我现在就冻结您的钱包。"
+  - en: "Please call 997, the National Scam Response Centre, as soon as you can, and make a police report."
+    bm: "Sila hubungi 997, Pusat Respons Scam Kebangsaan, secepat mungkin, dan buat laporan polis."
+    zh: "请尽快拨打 997 联系国家诈骗应对中心，并报警备案。"
+  - en: "I cannot promise the money will come back, but acting quickly gives you the best chance."
+    bm: "Saya tidak dapat berjanji wang itu akan dikembalikan, tetapi bertindak segera memberi anda peluang terbaik."
+    zh: "我无法保证钱一定能追回，但尽快行动能给您最大的机会。"
+  - en: "Hi, thanks for getting in touch."
+    bm: "Hai, terima kasih kerana menghubungi kami."
+    zh: "您好，谢谢您联系我们。"
+  - en: "PayLater instalments are due on the 5th of each month, and a missed instalment has a late fee of RM 10."
+    bm: "Ansuran PayLater perlu dibayar pada 5 haribulan setiap bulan, dan ansuran yang terlepas dikenakan caj lewat RM 10."
+    zh: "PayLater 分期付款在每月 5 号到期，错过一期会收取 RM 10 的逾期费。"
+  - en: "I will look at your account now."
+    bm: "Saya akan menyemak akaun anda sekarang."
+    zh: "我现在就查看您的账户。"
+  - en: "Hi, thanks for explaining."
+    bm: "Hai, terima kasih kerana menerangkan."
+    zh: "您好，谢谢您的说明。"
+  - en: "I will check your account first."
+    bm: "Saya akan menyemak akaun anda dahulu."
+    zh: "我会先查看您的账户。"
+  - en: "A goodwill waiver can be granted once per 12 months when the account is in good standing and this is your first such request in that time."
+    bm: "Pengecualian ihsan boleh diberikan sekali dalam 12 bulan jika akaun anda dalam keadaan baik dan ini permintaan pertama anda dalam tempoh itu."
+    zh: "如果账户状况良好，而且这是您 12 个月内第一次提出此类申请，可以给予一次善意豁免。"
+  - en: "I will let you know the result as soon as I have checked, and I will record the reason."
+    bm: "Saya akan maklumkan keputusannya sebaik sahaja saya selesai menyemak, dan saya akan merekodkan sebabnya."
+    zh: "我查好后会马上告诉您结果，并记录原因。"
+  - en: "Hi, I understand how stressful a suspended wallet is."
+    bm: "Hai, saya faham betapa tertekannya apabila dompet digantung."
+    zh: "您好，我明白钱包被暂停会让人很焦虑。"
+  - en: "You can appeal through the in-app form, and an appeal is reviewed within 5 working days."
+    bm: "Anda boleh membuat rayuan melalui borang dalam aplikasi, dan rayuan akan disemak dalam masa 5 hari bekerja."
+    zh: "您可以通过应用程序内的表格提出申诉，申诉会在 5 个工作日内审核。"
+  - en: "A refund from a merchant reaches your wallet in 3 to 7 working days."
+    bm: "Bayaran balik daripada peniaga akan masuk ke dompet anda dalam masa 3 hingga 7 hari bekerja."
+    zh: "商家的退款会在 3 到 7 个工作日内退回您的钱包。"
+  - en: "If it has not arrived, a dispute can be raised within 30 days of the payment."
+    bm: "Jika belum diterima, pertikaian boleh dibuat dalam masa 30 hari dari tarikh pembayaran."
+    zh: "如果还没收到，可以在付款后 30 天内提出争议。"
+  - en: "Hi, thanks for asking."
+    bm: "Hai, terima kasih kerana bertanya."
+    zh: "您好，谢谢您的询问。"
+  - en: "Cashback is credited within 7 days of the payment, and it expires after 90 days."
+    bm: "Pulangan tunai dikreditkan dalam masa 7 hari selepas pembayaran, dan ia luput selepas 90 hari."
+    zh: "现金回扣会在付款后 7 天内存入，并在 90 天后过期。"
+  - en: "Hi, thanks for letting me know."
+    bm: "Hai, terima kasih kerana memaklumkan saya."
+    zh: "您好，谢谢您告诉我。"
+  - en: "A wallet works on one device at a time, so a new phone needs eKYC again, with a photo of your MyKad and a selfie."
+    bm: "Dompet hanya boleh digunakan pada satu peranti pada satu masa, jadi telefon baharu perlu melalui eKYC semula dengan foto MyKad dan swafoto."
+    zh: "钱包一次只能在一台设备上使用，所以换新手机需要重新进行 eKYC，提供 MyKad 照片和自拍。"
+  - en: "After the change, transfers are held for 24 hours."
+    bm: "Selepas pertukaran, pemindahan akan ditahan selama 24 jam."
+    zh: "更换设备后，转账会暂停 24 小时。"
+  - en: "I can guide you through it now."
+    bm: "Saya boleh bimbing anda melaluinya sekarang."
+    zh: "我现在可以一步步带您完成。"
+  - en: "Hi, I can help with that."
+    bm: "Hai, saya boleh bantu dengan perkara itu."
+    zh: "您好，这个我可以帮您。"
+  - en: "You can withdraw your balance to your own bank account once a month for free."
+    bm: "Anda boleh mengeluarkan baki ke akaun bank anda sendiri sekali sebulan secara percuma."
+    zh: "您每个月可以免费把余额提取到自己的银行账户一次。"
+  - en: "I want to help you, and I need our conversation to stay respectful so we can sort this out together."
+    bm: "Saya mahu membantu anda, dan perbualan kita perlu kekal hormat supaya kita boleh selesaikan perkara ini bersama."
+    zh: "我很想帮您，也希望我们的对话保持互相尊重，这样我们才能一起解决问题。"
+  - en: "This is a reminder."
+    bm: "Ini adalah peringatan."
+    zh: "这是一个提醒。"
+
+# Every sentence the panel shows. {name} is the reader name.
+copy:
+  title: "Rewrite this reply for {name}."
+  label: "{language} · {tone} · {level}"
+  hint: "{tone}: {toneHint}. {level}: {levelHint}."
+  offline: "Offline mode translates the demo lines only. Turn on the AI model to translate any message."

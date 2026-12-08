@@ -9,7 +9,10 @@ import type { AppEnv } from "./context.js";
 import { SYSTEM_PROMPTS } from "./ai/prompts.js";
 import { systemPromptFor } from "./ai/prompts.js";
 import type { AirisModel, AirisRunResult, AirisTask } from "./ai/types.js";
-import type { Models } from "./ai/service.js";
+import { createLiveModels, type Models } from "./ai/service.js";
+import { loadScenarios } from "@dairis/scenarios";
+import { articlesForChat } from "./live/enrich.js";
+import { livePersonaScenarios } from "./live/world.js";
 import { BUDGET_NOTICE, startOfDayKl } from "./live/arrivals.js";
 import { freshDb, PHONES, waPayload } from "./testing.js";
 
@@ -565,6 +568,30 @@ describe("the Mock provider as the customer", () => {
     await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
     expect((await post("/v1/simulator/customer-turn", { chatId: a.chatId })).statusCode).toBe(200);
     expect((await post("/v1/simulator/customer-turn", { chatId: await telcoChat() })).statusCode).toBe(409);
+  });
+
+  it("offers the top article's answer when the model gives no usable suggested reply, and audits the fallback", async () => {
+    const scen = loadScenarios();
+    const real = createLiveModels(BASE_ENV, livePersonaScenarios(scen), scen.live);
+    // A provider whose suggest_reply comes back empty, as a failed or timed-out real call does.
+    const empty = (m: AirisModel): AirisModel => ({
+      provider: m.provider,
+      model: m.model,
+      run: (async (task: AirisTask, input: unknown, schema: z.ZodTypeAny) => {
+        const r = await m.run(task, input, schema);
+        return task === "suggest_reply" ? { ...r, output: { reply: "" } } : r;
+      }) as AirisModel["run"],
+    });
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" }, { primary: empty(real.primary), reference: empty(real.reference) });
+    const live = await liveToken();
+    await goAvailable(live);
+    const a = LiveNextResponse.parse(await app.ctx.live.next());
+    await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+    const chat = app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, a.chatId)).get()!;
+    const top = articlesForChat(app.ctx, chat, 1)[0];
+    expect(top.agentAnswer.length).toBeGreaterThan(10);
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().suggestedReply).toBe(top.agentAnswer.trim());
+    expect(auditRows("airis.suggestion_fallback").map((r) => JSON.parse(r.payload ?? "{}"))).toEqual([{ step: 0, world: "ewallet", source: "article" }]);
   });
 
   it("keeps the Live customer who waits for a free slot warm, and the AI customer does not answer it", async () => {

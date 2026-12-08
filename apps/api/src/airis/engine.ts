@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { articlesForChat } from "../live/enrich.js";
 import { schema } from "@dairis/db";
-import { AccountSearchResponse, CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, SetWaitingResponse, type AirisPanel, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
+import { AccountSearchResponse, CheckDraftResponse, OpenCaseResponse, Emotion, RevealResponse, SendMessageResponse, SetWaitingResponse, type AirisPanel, type ArticulateRequest, type CloseChat, type DraftAdvisories, type RevealField } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
 import { AbuseOut, CaseCheckOut, ContextAnalysisOut, EmotionOut, HandoverOut, SuggestOut } from "../ai/types.js";
 import { writeAudit } from "../audit/index.js";
@@ -15,7 +16,7 @@ import { buildPanel, scenarioOf } from "./panel.js";
 import { isLiveScenarioId } from "../live/world.js";
 import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
 import { patchArticulator, patchState, stateOf } from "./state.js";
-import { articulatorCheck, keepDraft, matchArticulated, recordFeedback } from "../articulator/service.js";
+import { articulateDraft, articulatorCheck, keepDraft, matchArticulated, offeredFor, recordFeedback } from "../articulator/service.js";
 import { draftHash } from "../articulator/rules.js";
 import { findAll } from "@dairis/scenarios";
 import { classify, playbookKey, playbookRun } from "../gold/brief.js";
@@ -222,7 +223,14 @@ export class Engine {
     const emo = await this.ctx.ai.run("emotion", chatInput(this.ctx, chat, input), EmotionOut, cm);
     const step = sc.steps[chat.step];
     let suggestion: string | null = null;
-    if (typeof airisOf(step).sug === "string") suggestion = (await this.ctx.ai.run("suggest_reply", chatInput(this.ctx, chat, input), SuggestOut, cm)).output.reply;
+    if (typeof airisOf(step).sug === "string") {
+      suggestion = (await this.ctx.ai.run("suggest_reply", chatInput(this.ctx, chat, input), SuggestOut, cm)).output.reply.trim() || null;
+      // A model call that failed, timed out or gave nothing usable returns an empty reply: offer the approved one instead of no card.
+      if (!suggestion) {
+        suggestion = (sc.world === "ewallet" ? articlesForChat(this.ctx, chat, 1)[0]?.agentAnswer : String(airisOf(step).sug || step.agentDraft || ""))?.trim() || null;
+        this.audit(AIRIS, "airis.suggestion_fallback", chatId, { step: chat.step, world: sc.world ?? "telco", source: suggestion ? (sc.world === "ewallet" ? "article" : "script") : "none" });
+      }
+    }
     // Live (ewallet) chats have no Pulse Check greeting: the customer has already written, so the chat is Active.
     const section = sc.world !== "ewallet" && (chat.step === 0 || (chat.step === 1 && stateOf(this.chat(chatId)!).replies < expectedReplies(sc, 1))) ? "pulse" : "active";
     this.ctx.db.update(schema.chats).set({ emotion: emo.output.emotion, section }).where(eq(schema.chats.id, chatId)).run();
@@ -587,7 +595,8 @@ export class Engine {
       const style = body.articulated && !useRewrite ? matchArticulated(chat, text) : null;
       if (style) {
         patchArticulator(this.ctx.db, chatId, (a) => ({ adjusted: [...a.adjusted, draftHash(text)].slice(-20) }));
-        this.audit(actor, "articulator.version_used", chatId, { style, draftHash: draftHash(text) });
+        const options = style === "articulate" ? offeredFor(chat, text)?.options : undefined;
+        this.audit(actor, "articulator.version_used", chatId, { style, draftHash: draftHash(text), ...(options ?? {}) });
       }
       if (!rc) {
         // Queue off: the reply goes out at once.
@@ -842,6 +851,11 @@ export class Engine {
       this.audit(actor, "chat.next_step_details_retrieved", chatId, { source: details.source, ruleVersion: this.ctx.scenarios.nextStep.rule.version });
       return details;
     });
+  }
+
+  /** POST /v1/chats/:id/articulator/articulate (docs/articulate-button.md): the draft rewritten in the chosen language, tone and level. Audited articulator.articulated. */
+  articulate(chatId: string, body: ArticulateRequest, actor: string) {
+    return this.lock(chatId, () => articulateDraft(this.ctx, this.live(chatId), body, actor));
   }
 
   /** POST /v1/chats/:id/articulator/keep (Keep Mine): remembers that the agent kept this draft as written. Audited articulator.version_kept. */

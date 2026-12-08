@@ -118,6 +118,12 @@ export function createSimulator(opts: SimulatorOptions) {
   let stopped = false;
   let connected = false;
   let abort: AbortController | null = null;
+  /**
+   * The simulator's own Simulator-mode session, from its sign-in. Sent with the simulator-only routes (inquiry, Articulator AI and
+   * approval turns): with Live Production switched on, the API refuses those routes to a request with no session.
+   */
+  let token = "";
+  const authed = (extra: Record<string, string> = {}) => (token ? { ...extra, authorization: `Bearer ${token}` } : extra);
   let firstConnect: (() => void) | null = null;
   /** Chats whose reply was held back because the presenter pressed Customer Goes Quiet. They resume when the chat may talk again. */
   const skipped = new Set<string>();
@@ -220,14 +226,14 @@ export function createSimulator(opts: SimulatorOptions) {
     for (let i = 0; i < 4 && !stopped; i++) {
       let turn: { action: string; inquiry?: number; text?: string };
       try {
-        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiry-turn`);
+        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiry-turn`, { headers: authed() });
         if (!res.ok) return acted;
         turn = (await res.json()) as typeof turn;
       } catch {
         return acted;
       }
       if (turn.action === "authorise" && turn.inquiry) {
-        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiries/${turn.inquiry}/authorise`, { method: "POST" });
+        const res = await fetch(`${api}/v1/simulator/chats/${chatId}/inquiries/${turn.inquiry}/authorise`, { method: "POST", headers: authed() });
         log(`${sc.customer.fullName} · inquiry ${turn.inquiry} · account holder approval ${res.ok ? "sent" : `answered ${res.status}`}`);
         return true;
       }
@@ -251,7 +257,7 @@ export function createSimulator(opts: SimulatorOptions) {
   async function articulatorReply(chatId: string, sc: ChatScenario): Promise<boolean> {
     let turn: { action: string; text?: string };
     try {
-      const res = await fetch(`${api}/v1/simulator/chats/${chatId}/articulator-turn`);
+      const res = await fetch(`${api}/v1/simulator/chats/${chatId}/articulator-turn`, { headers: authed() });
       if (!res.ok) return false;
       turn = (await res.json()) as typeof turn;
     } catch {
@@ -514,7 +520,7 @@ export function createSimulator(opts: SimulatorOptions) {
   async function connectOnce() {
     const signIn = await fetch(`${api}/v1/auth/demo`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "simulator" }) });
     if (!signIn.ok) throw new Error(`sign-in answered ${signIn.status}`);
-    const { token } = (await signIn.json()) as { token: string };
+    ({ token } = (await signIn.json()) as { token: string });
     abort = new AbortController();
     const res = await fetch(`${api}/v1/events?world=all&token=${encodeURIComponent(token)}`, { signal: abort.signal });
     if (!res.ok || !res.body) throw new Error(`event stream answered ${res.status}`);

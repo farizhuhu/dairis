@@ -36,7 +36,8 @@ export const AuditTrailFile = z.object({
       decision: z.string().min(1),
       outcome: z.string().min(1),
       tone: AuditTrailTone,
-      byResult: z.record(z.object({ outcome: z.string().min(1), tone: AuditTrailTone })).optional(),
+      /** By the row's stored result (or, for articulator.version_used, its style). A variant may also rename the decision. */
+      byResult: z.record(z.object({ decision: z.string().min(1).optional(), outcome: z.string().min(1), tone: AuditTrailTone })).optional(),
     }),
   ),
 });

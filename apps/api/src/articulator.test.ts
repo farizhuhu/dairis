@@ -8,6 +8,7 @@ import type { AirisModel } from "./ai/types.js";
 import { draftHash, hardWordsIn, hintFor, lowerLevel, noteFor, readerName, ruleCheck, simplerText, verdictOf, type ReaderCtx } from "./articulator/rules.js";
 import { makeTestApp, PHONES, waPayload } from "./testing.js";
 import { createSimulator } from "../../simulator/src/simulator.js";
+import { hashPassword } from "./auth/livePassword.js";
 import { useWorkbenchApp } from "./workbench.helpers.js";
 
 const MEI = "C-1002";
@@ -545,6 +546,45 @@ describe("the simulator process and a confused customer", () => {
       await until(async () => (await h.panel(MEI)).reader!.understood.yes === 2, "the verdicts");
     } finally {
       sim.stop();
+    }
+  }, 30000);
+});
+
+describe("the simulator process with Live Production switched on", () => {
+  it("still plays the confused customer: its own Simulator session opens the simulator-only routes", async () => {
+    const app = await makeTestApp({ AIRIS_AUTO_DELAY_MS: 0, LIVE_PRODUCTION_ENABLED: "true", LIVE_USERNAME: "demo-owner", LIVE_PASSWORD_HASH: hashPassword("test-throwaway-password") });
+    try {
+      // With Live on, a simulator-only route refuses a request that has no session.
+      expect((await app.inject(`/v1/simulator/chats/${MEI}/articulator-turn`)).statusCode).toBe(403);
+      const token = (await app.inject({ method: "POST", url: "/v1/auth/demo", payload: { mode: "simulator" } })).json().token as string;
+      const headers = { authorization: `Bearer ${token}` };
+      const p = (url: string, payload?: object) => app.inject({ method: "POST", url, payload, headers });
+      const lines = async () => ((await app.inject({ url: `/v1/chats/${MEI}`, headers })).json().messages as Array<{ sender: string; text: string }>).filter((m) => m.sender === "customer").map((m) => m.text);
+      const until = async (text: string) => {
+        const end = Date.now() + 8000;
+        while (Date.now() < end) {
+          if ((await lines()).includes(text)) return;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        throw new Error(`timed out waiting for “${text}”`);
+      };
+      await p("/v1/agents/chiew/status", { status: "available" });
+      await app.listen({ port: 0, host: "127.0.0.1" });
+      const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
+      const sim = createSimulator({ apiUrl: base, timings: { arrivalMs: 100000, replyMinMs: 30, replyMaxMs: 30, gapMs: 5, reconnectMs: 50 } });
+      await sim.start();
+      try {
+        await p("/v1/channels/whatsapp/webhook", waPayload(PHONES.meiLing, "My home WiFi keeps dropping every evening. I already restarted the router."));
+        await until("Yes, still here.");
+        await p(`/v1/chats/${MEI}/messages`, { text: "You won’t need to repeat anything, Mei Ling. I have your chat, your email and the earlier ticket. I’m running a line check now." });
+        await until("OK. It happens around 8 pm every night.");
+        await p(`/v1/chats/${MEI}/messages`, { text: DEMO });
+        await until("Sorry, what is an ONT? I don’t understand.");
+      } finally {
+        sim.stop();
+      }
+    } finally {
+      await app.close();
     }
   }, 30000);
 });

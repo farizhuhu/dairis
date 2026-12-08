@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ArticulatorFile, ScenarioArticulator, articulatorIssues } from "./articulator.js";
+import { ArticulateFile, articulateIssues, scriptedAgentTexts } from "./articulate.js";
 import { NextStepFile, AuditTrailFile, StepNextStep, nextStepMissing } from "./nextStep.js";
 import { detectException, isGreetingOnly, nameWords, wouldMerge, type ExceptionRule, type ReplyLists } from "./replyRules.js";
 import { SimNric, SimPhone } from "./simIdentity.js";
@@ -13,6 +14,7 @@ export * from "./replyRules.js";
 export * from "./live.js";
 export * from "./pricing.js";
 export * from "./articulator.js";
+export * from "./articulate.js";
 export * from "./nextStep.js";
 
 /** Scenario content for the simulator, the seed and the tests. One source: packages/scenarios/data/*.yaml. */
@@ -439,6 +441,9 @@ export function loadScenarios() {
   const kb = KbFile.parse(read("kb-sutera-pay.yaml"));
   const liveProblems = liveIssues(live, kb);
   if (liveProblems.length) throw new Error(`Live mode data: ${liveProblems.join(" | ")}`);
+  const articulate = ArticulateFile.parse(read("articulate.yaml"));
+  const articulateProblems = articulateIssues(articulate, articulator, [...scriptedAgentTexts(chats), ...kb.articles.map((a) => ({ where: `kb ${a.id} agentAnswer`, text: a.agentAnswer }))]);
+  if (articulateProblems.length) throw new Error(`articulate.yaml: ${articulateProblems.join(" | ")}`);
   return {
     chats,
     live,
@@ -452,6 +457,7 @@ export function loadScenarios() {
     gold,
     accounts,
     articulator,
+    articulate,
     nextStep,
     auditTrail,
   };

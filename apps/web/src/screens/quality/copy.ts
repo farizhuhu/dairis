@@ -29,6 +29,7 @@ export const QUALITY_COPY = {
     { key: "understood", label: "Replies Understood", note: "The customer followed the reply" },
     { key: "notUnderstood", label: "Replies Not Understood", note: "The customer asked what it meant" },
     { key: "explained", label: "Explained Simply", note: "An explanation followed a question" },
+    { key: "articulated", label: "Articulate Requests", note: "Replies rewritten on demand" },
   ],
   voiceHeading: "Call Transcript",
   voiceScoreHeading: "Post-Call Evaluation",

@@ -42,7 +42,7 @@ export function chatAuditTrail(ctx: AppContext, chatId: string): { chatId: strin
     }
     const label = actions[e.action];
     if (!label) continue;
-    const variant = label.byResult?.[String(payload.result)];
+    const variant = label.byResult?.[String(payload.result ?? payload.style)];
     let checkedBy: string | null = null;
     if (typeof payload.ruleVersion === "number") checkedBy = `${rule.label} v${payload.ruleVersion}`;
     else if (MODEL_CHECKED.has(e.action) && lastCheck && at - lastCheck.at <= CHECK_WINDOW_MS) checkedBy = lastCheck.label;
@@ -50,7 +50,7 @@ export function chatAuditTrail(ctx: AppContext, chatId: string): { chatId: strin
       id: e.id,
       at: e.at,
       actor: actorName(e.actor),
-      decision: label.decision,
+      decision: variant?.decision ?? label.decision,
       checkedBy,
       outcome: (variant?.outcome ?? label.outcome).replace("{source}", typeof payload.source === "string" ? payload.source : "the case record"),
       tone: variant?.tone ?? label.tone,

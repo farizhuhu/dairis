@@ -9,6 +9,8 @@ The decisions:
 - The chips are Simpler, Warmer, Shorter and Bahasa Malaysia.
 - The reader card sits at the top of the Airis column.
 
+The always-available **Articulate** button (translate, tone and level on demand, in Simulator and Live) is specified in `docs/articulate-button.md`.
+
 "Articulator AI" is already the name of the blocked-message rewrite ("Articulator AI Rewrite", tag "Articulator AI · Passed by Airis"). This feature extends it, and that rewrite does not change.
 
 All data is simulated. Contracts first (`packages/contracts`). The wording, word lists and demo lines live in YAML. No business logic in React. There is no DB schema change: state goes in `chats.state`, records go in `audit_events`.
