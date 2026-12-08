@@ -585,7 +585,8 @@ describe("the Mock provider as the customer", () => {
   });
 
   it("Agent Brief So Far in a Live chat starts empty and then counts the replies the agent sent", async () => {
-    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
+    // A fixed, calm persona: a random rude one schedules its warning after AIRIS_AUTO_DELAY_MS (30 s here), and settled() would wait for it.
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0", LIVE_PERSONA_ORDER: "inquiry_limit" });
     const live = await liveToken();
     await goAvailable(live);
     const a = LiveNextResponse.parse(await app.ctx.live.next());

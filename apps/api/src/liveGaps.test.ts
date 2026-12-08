@@ -170,6 +170,64 @@ describe("No Next Step in Live", () => {
   });
 });
 
+describe("Live close labels, placement and the suggested reply", () => {
+  it("a chat closed under the abuse policy says so, a resolved one says Resolved, and the words come from the YAML", async () => {
+    const { live, a } = await arriveAs("abusive_reload");
+    const labels = app.ctx.scenarios.live.brand.closeLabels;
+    expect(labels).toEqual({ resolved: "Chat Closed · Resolved", abusePolicy: "Chat Closed by Airis · Abuse Policy" });
+    expect((await post(`/v1/chats/${a.chatId}/close`, { reason: "abuse_policy" }, live)).statusCode).toBe(200);
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().closed).toMatchObject({ label: labels.abusePolicy, reason: "abuse_policy" });
+  });
+
+  it("a resolved Live chat keeps the Resolved label", async () => {
+    const { live, a } = await arriveAs("inquiry_limit");
+    expect((await post(`/v1/chats/${a.chatId}/close`, { reason: "resolved" }, live)).statusCode).toBe(200);
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().closed).toMatchObject({ label: "Chat Closed · Resolved", reason: "resolved" });
+  });
+
+  it("a Live chat that waited for a slot goes to Active Chats when assigned, with a suggestion and a mood, and never to Pulse Check", async () => {
+    await boot({ LIVE_PERSONA_ORDER: "inquiry_limit,inquiry_duitnow,inquiry_device,scam_victim" });
+    const live = await liveToken();
+    await post("/v1/agents/chiew/status", { status: "available" }, live);
+    const arrivals = [];
+    for (let i = 0; i < 4; i++) {
+      const a = LiveNextResponse.parse(await app.ctx.live.next());
+      await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+      arrivals.push(a);
+    }
+    const row = (id: string) => app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, id)).get()!;
+    await app.ctx.engine.settled();
+    expect(arrivals.slice(0, 3).map((a) => row(a.chatId).section)).toEqual(["active", "active", "active"]);
+    expect(row(arrivals[3].chatId)).toMatchObject({ agentId: null, section: "warm" });
+    expect((await post(`/v1/chats/${arrivals[0].chatId}/close`, { reason: "resolved" }, live)).statusCode).toBe(200);
+    await app.ctx.engine.settled();
+    expect(row(arrivals[3].chatId)).toMatchObject({ agentId: "chiew", section: "active" });
+    expect(row(arrivals[3].chatId).emotion).toBeTruthy();
+    expect((await get(`/v1/chats/${arrivals[3].chatId}/airis`, live)).json().suggestedReply).toBeTruthy();
+    const list = (await get("/v1/chats", live)).json().chats as Array<{ section: string }>;
+    expect(list.filter((c) => c.section === "pulse")).toHaveLength(0);
+  });
+
+  it("offers Use Suggested Reply once verified while there is a suggestion, and not after the agent has sent it", async () => {
+    const { live, a } = await arriveAs("inquiry_duitnow");
+    const panel = () => get(`/v1/chats/${a.chatId}/airis`, live).then((r) => r.json());
+    expect((await panel()).nextAgentAction).toBe("Verify Identity");
+    await post(`/v1/chats/${a.chatId}/actions`, { type: "verify_identity" }, live);
+    for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"]) await post("/v1/channels/whatsapp/webhook", waPayload(a.from, t));
+    await app.ctx.engine.settled();
+    const p = await panel();
+    expect(p.suggestedReply).toBeTruthy();
+    expect(p.nextAgentAction).toBe("Use Suggested Reply");
+    expect((await post(`/v1/chats/${a.chatId}/messages`, { text: p.suggestedReply }, live)).statusCode).toBe(200);
+    const after = await panel();
+    expect(after.suggestedReply).toBeNull();
+    expect(after.nextAgentAction).toBeNull();
+    await post("/v1/channels/whatsapp/webhook", waPayload(a.from, "Okay, how long will it take?"));
+    await app.ctx.engine.settled();
+    expect((await panel()).nextAgentAction).toBe("Use Suggested Reply");
+  });
+});
+
 describe("a blocked reply in Live", () => {
   it("blocks an unconfirmed promise, offers a rewrite, and the rewrite passes the check so Use Rewrite can be sent", async () => {
     const { live, a } = await arriveAs("waiver_paylater");

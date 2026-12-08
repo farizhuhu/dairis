@@ -164,12 +164,16 @@ export class Engine {
       this.ctx.ai.run("emotion", input, EmotionOut, meta),
     ]);
     patchState(this.ctx.db, chatId, { handover: handover.output, caseCheck: caseCheck.output });
-    this.ctx.db.update(schema.chats).set({ emotion: emo.output.emotion, section: "pulse" }).where(eq(schema.chats.id, chatId)).run();
+    this.ctx.db.update(schema.chats).set({ emotion: emo.output.emotion, section: sc.world === "ewallet" ? "active" : "pulse" }).where(eq(schema.chats.id, chatId)).run();
     const { action, linkedTicket, reasons, confidence } = caseCheck.output;
     this.ctx.bus.publish({ type: "airis.updated", chatId, emotion: emo.output.emotion, caseCheck: { action, ...(linkedTicket ? { linkedTicket } : {}), reasons, confidence } });
     this.audit(AIRIS, "airis.step_run", chatId, { step: 0, trigger: "chat_assigned", agentId: chat.agentId });
     // A queued chat already holds the customer's first message: step 0 is complete, so Pulse Check can go out.
-    if (stateOf(this.chat(chatId)!).replies >= expectedReplies(sc, 0)) this.scheduleAuto(chatId);
+    // Live has no Pulse Check: a queued Live chat gets its emotion, suggestion and Active section now (a chat that was assigned on arrival already has them).
+    if (sc.world === "ewallet") {
+      const now = stateOf(this.chat(chatId)!);
+      if (now.replies >= expectedReplies(sc, 0) && now.suggestion === null) await this.settle(chatId);
+    } else if (stateOf(this.chat(chatId)!).replies >= expectedReplies(sc, 0)) this.scheduleAuto(chatId);
   }
 
   // ---------- auto steps (Pulse Check) ----------
@@ -614,6 +618,8 @@ export class Engine {
     const finalTag = tag ?? (mode === "adjusted" ? this.ctx.scenarios.articulator.copy.adjustedTag : (adv?.tag ?? (mode === "rewrite" ? "Articulator AI · Passed by Airis" : "Passed by Airis")));
     if (adv) this.enterStep(chatId, adv.idx);
     else patchState(this.ctx.db, chatId, { lastBlock: null });
+    // Live: the suggestion answered the customer's last message, and the agent has now replied.
+    if (sc?.world === "ewallet" && state.suggestion) patchState(this.ctx.db, chatId, { suggestion: null });
     const m = postMessage(this.ctx, chatId, "agent", text, finalTag, "passed", now.toISOString());
     if (confuse) patchArticulator(this.ctx.db, chatId, () => ({ confused: true, pendingConfusion: { messageId: m.id } }));
     if (adv && sc && expectedReplies(sc, adv.idx) === 0) await this.settle(chatId);

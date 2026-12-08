@@ -44,8 +44,11 @@ export function agentLoads(db: Db, world: World = "telco"): AgentLoad[] {
 }
 
 function assign(db: Db, chatId: string, agentId: string): Event {
-  db.update(schema.chats).set({ agentId, section: "pulse" }).where(eq(schema.chats.id, chatId)).run();
-  return { type: "chat.assigned", chatId, agentId, section: "pulse" };
+  // Live (e-wallet) chats have no Pulse Check: the customer has already written, so the chat goes straight to Active Chats.
+  const world = db.select({ w: schema.chats.world }).from(schema.chats).where(eq(schema.chats.id, chatId)).get()?.w;
+  const section = world === "ewallet" ? "active" : "pulse";
+  db.update(schema.chats).set({ agentId, section }).where(eq(schema.chats.id, chatId)).run();
+  return { type: "chat.assigned", chatId, agentId, section };
 }
 
 /** Assign one waiting chat if an available agent has a free slot. Returns the event to publish, or null. */

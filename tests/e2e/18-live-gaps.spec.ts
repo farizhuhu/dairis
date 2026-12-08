@@ -96,6 +96,10 @@ test("No Next Step waits for Verify Identity, then flags the incomplete reply; F
   await expect(nsPanel()).toHaveCount(0);
   await page.getByRole("button", { name: "Verify Identity", exact: true }).click();
   await expect(airis(page).getByText(/Identity verified|3 of 3/i).first()).toBeVisible({ timeout: 60_000 });
+  // Once verified, the one extra button is Use Suggested Reply, beside the suggestion in Advice for You.
+  const suggested = page.getByRole("button", { name: "Use Suggested Reply", exact: true });
+  await expect(suggested).toBeVisible({ timeout: T });
+  await shot("04a-use-suggested-reply");
   await composer(page).fill(DEMO);
   await sendButton().click();
   await expect(nsPanel()).toBeVisible({ timeout: T });
@@ -131,8 +135,16 @@ test("An abusive customer: warning 1, warning 2 with the supervisor alert, then 
   await expect(airis(page).getByText("Supervisor Alerted", { exact: true })).toBeVisible({ timeout: T });
   await shot("08-warning-2-supervisor");
   await expect(thread(page).getByText(/closing this chat now under our respectful communication policy/)).toBeVisible({ timeout: T });
-  await expect(airis(page).getByText("Chat Closed", { exact: true })).toBeVisible({ timeout: T });
+  // The banner names the abuse policy, not "Resolved".
+  await expect(airis(page).getByText("Chat Closed by Airis · Abuse Policy", { exact: true })).toBeVisible({ timeout: T });
+  await expect(airis(page).getByText("Chat Closed · Resolved")).toHaveCount(0);
+  await expect(page.getByText("Chat Closed · Resolved")).toHaveCount(0);
   await shot("09-polite-close");
+  // The slot is free, so the kept-warm chat (L-1004) is assigned and goes to Active Chats. Live has no Pulse Check.
+  await expect(inbox(page).locator('#inbox-active [data-chat-id="L-1004"]')).toBeVisible({ timeout: T });
+  await expect(inbox(page).getByRole("button", { name: "Pulse Check (0)" })).toBeVisible();
+  await expect(inbox(page).locator('#inbox-pulse [data-chat-id]')).toHaveCount(0);
+  await shot("10-active-chats-after-assignment");
 });
 
 test("Nothing left this machine and the page threw no errors", async () => {

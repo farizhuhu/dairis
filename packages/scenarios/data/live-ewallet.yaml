@@ -8,6 +8,10 @@ brand:
   wallet: Sutera Pay Wallet
   # What Airis asks when the agent presses Verify Identity. The customer answers with tokens only; Airis checks them and the agent sees 3 of 3, never the answers.
   verifyQuestion: "To protect your wallet I need three quick checks, please: your date of birth, the last 4 digits of your MyKad number and the phone number on your wallet."
+  # The banner on a closed chat. A chat closed under the abuse policy shows the second one (the same wording as the Simulator).
+  closeLabels:
+    resolved: Chat Closed · Resolved
+    abusePolicy: Chat Closed by Airis · Abuse Policy
 
 # Given names and family initials only; no public figures. 48 given names x 8 initials each gives 384 unique customers, well over the 40 needed.
 names:

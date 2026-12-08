@@ -97,7 +97,8 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
   const out: AirisPanel = {
     ...base,
     handover: { ...(state.handover ?? parseHandover(sc.handoverSummary)), ...handoverExtras(ctx, chat, sc) },
-    nextAgentAction: turn ? live!.nextAgentAction! : null,
+    // Live: Use Suggested Reply is offered only while there is a suggestion (it is cleared when the agent sends, and made again for the next customer message).
+    nextAgentAction: turn && !(chat.world === "ewallet" && live!.nextAgentAction === "Use Suggested Reply" && !state.suggestion?.trim()) ? live!.nextAgentAction! : null,
     agentDraft: turn ? (live!.agentDraft ?? null) : null,
     task: taskPair ? { title: taskPair[0], detail: taskPair[1] } : null,
     suggestedReply: !ended && replied ? state.suggestion : null,
@@ -105,7 +106,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     abuse: abuse && abuse.length >= 3 ? { title: abuse[0], status: abuse[1], detail: abuse[2], warnings: state.warnings, incidentId: state.close?.incidentId ?? incidentFor(ctx, chat.id) } : null,
     support,
     ticketDraft: ticket,
-    closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
+    closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : chat.world === "ewallet" && chat.closeReason === "abuse_policy" ? ctx.scenarios.live.brand.closeLabels.abusePolicy : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
     surveyOnClose: ended && chat.world !== "ewallet" ? (chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason, state.close?.surveyStatus === "not_sent") : surveyCard(sc, state.close)) : null,
   };
   return withBrief(out);

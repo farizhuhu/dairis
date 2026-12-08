@@ -33,7 +33,7 @@ export const LivePersona = z.object({
 export type LivePersona = z.infer<typeof LivePersona>;
 
 export const LiveFile = z.object({
-  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10) }),
+  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10), closeLabels: z.object({ resolved: z.string().min(1), abusePolicy: z.string().min(1) }) }),
   names: z.array(z.object({ group: z.string(), given: z.array(z.string().min(1)).min(1), family: z.array(z.string().length(1)).min(1) })).min(1),
   personas: z.array(LivePersona).min(1),
 });
@@ -201,7 +201,7 @@ export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: L
     inquiryTopic: p.label,
     needsVerify: true,
     arrivesAt: "",
-    closeLabel: "Chat Closed · Resolved",
+    closeLabel: live.brand.closeLabels.resolved,
     handoverSummary: p.handoverSummary,
     handoverContext: { openTickets: [], lastConversation: p.lastConversation },
     queue: live.brand.team,
@@ -210,7 +210,7 @@ export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: L
     surveyOnClose: { status: "Not Sent", tone: "neutral", explanation: "Caira surveys are not part of Live mode yet." },
     steps: [
       { step: 0, trigger: "chat_assigned", nextAgentAction: "Verify Identity", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
-      { step: 1, trigger: "agent_action", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
+      { step: 1, trigger: "agent_action", nextAgentAction: "Use Suggested Reply", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
     ],
   };
 }
