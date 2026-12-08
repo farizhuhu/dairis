@@ -50,6 +50,7 @@ test("Mei Ling: the presenter control sends her other line, Airis hints, Look Up
   await select(page, MEI);
   await expect(chip(1)).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Add Inquiry" })).toBeVisible();
+  await expect(page.locator("section").filter({ has: details() }), "the Customer Details card is powder blue, not white").toHaveCSS("background-color", "rgb(220, 230, 245)");
   await expect(thread(page).getByText("Yes, still here.")).toBeVisible({ timeout: T });
   await askAboutAnotherAccount();
   await expect(thread(page).getByText(/can you check my other line, 012-000 4411/)).toBeVisible({ timeout: T });

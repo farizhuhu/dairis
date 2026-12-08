@@ -35,6 +35,9 @@
   --on-chrome-3: #C9C4EC;     /* timestamps, captions on chrome */
   --surface-convo: #E8EEF7;   /* conversation column: blue mist, asked for on 8 Dec 2026 */
   --surface-airis: #ECE9F8;   /* Airis column */
+  --surface-details: #DCE6F5; /* Customer Details card: powder blue, asked for on 8 Dec 2026 */
+  --line-details: #BCCBE6;
+  --muted-on-details: #55565A;/* captions on the details card, 5.8:1 (ink is 5.6:1) */
   --airis-card: #E9E5FA;      /* Airis card in the transcript */
   --muted-on-lavender: #55565A;
   --focus-ring-dark: #FFFFFF; /* ring on dark and violet surfaces */

@@ -36,11 +36,11 @@ export function CustomerDetails({ detail, panel, revealed, note, onReveal }: { d
   ];
   const [open, setOpen] = useState(false);
   return (
-    <section style={{ margin: "8px 16px 0", border: "1px solid var(--line)", background: "#fff", borderRadius: 12, fontSize: 13.5, maxHeight: "34vh", overflowY: "auto" }}>
+    <section style={{ margin: "8px 16px 0", border: "1px solid var(--line-details)", background: "var(--surface-details)", borderRadius: 12, fontSize: 13.5, maxHeight: "34vh", overflowY: "auto" }}>
       <button type="button" aria-expanded={open} aria-controls="customer-details-body" onClick={() => setOpen(!open)}
         style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", gap: 8, border: 0, background: "transparent", padding: "0 12px", fontSize: 15, fontWeight: 700, color: "var(--ink)", textAlign: "left" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>Customer Details · Protected <Lock /></span>
-        <span style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 400, color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+        <span style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 400, color: "var(--muted-on-details)", whiteSpace: "nowrap" }}>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{inq?.accountName ?? detail.customer.account} ·</span>
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
         </span>
@@ -52,17 +52,17 @@ export function CustomerDetails({ detail, panel, revealed, note, onReveal }: { d
           <strong style={{ fontSize: 13.5 }}>{gate}</strong>
       {rows.map((r) => (
         <div key={r.field} style={{ display: "flex", gap: 14, alignItems: "baseline" }}>
-          <span style={{ flex: "0 0 110px", color: "var(--ink-muted)" }}>{r.k}</span>
+          <span style={{ flex: "0 0 110px", color: "var(--muted-on-details)" }}>{r.k}</span>
           <RevealButton chatId={detail.id} field={r.field} masked={r.masked} label={r.k.toLowerCase() === "nric" ? "NRIC" : r.k.toLowerCase()} revealed={revealed} onReveal={onReveal} mono={r.mono} size={13.5} inquiry={n} />
           {revealed && revealed.chatId === detail.id && revealed.inquiry === n && revealed.field === r.field && left > 0 && <StatusPill tone="info">Hides in {left} s</StatusPill>}
         </div>
       ))}
       <div style={{ display: "flex", gap: 14, alignItems: "baseline" }}>
-        <span style={{ flex: "0 0 110px", color: "var(--ink-muted)" }}>Account</span>
+        <span style={{ flex: "0 0 110px", color: "var(--muted-on-details)" }}>Account</span>
         <span style={{ fontWeight: 600 }}>{inq?.accountName ?? detail.customer.account}</span>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, alignItems: "center" }}>
-        <span style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>Masked items show for 3 seconds when clicked, one at a time. Every reveal is audited.</span>
+        <span style={{ fontSize: 11.5, color: "var(--muted-on-details)" }}>Masked items show for 3 seconds when clicked, one at a time. Every reveal is audited.</span>
       </div>
         </div>
       )}
