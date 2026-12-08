@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getChatAudit } from "../../api/client";
 import type { AuditTrailRowT } from "../../api/types";
 import { Button, StatusPill, type Tone } from "../../ui";
-import { clock } from "./Inbox";
+import { timeLabelSeconds } from "../shared/load";
 
 /** The API's tone for a row to a pastel pill. stop is the pastel problem tone, never brand red. */
 const TONES: Record<AuditTrailRowT["tone"], Tone> = { ok: "ok", warn: "watch", stop: "alert", info: "info" };
@@ -54,7 +54,7 @@ export function AuditTrail({ chatId, refreshKey, onClose }: { chatId: string; re
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} data-tone={r.tone}>
-                    <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{clock(r.at)}</td>
+                    <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{timeLabelSeconds(r.at)}</td>
                     <td style={td}><StatusPill tone={TONES[r.tone]}>{r.decision}</StatusPill></td>
                     <td style={td}>{r.checkedBy ?? <span aria-label="Not recorded" style={{ color: "var(--ink-muted)" }}>—</span>}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>{r.actor}</td>

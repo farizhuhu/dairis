@@ -17,10 +17,8 @@ export const initialsOf = (name: string) => {
   return ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 };
 
-export const clock = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: false });
-};
+/** Message and audit times: the same Kuala Lumpur 12-hour format as the inbox ("9:00 pm"), so the two never disagree. */
+export const clock = (iso: string) => timeLabel(iso);
 
 type SectionDef = { key: string; label: string; empty: string; icon: ReactNode; match: (c: ChatSummaryT, agentId: string) => boolean };
 

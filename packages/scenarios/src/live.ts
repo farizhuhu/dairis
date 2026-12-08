@@ -160,7 +160,7 @@ export function pickPersona(live: Pick<LiveFile, "personas">, rand: () => number
   return live.personas[live.personas.length - 1];
 }
 
-export const accountLabel = (live: Pick<LiveFile, "brand">, p: Pick<LivePersona, "tier">) => `${live.brand.wallet} · ${p.tier}`;
+export const accountLabel = (live: Pick<LiveFile, "brand">, p: Pick<LivePersona, "tier">) => `${live.brand.wallet} · ${p.tier} Tier`;
 
 const TOKENS = ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"];
 

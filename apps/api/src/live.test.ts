@@ -469,6 +469,17 @@ describe("the live provider", () => {
     expect(fake.calls.filter((c) => c.task === "message_check" || c.task === "suggest_reply").every((c) => c.input.world === "ewallet")).toBe(true);
   });
 
+  it("puts a Live chat in Active Chats once the customer has written (Live has no Pulse Check), with the wallet tier labelled as a tier", async () => {
+    await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" });
+    await goAvailable(await liveToken());
+    const arrival = LiveNextResponse.parse(await app.ctx.live.next());
+    expect((await post("/v1/channels/whatsapp/webhook", waPayload(arrival.from, arrival.opener))).statusCode).toBe(200);
+    const chat = app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, arrival.chatId)).get()!;
+    expect(chat.section).toBe("active");
+    const customer = app.ctx.db.select().from(schema.customers).where(eq(schema.customers.id, chat.customerId)).get()!;
+    expect(customer.account).toMatch(/^Sutera Pay Wallet · (Basic|Verified) Tier$/);
+  });
+
   it("falls back to the Opener from the YAML when the live call fails", async () => {
     const broken: AirisModel = { provider: "anthropic", model: "fake-live-1", run: async () => { throw new Error("offline"); } };
     await boot({ LIVE_ARRIVAL_MIN_SECONDS: "0", LIVE_ARRIVAL_MAX_SECONDS: "0" }, { primary: broken, reference: broken });

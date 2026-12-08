@@ -169,7 +169,7 @@ export function Login() {
             <ul style={{ listStyle: "none", margin: 0, padding: "20px 0 0", borderTop: "1px solid #DADADB", display: "flex", flexDirection: "column", gap: 10, fontSize: 14, lineHeight: "20px" }}>
               <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                 <svg {...note("#5D3FD3")}><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-                <span>Daisy never stores your password. Your organisation controls sign-in and multi-factor authentication.</span>
+                <span>Daisy keeps only a secure hash of your password, never the password itself.</span>
               </li>
               <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                 <svg {...note("#5D3FD3")}><path d="M8 4h8l4 4v12H4V4z" /><path d="M8 12h8M8 16h5" /></svg>
