@@ -43,6 +43,17 @@ personas:
         Why: a RM 249.90 merchant payment the customer says they did not make, reported the next morning.
         Action: freeze the wallet, then file a dispute in the app.
         Confidence: 92%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [dispute, disputes]
+        - ["14 working days"]
+      demoDraft: I am sorry about the RM 249.90 payment you did not make. I am freezing your wallet now so nothing else can leave it.
+      verified:
+        label: Dispute and Investigation
+        text: File a dispute in the app. The investigation finishes within 14 working days.
+        source: Sutera Pay policy KB-SP-04
+        insert: Please file a dispute for the payment in the app. The investigation finishes within 14 working days.
     handoverSummary: |-
       Path: Language › Payments › Report a transaction › Agent
       Summary: Says RM 249.90 left the wallet at 11:42 pm and they did not make the payment
@@ -83,6 +94,17 @@ personas:
         Why: a failed RM 100 reload that was charged two days ago, still inside the 3 working day automatic reversal.
         Action: check the reload status and raise a Reload Investigation if it does not reverse.
         Confidence: 90%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - ["Reload Investigation"]
+        - ["7 working days"]
+      demoDraft: I am sorry about the failed RM 100 reload that was charged to your bank account. I am looking into it now.
+      verified:
+        label: Reload Refund
+        text: A charged failed reload reverses by itself within 3 working days. After that, a Reload Investigation brings the refund within 7 working days.
+        source: Sutera Pay policy KB-SP-02
+        insert: If it has not reversed by itself within 3 working days, I raise a Reload Investigation, and the refund comes within 7 working days.
     handoverSummary: |-
       Path: Language › Reload › Failed reload › Agent
       Summary: RM 100 reload failed two days ago but the bank account was charged
@@ -122,6 +144,17 @@ personas:
         Why: a Basic wallet with a RM 200 limit and a rent payment of RM 1,800 to make.
         Action: guide the customer through MyKad eKYC to a Verified wallet.
         Confidence: 95%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [MyKad]
+        - ["10 minutes"]
+      demoDraft: Thanks for asking. Your wallet is a Basic wallet with a limit of RM 200, so a payment of RM 1,800 will not go through yet.
+      verified:
+        label: Wallet Upgrade
+        text: Verify in the app with a photo of the MyKad and a selfie. It usually takes 10 minutes, and the limit becomes RM 5,000.
+        source: Sutera Pay policy KB-SP-01
+        insert: To raise it, verify your wallet in the app with a photo of your MyKad and a selfie. The upgrade usually takes 10 minutes, and the limit becomes RM 5,000.
     handoverSummary: |-
       Path: Language › Account › Wallet limit › Agent
       Summary: Basic wallet user wants to raise the limit to pay RM 1,800 rent
@@ -161,6 +194,17 @@ personas:
         Why: a RM 300 DuitNow transfer pending for 40 minutes, past the 30 minute check point.
         Action: check the transfer status.
         Confidence: 93%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [status]
+        - ["1 working day"]
+      demoDraft: Thanks for waiting. I understand your RM 300 DuitNow transfer has been pending for 40 minutes and your friend is waiting for the money.
+      verified:
+        label: Pending Transfer
+        text: Pending for more than 30 minutes, so the agent checks it. The money arrives or returns to the wallet within 1 working day.
+        source: Sutera Pay policy KB-SP-03
+        insert: I am checking the transfer status now. The money either arrives at your friend's account or returns to your wallet within 1 working day.
     handoverSummary: |-
       Path: Language › Transfers › DuitNow pending › Agent
       Summary: RM 300 DuitNow transfer pending for 40 minutes
@@ -200,6 +244,17 @@ personas:
         Why: a login blocked on a new phone because the wallet works on one device at a time.
         Action: guide the customer through eKYC on the new device.
         Confidence: 94%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [eKYC]
+        - ["24 hours"]
+      demoDraft: Thanks for letting me know about your new phone. I understand you cannot log in because the app says the wallet is registered to another device.
+      verified:
+        label: New Device Login
+        text: A wallet works on one device at a time. A new phone needs eKYC again, and transfers are held for 24 hours.
+        source: Sutera Pay policy KB-SP-11
+        insert: A wallet works on one device at a time, so the new phone needs eKYC again, with a photo of your MyKad and a selfie. After the change, transfers are held for 24 hours.
     handoverSummary: |-
       Path: Language › Account › Login problems › Agent
       Summary: New phone and the app says the wallet is on another device
@@ -239,6 +294,17 @@ personas:
         Why: a first RM 10 PayLater late fee in 12 months on an account in good standing.
         Action: grant the goodwill waiver and record the reason.
         Confidence: 94%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [goodwill]
+        - ["12 months"]
+      demoDraft: Thanks for explaining, and no worries about the late payment while you were travelling. I am looking at your PayLater account now.
+      verified:
+        label: Goodwill Waiver
+        text: First late fee in 12 months and the account is in good standing, so one goodwill waiver can be granted. Record the reason.
+        source: Sutera Pay policy KB-SP-07
+        insert: Your account is in good standing and this is your first late fee in 12 months, so the RM 10 fee qualifies for a goodwill waiver. I am recording the reason.
     handoverSummary: |-
       Path: Language › PayLater › Fees › Agent
       Summary: First PayLater late fee of RM 10 in 12 months, asks for a waiver
@@ -278,6 +344,17 @@ personas:
         Why: a first RM 2.50 credit card reload fee in 12 months, inside the RM 10 reload fee limit.
         Action: grant the goodwill waiver and record the reason.
         Confidence: 93%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [goodwill]
+        - ["12 months"]
+      demoDraft: Thanks for letting me know. I understand you did not know about the fee on credit card reloads, and I am checking your account now.
+      verified:
+        label: Goodwill Waiver
+        text: First waiver request in 12 months, good standing, and the RM 2.50 fee is inside the RM 10 reload fee limit. Record the reason.
+        source: Sutera Pay policy KB-SP-07
+        insert: Your account is in good standing and this is your first waiver request in 12 months, so the RM 2.50 reload fee qualifies for a goodwill waiver. I am recording the reason.
     handoverSummary: |-
       Path: Language › Reload › Fees › Agent
       Summary: RM 2.50 credit card reload fee, asks for a waiver
@@ -310,13 +387,24 @@ personas:
       - The customer says the late payment was a bank mistake, but has no proof.
     kbArticles: [KB-SP-07, KB-SP-06]
     caseCheck:
-      verdict: Follow-Up
+      verdict: New Case
       tone: amber
       explanation: |-
-        Verdict: follow-up, a late fee was already waived 4 months ago.
-        Why: a second waiver request within 12 months. The agent may not grant it without supervisor approval.
-        Action: explain the rule, and offer to ask a supervisor.
+        Verdict: new case, there is no earlier case to link.
+        Why: the customer's second late fee waiver request in 4 months, so it needs supervisor approval.
+        Action: explain the rule, and open a case to ask a supervisor.
         Confidence: 91%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - [supervisor]
+        - [approval]
+      demoDraft: I understand the late fee feels unfair, and I am sorry for the frustration. I am looking at your account and the earlier waiver now.
+      verified:
+        label: Supervisor Approval
+        text: A late fee was already waived 4 months ago. A second waiver in 12 months needs supervisor approval.
+        source: Sutera Pay policy KB-SP-07
+        insert: A goodwill waiver can be granted once in 12 months, and one was already waived 4 months ago, so this request needs supervisor approval. I will ask a supervisor to review it.
     handoverSummary: |-
       Path: Language › PayLater › Fees › Agent
       Summary: Second late fee waiver request in 4 months
@@ -356,6 +444,17 @@ personas:
         Why: a RM 1,200 DuitNow transfer made about 20 minutes ago to a caller posing as a parcel agent.
         Action: freeze the wallet at once, and tell the customer to call 997.
         Confidence: 96%
+    # No Next Step (docs/next-step-audit-trail.md): demoDraft misses the next step; verified.insert completes it. Facts from this persona and its KB articles only.
+    nextStep:
+      mustMention:
+        - ["997"]
+        - ["police report"]
+      demoDraft: I am very sorry this happened to you. I am looking into the RM 1,200 DuitNow transfer now.
+      verified:
+        label: Scam Response
+        text: Freeze the wallet. Call 997, the National Scam Response Centre, and make a police report.
+        source: Sutera Pay policy KB-SP-05
+        insert: I am freezing your wallet now. Please call 997, the National Scam Response Centre, as soon as you can, and make a police report.
     handoverSummary: |-
       Path: Language › Payments › Report a scam › Agent
       Summary: Transferred RM 1,200 to a so-called parcel agent after a phone call

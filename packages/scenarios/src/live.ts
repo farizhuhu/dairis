@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SimNric, SimPhone } from "./simIdentity.js";
+import { StepNextStep, nextStepMissing } from "./nextStep.js";
 import type { ChatScenario } from "./index.js";
 
 /**
@@ -22,6 +23,8 @@ export const LivePersona = z.object({
   facts: z.array(z.string().min(1)).min(1),
   kbArticles: z.array(z.string().min(1)).min(1),
   caseCheck: z.object({ verdict: z.string(), tone: z.string(), explanation: z.string() }),
+  /** No Next Step in Live (docs/next-step-audit-trail.md): the same shape as a Simulator step's nextStep, from this persona's facts and KB articles only. */
+  nextStep: StepNextStep,
   handoverSummary: z.string().min(1),
   lastConversation: z.string().min(1),
   openers: z.array(z.string().min(1)).length(3),
@@ -55,6 +58,14 @@ export function liveIssues(live: LiveFile, kb: KbFile): string[] {
   if (known.size !== kb.articles.length) issues.push("kb-sutera-pay.yaml: article ids must be unique");
   if (new Set(live.personas.map((p) => p.id)).size !== live.personas.length) issues.push("live-ewallet.yaml: persona ids must be unique");
   for (const p of live.personas) for (const id of p.kbArticles) if (!known.has(id)) issues.push(`live-ewallet.yaml: persona ${p.id} cites unknown article ${id}`);
+  for (const p of live.personas) {
+    const ns = p.nextStep;
+    if (nextStepMissing(ns.verified.insert, ns)) issues.push(`live-ewallet.yaml: persona ${p.id} nextStep.verified.insert does not satisfy its own mustMention`);
+    if (!nextStepMissing(ns.demoDraft, ns)) issues.push(`live-ewallet.yaml: persona ${p.id} nextStep.demoDraft must miss the next step`);
+    if (/\b(guarantee[ds]?|promise[ds]?|100\s?%)/i.test(ns.verified.insert)) issues.push(`live-ewallet.yaml: persona ${p.id} nextStep.verified.insert makes a promise the message check would block`);
+    const cited = /KB-SP-\d+/.exec(ns.verified.source)?.[0];
+    if (!cited || !p.kbArticles.includes(cited)) issues.push(`live-ewallet.yaml: persona ${p.id} nextStep.verified.source must cite one of its own articles (${p.kbArticles.join(", ")})`);
+  }
   const total = live.personas.reduce((a, p) => a + p.weight, 0);
   for (const [type, want] of [["abusive", 25], ["inquiry", 40], ["waiver", 35]] as const) {
     const share = (live.personas.filter((p) => p.type === type).reduce((a, p) => a + p.weight, 0) / total) * 100;
@@ -198,8 +209,8 @@ export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: L
     caseCheck: p.caseCheck,
     surveyOnClose: { status: "Not Sent", tone: "neutral", explanation: "Caira surveys are not part of Live mode yet." },
     steps: [
-      { step: 0, trigger: "chat_assigned", nextAgentAction: "Verify Identity", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "" },
-      { step: 1, trigger: "agent_action", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: {}, api: "" },
+      { step: 0, trigger: "chat_assigned", nextAgentAction: "Verify Identity", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
+      { step: 1, trigger: "agent_action", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
     ],
   };
 }

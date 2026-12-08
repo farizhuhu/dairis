@@ -86,6 +86,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<App> {
       LIVE_DAILY_BUDGET_RM: process.env.LIVE_DAILY_BUDGET_RM,
       LIVE_ARRIVAL_MIN_SECONDS: process.env.LIVE_ARRIVAL_MIN_SECONDS,
       LIVE_ARRIVAL_MAX_SECONDS: process.env.LIVE_ARRIVAL_MAX_SECONDS,
+      LIVE_PERSONA_ORDER: process.env.LIVE_PERSONA_ORDER,
     },
     sessions: new Sessions(),
     scenarios: loadScenarios(),

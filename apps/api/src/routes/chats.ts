@@ -12,7 +12,7 @@ import { signedIn } from "../gold/people.js";
 import { scenarioOf } from "../airis/panel.js";
 import { chatAuditTrail } from "../audit/trail.js";
 import { getChatDetail, listChats, scenarioForCustomer } from "../chats/views.js";
-import { sessionWorld, worldOfCustomerId } from "../live/world.js";
+import { findScenario, sessionWorld, worldOfCustomerId } from "../live/world.js";
 import { sessionOf } from "../quality/format.js";
 
 /** Channel family for counting, by keyword: "WhatsApp self-service" → whatsapp, "Survey reply by email" → email, "Facebook comment" → facebook. */
@@ -208,10 +208,11 @@ export async function chatRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get<{ Params: { id: string } }>("/v1/customers/:id/journey", async (req) => {
     const customer = ctx.db.select().from(schema.customers).where(eq(schema.customers.id, req.params.id)).get();
     if (!customer) throw new HttpError(404, `Customer ${req.params.id} not found`);
-    const sc = scenarioForCustomer(ctx, customer.id);
     const contacts = ctx.db.select().from(schema.contacts).where(eq(schema.contacts.customerId, customer.id)).all().sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
     const chats = ctx.db.select().from(schema.chats).where(eq(schema.chats.customerId, customer.id)).all().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const chat = chats.find((c) => c.section !== "ended") ?? chats[0];
+    // A Simulator customer's scenario is found by id; a Live customer's is the persona scenario of their chat (Live chats stay at step 0).
+    const sc = worldOfCustomerId(customer.id) === "ewallet" ? (chat ? findScenario(ctx, chat) : undefined) : scenarioForCustomer(ctx, customer.id);
     const cc = sc ? caseCheckFromScenario(sc) : null;
     const todaySummary = sc?.journey.contacts.find((c) => c.date === "Today")?.summary ?? null;
     return Journey.parse({

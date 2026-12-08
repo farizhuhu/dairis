@@ -12,6 +12,7 @@ import { applyCaseAction, caseCheckOf, ticketStatusOf } from "./cases.js";
 import { closeChat } from "./close.js";
 import { postMessage } from "./messages.js";
 import { buildPanel, scenarioOf } from "./panel.js";
+import { isLiveScenarioId } from "../live/world.js";
 import { airisOf, DEFAULTS, parseTicketDraft, expectedReplies, findTaggedStep, hasBlock, isPolicyStep, nextAgentMessageStep } from "./scripts.js";
 import { patchArticulator, patchState, stateOf } from "./state.js";
 import { articulatorCheck, keepDraft, matchArticulated, recordFeedback } from "../articulator/service.js";
@@ -25,7 +26,7 @@ import { readReplySettings } from "../replies/settings.js";
 import { redact } from "../audit/index.js";
 import { readChatTiming } from "../chats/timing.js";
 import { sendPausedUntil, sendPausedMessage } from "../chats/sendPause.js";
-import { ADVISE_MIN_LENGTH, nextStepDetails, nextStepFlagFor, nextStepEnabled, stepNextStep } from "./nextStep.js";
+import { ADVISE_MIN_LENGTH, nextStepDetails, nextStepDue, nextStepFlagFor, nextStepEnabled, nextStepMissing, stepNextStep } from "./nextStep.js";
 import { messagesOf } from "../chats/views.js";
 import { computeWait, reminderTagPattern, waitLevelOf } from "../chats/waiting.js";
 import { fillAccount, inquiryRows, inquiryViews, needsAuthorisation, relationOf, searchAccounts, RefStore, viewOf, waitingInquiry, MAX_ADDED, accountsOf } from "./inquiries.js";
@@ -577,6 +578,7 @@ export class Engine {
       this.ctx.bus.publish({ type: "airis.check", chatId, check });
       // Send Anyway on a reply the rule would have stopped: the agent stays accountable.
       if (nsFlag) this.audit(actor, "chat.next_step_overridden", chatId, { rule: nsFlag.rule.id, ruleVersion: nsFlag.rule.version, length: text.length, step: chat.step });
+      this.noteNextStepGiven(chat, text, !!body.sendAnyway || !!nsFlag);
       // Articulator AI: an offered version (or the Explain Simply text) sent as it was offered is tagged and audited. Anything else is a normal reply.
       const style = body.articulated && !useRewrite ? matchArticulated(chat, text) : null;
       if (style) {
@@ -799,10 +801,23 @@ export class Engine {
       const chat = this.live(chatId);
       const { confidence: _confidence, cacheHit, ...check } = await checkMessage(this.ctx, chat, text);
       const nextStep = this.nextStepFlagOf(chat, text);
-      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(nextStepEnabled(this.ctx) && stepNextStep(this.ctx, chat) ? { nextStep: !!nextStep } : {}), ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
+      this.audit(actor, "chat.draft_checked", chatId, { result: check.result, reason: check.reason ?? null, length: text.length, ...(nextStepEnabled(this.ctx) && nextStepDue(this.ctx, chat) && stepNextStep(this.ctx, chat) ? { nextStep: !!nextStep } : {}), ...(consolidationOn(this.ctx, chat) ? { cacheHit } : {}) });
       const articulator = await articulatorCheck(this.ctx, this.mustChat(chatId), text, actor);
       return CheckDraftResponse.parse({ chatId, text, check, advisories: consolidationOn(this.ctx, chat) ? this.advisories(chat, text, cacheHit) : null, articulator, nextStep });
     });
+  }
+
+  /**
+   * Live: remembers that a sent reply covered the next step, so the check stops for this chat. Only a verified chat counts, and a reply sent
+   * with Send Anyway (or one the rule had flagged) never does. A Simulator chat keeps checking every reply, as before.
+   */
+  private noteNextStepGiven(chat: ChatRow, text: string, overridden: boolean) {
+    if (overridden || !nextStepEnabled(this.ctx)) return;
+    const ns = stepNextStep(this.ctx, chat);
+    if (!ns || !isLiveScenarioId(this.ctx, chat.scenarioId) || !this.mustChat(chat.id).verified || stateOf(this.mustChat(chat.id)).nextStepGiven) return;
+    if (nextStepMissing(text, ns)) return;
+    patchState(this.ctx.db, chat.id, { nextStepGiven: true });
+    this.audit(AIRIS, "chat.next_step_given", chat.id, { rule: this.ctx.scenarios.nextStep.rule.id, ruleVersion: this.ctx.scenarios.nextStep.rule.version });
   }
 
   /** No Next Step: the flag for a draft on the chat's current step, with the customer's masked first name filled in. Null when the rule does not apply. */

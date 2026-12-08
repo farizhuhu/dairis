@@ -5,6 +5,7 @@ actions:
   chat.message_sent: { decision: Reply Sent, outcome: Delivered to the customer, tone: ok }
   chat.message_blocked: { decision: Reply Blocked, outcome: Not sent. The customer never saw it, tone: stop }
   chat.next_step_flagged: { decision: No Next Step, outcome: Not sent. Airis asked for the next step, tone: warn }
+  chat.next_step_given: { decision: Next Step Given, outcome: A sent reply covered the next step, tone: ok }
   chat.next_step_details_retrieved: { decision: Verified Details Retrieved, outcome: "From {source}", tone: info }
   chat.next_step_overridden: { decision: Sent Without Next Step, outcome: Agent chose Send Anyway, tone: warn }
   chat.draft_checked:

@@ -26,6 +26,15 @@ export function startOfDayKl(now: Date): string {
   return new Date(`${ymd}T00:00:00+08:00`).toISOString();
 }
 
+/** LIVE_PERSONA_ORDER as a list of persona ids (empty when unset). An unknown id throws, so the API fails at startup with a clear message. */
+export function parsePersonaOrder(value: string | undefined, personas: Array<{ id: string }>): string[] {
+  const ids = (value ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const known = personas.map((p) => p.id);
+  const bad = ids.filter((id) => !known.includes(id));
+  if (bad.length) throw new Error(`LIVE_PERSONA_ORDER names unknown persona id${bad.length > 1 ? "s" : ""} ${bad.join(", ")}. Known ids: ${known.join(", ")}.`);
+  return ids;
+}
+
 export type NoArrival = "disabled" | "offline" | "full" | "gap" | "daily_limit" | "budget";
 export type Arrival = z.infer<typeof LiveNextResponse>;
 
@@ -39,7 +48,10 @@ export class LiveArrivals {
     private ctx: AppContext,
     private clock: () => number = () => Date.now(),
     private rand: () => number = Math.random,
-  ) {}
+  ) {
+    this.order = parsePersonaOrder(ctx.env.LIVE_PERSONA_ORDER, ctx.scenarios.live.personas);
+  }
+  private order: string[];
 
   setClock(clock: () => number) {
     this.clock = clock;
@@ -126,7 +138,10 @@ export class LiveArrivals {
   private async create(): Promise<Arrival> {
     const { ctx } = this;
     const live = ctx.scenarios.live;
-    const persona = pickPersona(live, this.rand);
+    // LIVE_PERSONA_ORDER: the Nth Live chat ever created gets the Nth id of the list, round and round. Counted from the database, so a restart carries on.
+    const sequence = this.order.length ? ctx.db.select({ n: sql<number>`count(*)` }).from(schema.chats).where(eq(schema.chats.world, "ewallet")).get()!.n : 0;
+    const ordered = this.order.length ? live.personas.find((p) => p.id === this.order[sequence % this.order.length]) : undefined;
+    const persona = ordered ?? pickPersona(live, this.rand);
     const identity = generateIdentity(live, this.rand, this.takenValues());
     const now = new Date(this.clock()).toISOString();
 

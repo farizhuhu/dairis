@@ -9,7 +9,7 @@ import { accountHintsFor, detailInquiries } from "../airis/inquiries.js";
 import { demoDraftOf } from "../articulator/service.js";
 import { readChatTiming } from "./timing.js";
 import { sendPausedUntil } from "./sendPause.js";
-import { nextStepEnabled, stepNextStep } from "../airis/nextStep.js";
+import { nextStepDue, nextStepEnabled, stepNextStep } from "../airis/nextStep.js";
 import { computeWait, customerReplySecOf, isCustomerFacing, reminderPlan, reminderTagPattern, waitLevelOf } from "./waiting.js";
 
 type Summary = z.infer<typeof ChatSummary>;
@@ -168,7 +168,7 @@ export function getChatDetail(ctx: AppContext, id: string, now: Date = new Date(
     hold: stateOf(row.chat).hold,
     consolidationOn: consolidationOn(ctx, row.chat),
     articulatorDemoDraft: demoDraftOf(ctx, row.chat),
-    nextStepDemoDraft: nextStepEnabled(ctx) ? (stepNextStep(ctx, row.chat)?.demoDraft ?? null) : null,
+    nextStepDemoDraft: nextStepEnabled(ctx) && nextStepDue(ctx, row.chat) ? (stepNextStep(ctx, row.chat)?.demoDraft ?? null) : null,
   });
 }
 

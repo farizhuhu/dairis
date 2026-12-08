@@ -5,7 +5,8 @@ import { CaseCheckOut } from "../ai/types.js";
 import { HttpError, type AppContext } from "../context.js";
 import { parseTicketDraft } from "./scripts.js";
 import { stateOf } from "./state.js";
-import { findScenario } from "../live/world.js";
+import { findScenario, isLiveScenarioId, worldOfCustomerId } from "../live/world.js";
+import { caseCheckFromScenario } from "./caseCheck.js";
 
 type Check = z.infer<typeof CaseCheckOut>;
 type Draft = ReturnType<typeof parseTicketDraft>;
@@ -14,6 +15,8 @@ export type TicketStatusValue = "open" | "resolved" | "disputed";
 /** The chat's Case Check: the one stored when it was assigned, else a provider call (one metered call). */
 export async function caseCheckOf(ctx: AppContext, chat: { id: string; scenarioId: string; step: number; state: string }): Promise<Check> {
   const sc = findScenario(ctx, chat);
+  // Live (Sutera Pay): the persona's own Case Check, the one the journey card shows, so the card's button always matches what Open Case accepts.
+  if (sc && isLiveScenarioId(ctx, chat.scenarioId)) return caseCheckFromScenario(sc);
   return stateOf(chat).caseCheck ?? (await ctx.ai.run("case_check", { scenarioId: sc?.id ?? null, step: chat.step }, CaseCheckOut, { chatId: chat.id })).output;
 }
 
@@ -37,7 +40,10 @@ export function applyCaseAction(ctx: AppContext, chat: { customerId: string; age
   if (check.action === "new") {
     // The seeded earlier resolved tickets (Gold Cases) are not counted, so generated ids do not depend on them.
     const count = db.select({ n: sql<number>`count(*)` }).from(schema.tickets).where(notInArray(schema.tickets.id, ctx.scenarios.gold.historicalTickets.map((t) => t.id))).get()!.n;
-    const ticketId = draft?.ticketId ?? `DEMO-${104300 + count}`;
+    let next = 104300 + count;
+    // A Live case has no scripted id: skip any id a ticket already holds, so a Live case never overwrites another one.
+    while (!draft?.ticketId && worldOfCustomerId(chat.customerId) === "ewallet" && exists(`DEMO-${next}`)) next++;
+    const ticketId = draft?.ticketId ?? `DEMO-${next}`;
     const linkedTicket = draft?.linkedTicket ?? check.linkedTicket ?? null;
     const st = status === "unchanged" ? "open" : status;
     if (exists(ticketId)) setTicketStatus(ctx, ticketId, st, now);

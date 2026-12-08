@@ -1,0 +1,188 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { Journey, LiveNextResponse, NextStepDetails, OpenCaseResponse, SendMessageResponse, Session } from "@dairis/contracts";
+import { schema } from "@dairis/db";
+import { liveIssues, loadScenarios } from "@dairis/scenarios";
+import { hashPassword } from "./auth/livePassword.js";
+import { buildApp, type App } from "./app.js";
+import type { AppEnv } from "./context.js";
+import { freshDb, waPayload } from "./testing.js";
+
+/** Live mode gaps: Case Check, No Next Step and LIVE_PERSONA_ORDER (docs/live-ewallet.md). Throwaway password, fictional customers, no network. */
+
+const USER = "demo-owner";
+const PASSWORD = "throwaway-test-password-2";
+const BASE_ENV: AppEnv = {
+  AI_PROVIDER: "mock",
+  HEARTBEAT_MS: 15000,
+  AIRIS_AUTO_DELAY_MS: 30000,
+  CHAT_REMINDERS: "off",
+  SEND_PAUSE: "off",
+  NEXT_STEP_CHECK: "off",
+  REPLY_CONSOLIDATION: "off",
+  SMTP_HOST: "",
+  MAILPIT_API: "http://127.0.0.1:1",
+  LIVE_PRODUCTION_ENABLED: "true",
+  LIVE_USERNAME: USER,
+  LIVE_PASSWORD_HASH: hashPassword(PASSWORD),
+  LIVE_ARRIVAL_MIN_SECONDS: "0",
+  LIVE_ARRIVAL_MAX_SECONDS: "0",
+};
+const ON: AppEnv = { NEXT_STEP_CHECK: "on" };
+
+let app: App;
+afterEach(async () => {
+  await app?.close();
+});
+
+async function boot(env: AppEnv = {}): Promise<App> {
+  const { sqlite, db } = freshDb();
+  app = await buildApp({ db, sqlite, env: { ...BASE_ENV, ...env } });
+  return app;
+}
+const post = (url: string, payload: unknown, token?: string) => app.inject({ method: "POST", url, payload: payload as object, headers: token ? { authorization: `Bearer ${token}` } : {} });
+const get = (url: string, token?: string) => app.inject({ method: "GET", url, headers: token ? { authorization: `Bearer ${token}` } : {} });
+const auditRows = (action: string) => app.ctx.db.select().from(schema.auditEvents).where(eq(schema.auditEvents.action, action)).all();
+const liveToken = async () => Session.parse((await post("/v1/auth/live", { username: USER, password: PASSWORD })).json()).token;
+const simulatorToken = async () => Session.parse((await post("/v1/auth/demo", { mode: "simulator" })).json()).token;
+
+/** One Live customer of the given persona has arrived and been assigned to the Live agent. */
+async function arriveAs(persona: string, extra: AppEnv = {}) {
+  await boot({ LIVE_PERSONA_ORDER: persona, ...extra });
+  const live = await liveToken();
+  expect((await post("/v1/agents/chiew/status", { status: "available" }, live)).statusCode).toBe(200);
+  const a = LiveNextResponse.parse(await app.ctx.live.next());
+  await post("/v1/channels/whatsapp/webhook", waPayload(a.from, a.opener));
+  const chat = () => app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, a.chatId)).get()!;
+  return { live, a, chat, persona: app.ctx.scenarios.live.personas.find((p) => p.id === persona)! };
+}
+const verify = (chatId: string) => app.ctx.db.update(schema.chats).set({ verified: true }).where(eq(schema.chats.id, chatId)).run();
+
+describe("LIVE_PERSONA_ORDER", () => {
+  it("cycles through the listed personas in order, then starts again", async () => {
+    await boot({ LIVE_PERSONA_ORDER: " scam_victim, inquiry_limit ,waiver_repeat", LIVE_MAX_CUSTOMERS: "20" });
+    await post("/v1/agents/chiew/status", { status: "available" }, await liveToken());
+    const seen: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const r = LiveNextResponse.parse(await app.ctx.live.next());
+      const row = app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, r.chatId)).get()!;
+      seen.push(row.scenarioId);
+      // Ending the chat frees its slot, so the next arrival is not "full".
+      app.ctx.db.update(schema.chats).set({ section: "ended" }).where(eq(schema.chats.id, r.chatId)).run();
+    }
+    expect(seen).toEqual(["scam_victim", "inquiry_limit", "waiver_repeat", "scam_victim", "inquiry_limit", "waiver_repeat", "scam_victim"]);
+  });
+
+  it("fails at startup with a clear message for an unknown id", async () => {
+    const { sqlite, db } = freshDb();
+    await expect(buildApp({ db, sqlite, env: { ...BASE_ENV, LIVE_PERSONA_ORDER: "scam_victim,not_a_persona" } })).rejects.toThrow(/LIVE_PERSONA_ORDER names unknown persona id not_a_persona\. Known ids: abusive_unauthorised/);
+  });
+
+  it("unset keeps the weighted pick", async () => {
+    await boot();
+    await post("/v1/agents/chiew/status", { status: "available" }, await liveToken());
+    app.ctx.live.setRand(() => 0);
+    const r = LiveNextResponse.parse(await app.ctx.live.next());
+    expect(app.ctx.db.select().from(schema.chats).where(eq(schema.chats.id, r.chatId)).get()!.scenarioId).toBe("abusive_unauthorised");
+  });
+});
+
+describe("Case Check in Live", () => {
+  it("the journey shows the persona's own verdict, and Open New Case opens a simulated case that Agent Brief lists", async () => {
+    const { live, a, chat } = await arriveAs("waiver_paylater");
+    const customerId = chat().customerId;
+    const j = Journey.parse((await get(`/v1/customers/${customerId}/journey`, live)).json());
+    expect(j.caseCheck).toMatchObject({ verdict: "New Case", action: "new", confidence: 0.94 });
+    expect(j.caseCheck!.reasons[0]).toMatch(/first RM 10 PayLater late fee/);
+    const opened = OpenCaseResponse.parse((await post(`/v1/chats/${a.chatId}/case`, { action: "new" }, live)).json());
+    expect(opened.ticketId).toMatch(/^DEMO-\d{6}$/);
+    expect(opened.alreadyOpen).toBe(false);
+    expect(app.ctx.db.select().from(schema.tickets).where(eq(schema.tickets.id, opened.ticketId)).get()).toMatchObject({ customerId, status: "open" });
+    expect(OpenCaseResponse.parse((await post(`/v1/chats/${a.chatId}/case`, { action: "new" }, live)).json()).alreadyOpen).toBe(true);
+    expect(auditRows("case.opened").map((r) => r.target)).toEqual([a.chatId]);
+    const panel = (await get(`/v1/chats/${a.chatId}/airis`, live)).json();
+    expect(panel.openedCase).toMatchObject({ ticketId: opened.ticketId, action: "new" });
+    expect(panel.brief.soFar).toContain(`Case ${opened.ticketId} opened`);
+    expect((await post(`/v1/chats/${a.chatId}/case`, { action: "reopen" }, live)).statusCode).toBe(409);
+    // World isolation: a Simulator session cannot see the Live customer's journey.
+    expect((await get(`/v1/customers/${customerId}/journey`, await simulatorToken())).statusCode).toBe(404);
+  });
+
+  it("every Live verdict is New Case, and the repeat waiver says why it needs a supervisor", async () => {
+    const s = loadScenarios();
+    for (const p of s.live.personas) expect(p.caseCheck.verdict, p.id).toBe("New Case");
+    const repeat = s.live.personas.find((p) => p.id === "waiver_repeat")!;
+    expect(repeat.caseCheck.explanation).toMatch(/second late fee waiver request in 4 months/);
+    expect(repeat.caseCheck.explanation).toMatch(/supervisor approval/);
+    const { live, a, chat } = await arriveAs("waiver_repeat");
+    const j = Journey.parse((await get(`/v1/customers/${chat().customerId}/journey`, live)).json());
+    expect(j.caseCheck).toMatchObject({ verdict: "New Case", action: "new" });
+    expect(OpenCaseResponse.parse((await post(`/v1/chats/${a.chatId}/case`, { action: "new" }, live)).json()).ticketId).toMatch(/^DEMO-/);
+  });
+});
+
+describe("No Next Step in Live", () => {
+  it("no flag before verification, a flag for the demoDraft after it, Send Anyway does not count, a sent reply with the next step stops the check", async () => {
+    const { live, a, chat, persona } = await arriveAs("scam_victim", ON);
+    const demo = persona.nextStep.demoDraft;
+    const check = async (text: string) => (await post(`/v1/chats/${a.chatId}/messages/check`, { text }, live)).json().nextStep;
+    expect(await check(demo)).toBeNull();
+    expect((await get(`/v1/chats/${a.chatId}`, live)).json().nextStepDemoDraft).toBeNull();
+    verify(a.chatId);
+    expect((await get(`/v1/chats/${a.chatId}`, live)).json().nextStepDemoDraft).toBe(demo);
+    expect(await check(demo)).toMatchObject({ title: "No Next Step" });
+    const stopped = SendMessageResponse.parse((await post(`/v1/chats/${a.chatId}/messages`, { text: demo }, live)).json());
+    expect(stopped.message).toBeNull();
+    expect(stopped.nextStep).not.toBeNull();
+    expect(auditRows("chat.next_step_flagged")).toHaveLength(1);
+    const anyway = SendMessageResponse.parse((await post(`/v1/chats/${a.chatId}/messages`, { text: demo, skipNextStep: true }, live)).json());
+    expect(anyway.message).not.toBeNull();
+    expect(auditRows("chat.next_step_overridden")).toHaveLength(1);
+    expect(JSON.parse(chat().state).nextStepGiven).toBeUndefined();
+    expect(await check(demo)).not.toBeNull();
+    // Find Verified Details returns the persona's details.
+    const details = NextStepDetails.parse((await post(`/v1/chats/${a.chatId}/next-step/details`, {}, live)).json());
+    expect(details).toEqual(persona.nextStep.verified);
+    expect(auditRows("chat.next_step_details_retrieved")).toHaveLength(1);
+    const full = `${demo} ${details.insert}`;
+    const sent = SendMessageResponse.parse((await post(`/v1/chats/${a.chatId}/messages`, { text: full }, live)).json());
+    expect(sent.message?.text).toBe(full);
+    expect(JSON.parse(chat().state).nextStepGiven).toBe(true);
+    expect(auditRows("chat.next_step_given")).toHaveLength(1);
+    expect(await check(demo)).toBeNull();
+    expect((await get(`/v1/chats/${a.chatId}`, live)).json().nextStepDemoDraft).toBeNull();
+  });
+
+  it("for every persona the insert passes the message check and its own rule, and the demoDraft is flagged", async () => {
+    for (const id of loadScenarios().live.personas.map((p) => p.id)) {
+      const { live, a, persona } = await arriveAs(id, ON);
+      verify(a.chatId);
+      const c = async (text: string) => (await post(`/v1/chats/${a.chatId}/messages/check`, { text }, live)).json();
+      expect((await c(persona.nextStep.demoDraft)).nextStep, id).not.toBeNull();
+      const good = await c(`${persona.nextStep.demoDraft} ${persona.nextStep.verified.insert}`);
+      expect(good.nextStep, id).toBeNull();
+      expect(good.check.result, id).toBe("passed");
+      await app.close();
+    }
+  });
+});
+
+describe("persona nextStep validation", () => {
+  const s = loadScenarios();
+  const issuesWith = (mut: (p: (typeof s.live.personas)[number]) => void) => {
+    const live = structuredClone(s.live);
+    mut(live.personas[0]);
+    return liveIssues(live, s.kb);
+  };
+  it("passes the shipped file", () => expect(liveIssues(s.live, s.kb)).toEqual([]));
+  it("flags an insert that misses its own mustMention", () => {
+    expect(issuesWith((p) => { p.nextStep.verified.insert = "Please wait."; })).toEqual([expect.stringMatching(/abusive_unauthorised nextStep\.verified\.insert does not satisfy/)]);
+  });
+  it("flags a demoDraft that already gives the next step", () => {
+    expect(issuesWith((p) => { p.nextStep.demoDraft = p.nextStep.verified.insert; })).toEqual([expect.stringMatching(/demoDraft must miss the next step/)]);
+  });
+  it("flags a promise and a source that is not one of the persona's articles", () => {
+    expect(issuesWith((p) => { p.nextStep.verified.insert += " I promise."; })[0]).toMatch(/promise/);
+    expect(issuesWith((p) => { p.nextStep.verified.source = "Sutera Pay policy KB-SP-12"; })[0]).toMatch(/source must cite one of its own articles/);
+  });
+});

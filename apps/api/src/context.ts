@@ -25,6 +25,8 @@ export interface AppEnv {
   /** Seconds between two Live arrivals: the shortest and the longest (default 20 and 40). Tests and quick demos set them lower. */
   LIVE_ARRIVAL_MIN_SECONDS?: string | number;
   LIVE_ARRIVAL_MAX_SECONDS?: string | number;
+  /** Optional comma-separated persona ids: Live arrivals cycle through them in order instead of the weighted pick (tests and filming). An unknown id fails at startup. */
+  LIVE_PERSONA_ORDER?: string;
   AI_PROVIDER?: string;
   WEB_PORT?: string;
   /** Real providers (Phase 7). Keys live in the API process only; nothing here is ever logged or returned. */
