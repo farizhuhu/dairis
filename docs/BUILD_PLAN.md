@@ -26,7 +26,7 @@
 | After 8 | Live mode | Done: Sutera Pay AI customers, Live sign-in, knowledge base, Kept Warm messages, Live customers chase the agent. See `docs/live-ewallet.md` |
 | After 8 | Live gaps | Done: Case Check, No Next Step, Live tests and `pnpm live:smoke`. See `docs/live-ewallet.md` |
 | After 8 | Hosted deploy on Dokploy | Done: one container behind a Cloudflare Tunnel. See `docs/DEPLOY.md` |
-| After 8 | Caira surveys for Live | In progress: a Live chat that closes gets a Sutera Pay survey by email; the AI customer replies, Caira reads the reply, and a low score starts an Airis evaluation; the Caira screen opens in Live and shows Live surveys only |
+| After 8 | Caira surveys for Live | Done: Close Chat in Live once the next step is given; a resolved Live chat gets a Sutera Pay survey by email from its own survey address; the AI customer replies, Caira reads the reply, and a low score starts an Airis evaluation; the Caira screen opens in Live and shows Live surveys only. See `docs/live-ewallet.md` |
 
 Phases 0 to 8 are the original plan and stay as written. Phase 7 is still verified only against fake servers until `pnpm live:smoke` runs once with a real key (see Open Items).
 
@@ -279,8 +279,7 @@ The 10-minute run: Login, choose Simulator (0:30) · go Available, three chats a
 - Rehearse once on the demo laptop with real Mailpit (`docker compose up -d`) and Wi-Fi off, with all tests passing twice.
 - Re-record the backup video, including the reply consolidation walk.
 - Decide whether the Quality and ROI figures in `packages/scenarios/data/metrics.yaml` stay labelled Simulated Data or are replaced with real figures.
-- Finish Caira surveys for Live (see Status).
-- Live still lacks the Quality and ROI and Gold Cases screens, customer history (so Case Check is always New Case), WhatsApp cost tracking and the More Chat Actions menu.
+- Live still lacks the Quality and ROI and Gold Cases screens and a review queue for Live evaluations sent to a human reviewer, customer history (so Case Check is always New Case), WhatsApp cost tracking and the More Chat Actions menu.
 - Change the Live password and rotate the model key after APICTA.
 
 **Open question:** which Daisy API version should `packages/contracts` mirror? Still for the CTO to confirm; the contracts were built before it was answered.

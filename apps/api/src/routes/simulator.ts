@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { CustomerTurnRequest, CustomerTurnResponse, SimulatorAnotherAccountResponse, SimulatorArticulatorTurn, SimulatorAuthoriseResponse, SimulatorInquiryTurn, SimulatorQuiet, SimulatorQuietResponse, WebhookResponse } from "@dairis/contracts";
+import { CustomerTurnRequest, CustomerTurnResponse, SurveyReplyRequest, SimulatorAnotherAccountResponse, SimulatorArticulatorTurn, SimulatorAuthoriseResponse, SimulatorInquiryTurn, SimulatorQuiet, SimulatorQuietResponse, WebhookResponse } from "@dairis/contracts";
 import { PlayCustomerOut, type PlayCustomerInput } from "../ai/types.js";
 import { freeTextOn } from "../ai/service.js";
 import { writeAudit, redact } from "../audit/index.js";
@@ -14,6 +14,7 @@ import { HttpError, type AppContext } from "../context.js";
 import { parseInput } from "../http.js";
 import { actorOf, sessionOf } from "../quality/format.js";
 import { liveCustomerTurn } from "../live/turn.js";
+import { liveSurveyReply } from "../live/surveyReply.js";
 
 /**
  * POST /v1/simulator/customer-turn: free-text mode only. The simulator asks what the customer says next and posts it
@@ -64,6 +65,9 @@ export async function simulatorRoutes(app: FastifyInstance, ctx: AppContext) {
     writeAudit(ctx.db, { actor: "simulator", action: "simulator.customer_turn", target: chat.id, payload: { source, route, length: text.length, step: chat.step } });
     return CustomerTurnResponse.parse({ text });
   });
+
+  /** POST /v1/simulator/survey-reply: the Live customer's answer to Caira's survey email (Live surveys only). The simulator sends it by email to Mailpit. */
+  app.post("/v1/simulator/survey-reply", async (req) => liveSurveyReply(ctx, parseInput(SurveyReplyRequest, req.body).surveyId));
 
   /**
    * POST /v1/simulator/chats/:id/quiet: Customer Goes Quiet (a demo control). While quiet the simulator sends no replies for the chat,

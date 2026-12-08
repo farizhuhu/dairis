@@ -29,11 +29,16 @@ export const LivePersona = z.object({
   lastConversation: z.string().min(1),
   openers: z.array(z.string().min(1)).length(3),
   mockLines: z.array(z.string().min(1)).min(6),
+  /** The customer's answer to the Caira survey on the Mock provider, and the fallback when the model cannot answer: score 1 to 5 and the words after it. */
+  surveyReply: z.object({ score: z.number().int().min(1).max(5), text: z.string().min(10) }),
 });
 export type LivePersona = z.infer<typeof LivePersona>;
 
 export const LiveFile = z.object({
-  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10), closeLabels: z.object({ resolved: z.string().min(1), abusePolicy: z.string().min(1) }) }),
+  brand: z.object({ name: z.string(), team: z.string(), agentSignature: z.string(), wallet: z.string(), verifyQuestion: z.string().min(10), closeLabels: z.object({ resolved: z.string().min(1), notResolved: z.string().min(1), abusePolicy: z.string().min(1) }),
+    /** Caira's survey in Live: its own sender address (so each world's mailbox only holds its own replies), the email (Subject line, blank line, body; {first} and {case} are filled in) and the held reason. */
+    survey: z.object({ from: z.string().email(), ask: z.string().min(20), heldReason: z.string().min(10), sent: z.string().min(10) }),
+  }),
   names: z.array(z.object({ group: z.string(), given: z.array(z.string().min(1)).min(1), family: z.array(z.string().length(1)).min(1) })).min(1),
   personas: z.array(LivePersona).min(1),
   /** When the agent goes quiet the Live customer chases (apps/api/src/live/chase.ts). Mock lines carry the mood they move the chat to. */
@@ -74,6 +79,8 @@ export function liveIssues(live: LiveFile, kb: KbFile): string[] {
     const cited = /KB-SP-\d+/.exec(ns.verified.source)?.[0];
     if (!cited || !p.kbArticles.includes(cited)) issues.push(`live-ewallet.yaml: persona ${p.id} nextStep.verified.source must cite one of its own articles (${p.kbArticles.join(", ")})`);
   }
+  if (!/^Subject:.*\{case\}/m.test(live.brand.survey.ask)) issues.push("live-ewallet.yaml: brand.survey.ask must start with a Subject line that holds {case}");
+  for (const p of live.personas) if (/^\s*\d/.test(p.surveyReply.text)) issues.push(`live-ewallet.yaml: persona ${p.id} surveyReply.text must not start with the score (it is added)`);
   const total = live.personas.reduce((a, p) => a + p.weight, 0);
   for (const [type, want] of [["abusive", 25], ["inquiry", 40], ["waiver", 35]] as const) {
     const share = (live.personas.filter((p) => p.type === type).reduce((a, p) => a + p.weight, 0) / total) * 100;
@@ -216,7 +223,7 @@ export function liveScenario(live: Pick<LiveFile, "brand">, p: LivePersona, i: L
     queue: live.brand.team,
     journey: { headline: "No earlier contacts", contacts: [{ date: "Today", channel: "WhatsApp", summary: p.label }] },
     caseCheck: p.caseCheck,
-    surveyOnClose: { status: "Not Sent", tone: "neutral", explanation: "Caira surveys are not part of Live mode yet." },
+    surveyOnClose: { status: "Sent by Email", tone: "ok", explanation: live.brand.survey.sent },
     steps: [
       { step: 0, trigger: "chat_assigned", nextAgentAction: "Verify Identity", customerReplies: [{ from: "customer", text: p.openers[0] }], airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },
       { step: 1, trigger: "agent_action", nextAgentAction: "Use Suggested Reply", messages: [{ from: "airis" as const, text: live.brand.verifyQuestion, tag: "Airis to Customer · Verify Identity" }], customerReplies: TOKENS.map((text) => ({ from: "customer_token" as const, text })), airis: { emotion: p.emotion, sug: "" }, api: "", nextStep: p.nextStep },

@@ -1,13 +1,14 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { SurveyInsightsView, SurveyItem, type SendSurvey, type SendSurveyResponse } from "@dairis/contracts";
+import { SurveyInsightsView, SurveyItem, type SendSurvey, type SendSurveyResponse, type World } from "@dairis/contracts";
 import type { z } from "zod";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
 import { dayMonth, isToday, whenLabel } from "../quality/format.js";
 import { evaluationView, NOT_TRIGGERED_NOTE, TRIGGERED_NOTE } from "../quality/evaluations.js";
 import { announceHeld, composeSurveyEmail, displayName, firstNameOf, HELD_DEFAULT, sendSurveyEmail } from "./index.js";
-import { unreadReplies } from "./mailbox.js";
+import { livePersonaOf, worldOfCustomerId, worldOfSurvey } from "../live/world.js";
+import { mailboxTarget, unreadReplies } from "./mailbox.js";
 
 type SurveyRow = typeof schema.surveys.$inferSelect;
 const WAITING = "No reply read yet for this survey.";
@@ -19,11 +20,11 @@ function nextSurveyId(ctx: AppContext): string {
 }
 
 /** POST /v1/surveys: send when the ticket is resolved, hold while it is open or disputed. One live survey per ticket. */
-export async function createSurvey(ctx: AppContext, body: SendSurvey, actor: string): Promise<{ status: 201 | 200; response: z.infer<typeof SendSurveyResponse> }> {
+export async function createSurvey(ctx: AppContext, body: SendSurvey, actor: string, world: World = "telco"): Promise<{ status: 201 | 200; response: z.infer<typeof SendSurveyResponse> }> {
   const ticket = ctx.db.select().from(schema.tickets).where(eq(schema.tickets.id, body.ticketId)).get();
   if (!ticket) throw new HttpError(404, `Ticket ${body.ticketId} not found`);
   const customer = ctx.db.select().from(schema.customers).where(eq(schema.customers.id, ticket.customerId)).get();
-  if (!customer) throw new HttpError(404, `Customer ${ticket.customerId} not found`);
+  if (!customer || worldOfCustomerId(customer.id) !== world) throw new HttpError(404, `Customer ${ticket.customerId} not found`);
   const existing = ctx.db.select().from(schema.surveys).where(eq(schema.surveys.ticketId, ticket.id)).orderBy(desc(sql`rowid`)).all();
   const open = existing.find((s) => s.status !== "replied") ?? existing[0];
   const resolved = ticket.status === "resolved";
@@ -82,7 +83,9 @@ export function surveyItem(ctx: AppContext, s: SurveyRow, now = new Date()): z.i
   const sentDate = s.sentAt ? new Date(s.sentAt) : null;
   const sentLabel = s.status === "held" ? null : historical && scripted?.sent ? scripted.sent : `Sent ${sentDate ? whenLabel(s.sentAt!, now) : "today"}, when the case was resolved`;
   const dateLabel = historical ? scripted!.date : sentDate && !isToday(sentDate, now) ? dayMonth(sentDate) : "Today";
-  const topic = scripted?.topic ?? `${(ticket?.category ?? "Case").replace(/\s*›\s*/g, " ")} · WhatsApp`;
+  // A Live survey's topic is the persona's label ("Unauthorised Payment · WhatsApp"), not the ticket category.
+  const persona = chat && worldOfSurvey(s) === "ewallet" ? livePersonaOf(ctx, chat.scenarioId) : undefined;
+  const topic = scripted?.topic ?? (persona ? `${persona.label} · WhatsApp` : `${(ticket?.category ?? "Case").replace(/\s*›\s*/g, " ")} · WhatsApp`);
 
   const replied = s.status === "replied" && s.score != null;
   const score = s.score ?? 0;
@@ -120,17 +123,19 @@ export function surveyItem(ctx: AppContext, s: SurveyRow, now = new Date()): z.i
           createdAt: repliedAt ?? s.sentAt ?? new Date().toISOString(),
         }
       : null,
-    caseLink: { ticketId: s.ticketId, ticketStatus: ticket?.status ?? "open", explanation: scripted?.link ?? null, chatId: chat?.id ?? null },
-    action: scripted?.action ?? null,
+    caseLink: { ticketId: s.ticketId, ticketStatus: ticket?.status ?? "open", explanation: scripted?.link ?? (persona ? `Matched to ticket ${s.ticketId} by the case id in the subject line. The chat was ${chat!.id}, ${persona.label}.` : null), chatId: chat?.id ?? null },
+    action: scripted?.action ?? (persona && replied ? (evaluation?.recommendation ?? (score >= 4 ? "No follow-up needed. The customer is satisfied." : "Read the chat and the reply together, then decide on a follow-up.")) : null),
     evaluationTriggered: triggered,
     evaluationNote: !replied ? null : triggered ? TRIGGERED_NOTE : NOT_TRIGGERED_NOTE,
     evaluation,
   });
 }
 
-export async function surveyInsights(ctx: AppContext, status?: SurveyRow["status"]) {
+/** The surveys of one world. The Simulator never sees a Live survey and Live never sees a Simulator one. */
+export async function surveyInsights(ctx: AppContext, status?: SurveyRow["status"], world: World = "telco") {
   const db = ctx.db;
-  const rows = db.select().from(schema.surveys).orderBy(sql`rowid`).all();
+  const rows = db.select().from(schema.surveys).orderBy(sql`rowid`).all().filter((r) => worldOfSurvey(r) === world);
+  const inWorld = new Set(rows.map((r) => r.id));
   const hist = HISTORICAL(ctx);
   // Newest first: surveys made live (latest first), then the earlier ones in the order surveys.yaml lists them.
   const sorted = [...rows.filter((r) => !hist.has(r.id)).reverse(), ...rows.filter((r) => hist.has(r.id))];
@@ -140,11 +145,11 @@ export async function surveyInsights(ctx: AppContext, status?: SurveyRow["status
   const sent = all.filter((x) => x !== "held").length;
   const held = all.filter((x) => x === "held").length;
   const replied = all.filter((x) => x === "replied").length;
-  const evals = db.select().from(schema.evaluations).where(sql`${schema.evaluations.surveyId} IS NOT NULL`).all();
+  const evals = db.select().from(schema.evaluations).where(sql`${schema.evaluations.surveyId} IS NOT NULL`).all().filter((e) => inWorld.has(e.surveyId!));
   const toModel = evals.filter((e) => e.route === "reference_model").length;
   const toHuman = evals.filter((e) => e.route === "human_reviewer").length;
-  const mailbox = await unreadReplies(ctx);
-  const lastRead = db.select({ at: schema.auditEvents.at }).from(schema.auditEvents).where(eq(schema.auditEvents.action, "survey.mailbox_read")).orderBy(desc(sql`rowid`)).get();
+  const mailbox = await unreadReplies(ctx, world);
+  const lastRead = db.select({ at: schema.auditEvents.at }).from(schema.auditEvents).where(and(eq(schema.auditEvents.action, "survey.mailbox_read"), eq(schema.auditEvents.target, mailboxTarget(world)))).orderBy(desc(sql`rowid`)).get();
   const unread = mailbox.unread;
   return SurveyInsightsView.parse({
     tiles: [
@@ -160,8 +165,8 @@ export async function surveyInsights(ctx: AppContext, status?: SurveyRow["status
   });
 }
 
-export const surveyById = (ctx: AppContext, id: string) => {
+export const surveyById = (ctx: AppContext, id: string, world: World = "telco") => {
   const row = ctx.db.select().from(schema.surveys).where(eq(schema.surveys.id, id)).get();
-  if (!row) throw new HttpError(404, `Survey ${id} not found`);
+  if (!row || worldOfSurvey(row) !== world) throw new HttpError(404, `Survey ${id} not found`);
   return surveyItem(ctx, row);
 };

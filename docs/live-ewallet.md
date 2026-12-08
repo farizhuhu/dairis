@@ -30,7 +30,7 @@ Live is still a simulation. It never connects to real Daisy, Meta WhatsApp, a ti
 - Each route serves only its own world:
   - `GET /v1/chats`, every `/v1/chats/{id}/…` route, the event stream, availability and assignment serve the session's world only. A chat from the other world is 404.
   - Slots and Available are counted per world, so Simulator mode is unaffected by a Live session.
-- In Live the header shows **Workbench** only (Caira, Quality and ROI, and Gold Cases are simulation screens for now). It also shows a pill **AI Customers · Simulated** in place of "Simulated Data". The queue label reads "Sutera Pay Care".
+- In Live the header shows **Workbench** and **Caira Survey Insights** (Quality and ROI, and Gold Cases are simulation screens for now). It also shows a pill **AI Customers · Simulated** in place of "Simulated Data". The queue label reads "Sutera Pay Care".
 
 ## 3. Sutera Pay data (YAML, fictional)
 
@@ -142,6 +142,21 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
 
 - **Close labels, placement and the suggested reply.** The closed-chat banners are `brand.closeLabels` in `live-ewallet.yaml`: a Live chat closed with reason `abuse_policy` shows "Chat Closed by Airis · Abuse Policy", any other close "Chat Closed · Resolved". A Live chat goes to Active Chats when it is assigned (on arrival or later from the queue); a queued one gets its mood and suggestion at that moment, and Live never uses Pulse Check. Step 1 (after Verify Identity) offers Use Suggested Reply while there is a suggestion; the suggestion is cleared when the agent sends and made again for the next customer message.
 
+## Caira Survey
+
+Live chats get the same Caira survey loop as the Simulator, and it all stays inside the Live world.
+
+1. **Close.** In Live the Airis action becomes **Close Chat** (in place of Use Suggested Reply) once the customer is verified and the next step has been given; with the next-step check off, once the customer is verified and the agent has replied. The reasons are Resolved, Not Resolved and No Response; the abuse policy close stays Airis-only. Closing a Live chat works like a telco close. Resolved sends the survey, a case that stays open (open, or the abuse policy) holds it, and a No Response close with no case sends nothing (`not_sent`). The Workbench's Airis column shows the **Survey On Close** card with Live words: Sent by Email, Held · Case Open or Not Sent. Live tickets are `DEMO-nnnn`, so the case id in the subject matches a reply to its survey.
+2. **The email.** Caira sends it by SMTP to Mailpit from its own Live address, `caira-survey@suterapay.demo` (`brand.survey.from` in `live-ewallet.yaml`; a fictional `.demo` domain). The Simulator keeps `SURVEY_FROM`, so each world's mailbox read only sees its own replies. The subject and body come from `brand.survey.ask` (`{first}` and `{case}` are filled in), the held and sent card texts from `brand.survey.heldReason` and `brand.survey.sent`. The recipient is the usual synthetic customer address.
+3. **The customer replies.** On `survey.sent` for a Live survey the simulator waits `SIM_SURVEY_REPLY_MS`, calls `POST /v1/simulator/survey-reply { surveyId }` and emails the answer to Mailpit (`{ to, from, subject: "Re: ...", text, inReplyTo, score, source }`). The answer comes from a new AI task, `survey_reply`: the persona answers in their own voice with the score first, judging how the chat really went from the persona, the masked recent transcript and the close reason. Personal values are redacted and the call is audited (`simulator.survey_reply`).
+4. **Fallback.** The Mock provider, any failure, a low-confidence answer and a spent Live daily budget (`LIVE_DAILY_BUDGET_RM`) all use the persona's `surveyReply { score, text }` from `live-ewallet.yaml`, so the demo keeps working with Wi-Fi off. Abusive personas score 1 or 2, `waiver_repeat` 3, the plain inquiries 4 or 5, so the Mock path starts an Airis evaluation for some of them.
+5. **Reading.** **Read Mailbox** on a Live session reads only the Live address and matches only Live surveys (`POST /v1/surveys/mailbox/read`). It stores the reply and the insight (score, sentiment, themes, effort) and starts an Airis evaluation when the score is 3 or below or the reply says the issue is unresolved. The Simulator read is unchanged and never touches Live mail.
+6. **Cost.** The `survey_reply`, `survey_insight` and `evaluate` calls for a Live survey run on the Live provider (`AI_PROVIDER_LIVE`) and count against `LIVE_DAILY_BUDGET_RM` like any other Live call: about three small calls per survey that is answered and one more when it is evaluated. On the Mock provider they cost nothing real.
+7. **Isolation.** `GET /v1/surveys`, `GET /v1/surveys/{id}`, `POST /v1/surveys`, the evaluation routes and the survey and evaluation events serve the session's own world; a survey or evaluation of the other world is 404. Live surveys, evaluations and AI usage are left out of Quality and ROI and the QA review queue, so the Simulator figures never move. A Live evaluation that would need a human reviewer stays on its own (there is no Live review queue).
+8. **Screen.** Live shows Caira Survey Insights (the Survey Mailbox, the reply, the insight and the evaluation, with the Approve Recommendation button for a high-risk one). A Live survey's topic is the persona's label, such as "Unauthorised Payment · WhatsApp".
+
+Test: `apps/api/src/liveSurvey.test.ts`, the persona and brand checks in `packages/scenarios/src/live.test.ts`, and `tests/e2e/19-live-caira.spec.ts` on the Live stack.
+
 ## 5. Tests
 
 ### Unit
@@ -160,7 +175,7 @@ The articles work like `gold.knowledgeArticles`, so the existing Open Article vi
 
 ### e2e (`tests/e2e/17-live.spec.ts`, own stack `tests/e2e/live-stack.ts`: api 4029, sim 4129, web 5192)
 - The stack sets `LIVE_PRODUCTION_ENABLED=true`, a test username, a hash of a test password made in the stack file, `AI_PROVIDER=mock`, quick reply times, and `SEND_PAUSE=off` and `NEXT_STEP_CHECK=off`.
-- A wrong password shows the note. The right one opens the Workbench with the pill **AI Customers · Simulated** and no Caira tab.
+- A wrong password shows the note. The right one opens the Workbench with the pill **AI Customers · Simulated**, the Caira tab, and no Quality and ROI or Gold Cases tab.
 - Going Available brings Sutera Pay customers in: slots plus 1. Open one, send a reply, and the customer answers with a `mockLines` line.
 - Open Article shows a Sutera Pay article with the fictional-policy caption.
 - A Simulator sign-in in a second context still shows the Kirana chats only.

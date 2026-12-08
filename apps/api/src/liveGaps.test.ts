@@ -174,7 +174,7 @@ describe("Live close labels, placement and the suggested reply", () => {
   it("a chat closed under the abuse policy says so, a resolved one says Resolved, and the words come from the YAML", async () => {
     const { live, a } = await arriveAs("abusive_reload");
     const labels = app.ctx.scenarios.live.brand.closeLabels;
-    expect(labels).toEqual({ resolved: "Chat Closed · Resolved", abusePolicy: "Chat Closed by Airis · Abuse Policy" });
+    expect(labels).toEqual({ resolved: "Chat Closed · Resolved", notResolved: "Chat Closed · Not Resolved", abusePolicy: "Chat Closed by Airis · Abuse Policy" });
     expect((await post(`/v1/chats/${a.chatId}/close`, { reason: "abuse_policy" }, live)).statusCode).toBe(200);
     expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().closed).toMatchObject({ label: labels.abusePolicy, reason: "abuse_policy" });
   });
@@ -208,7 +208,7 @@ describe("Live close labels, placement and the suggested reply", () => {
     expect(list.filter((c) => c.section === "pulse")).toHaveLength(0);
   });
 
-  it("offers Use Suggested Reply once verified while there is a suggestion, and not after the agent has sent it", async () => {
+  it("offers Use Suggested Reply once verified while there is a suggestion, and Close Chat after the agent has replied", async () => {
     const { live, a } = await arriveAs("inquiry_duitnow");
     const panel = () => get(`/v1/chats/${a.chatId}/airis`, live).then((r) => r.json());
     expect((await panel()).nextAgentAction).toBe("Verify Identity");
@@ -221,10 +221,45 @@ describe("Live close labels, placement and the suggested reply", () => {
     expect((await post(`/v1/chats/${a.chatId}/messages`, { text: p.suggestedReply }, live)).statusCode).toBe(200);
     const after = await panel();
     expect(after.suggestedReply).toBeNull();
-    expect(after.nextAgentAction).toBeNull();
+    // With the next-step check off, verified plus an agent reply is enough: the action is now Close Chat, and it stays when the customer writes again.
+    expect(after.nextAgentAction).toBe("Close Chat");
     await post("/v1/channels/whatsapp/webhook", waPayload(a.from, "Okay, how long will it take?"));
     await app.ctx.engine.settled();
-    expect((await panel()).nextAgentAction).toBe("Use Suggested Reply");
+    expect((await panel()).nextAgentAction).toBe("Close Chat");
+  });
+});
+
+describe("Close Chat in Live", () => {
+  it("is offered once the customer is verified and the next step has been given, and closing as Resolved sends the survey", async () => {
+    const { live, a, persona } = await arriveAs("scam_victim", ON);
+    const panel = () => get(`/v1/chats/${a.chatId}/airis`, live).then((r) => r.json());
+    expect((await panel()).nextAgentAction).toBe("Verify Identity");
+    await post(`/v1/chats/${a.chatId}/actions`, { type: "verify_identity" }, live);
+    for (const t of ["[Answer: date of birth]", "[Answer: NRIC last 4]", "[Answer: phone number]"]) await post("/v1/channels/whatsapp/webhook", waPayload(a.from, t));
+    await app.ctx.engine.settled();
+    // Verified, but the next step has not been given yet: not Close Chat.
+    expect((await panel()).nextAgentAction).not.toBe("Close Chat");
+    const demo = persona.nextStep.demoDraft;
+    expect(SendMessageResponse.parse((await post(`/v1/chats/${a.chatId}/messages`, { text: demo }, live)).json()).message).toBeNull();
+    expect((await panel()).nextAgentAction).not.toBe("Close Chat");
+    expect((await post(`/v1/chats/${a.chatId}/messages`, { text: `${demo} ${persona.nextStep.verified.insert}` }, live)).statusCode).toBe(200);
+    expect((await panel()).nextAgentAction).toBe("Close Chat");
+    // The next customer message brings a new suggestion, and Close Chat stays.
+    await post("/v1/channels/whatsapp/webhook", waPayload(a.from, "Thank you, I will call now."));
+    await app.ctx.engine.settled();
+    expect((await panel()).nextAgentAction).toBe("Close Chat");
+    const closed = await post(`/v1/chats/${a.chatId}/close`, { reason: "resolved" }, live);
+    expect(closed.statusCode).toBe(200);
+    expect(closed.json().survey.status).toBe("sent");
+    expect(auditRows("survey.sent")).toHaveLength(1);
+    expect((await panel()).closed.label).toBe("Chat Closed · Resolved");
+  });
+
+  it("a Not Resolved close holds the survey and says so in the banner", async () => {
+    const { live, a } = await arriveAs("inquiry_limit");
+    const closed = await post(`/v1/chats/${a.chatId}/close`, { reason: "pending_technician" }, live);
+    expect(closed.json().survey.status).toBe("held");
+    expect((await get(`/v1/chats/${a.chatId}/airis`, live)).json().closed.label).toBe("Chat Closed · Not Resolved");
   });
 });
 

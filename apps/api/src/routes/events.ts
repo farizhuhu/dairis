@@ -4,7 +4,8 @@ import { schema } from "@dairis/db";
 import type { Event } from "@dairis/contracts";
 import { HttpError, type AppContext } from "../context.js";
 import { tokenFromCookie } from "../auth/sessions.js";
-import { worldOfChatId } from "../live/world.js";
+import { worldOfChatId, worldOfSurvey } from "../live/world.js";
+import { worldOfEvaluation } from "../quality/evaluations.js";
 
 /** Which agent (if any) an event concerns. Undefined means the event is global. */
 function agentOf(ctx: AppContext, e: Event): string | null | undefined {
@@ -14,9 +15,19 @@ function agentOf(ctx: AppContext, e: Event): string | null | undefined {
 }
 
 /** Which world an event belongs to; undefined means it is global. */
-function worldOf(ctx: AppContext, e: Event): "telco" | "ewallet" | undefined {
+export function worldOf(ctx: AppContext, e: Event): "telco" | "ewallet" | undefined {
   if (e.type === "agent.status_changed") return e.world ?? "telco";
   if ("chatId" in e) return worldOfChatId(ctx.db, e.chatId);
+  // Caira and Airis evaluations: a survey or evaluation belongs to its customer's world, so a Live survey never reaches a Simulator screen.
+  if (e.type === "survey.mailbox_read") return e.world ?? "telco";
+  if ("surveyId" in e) {
+    const survey = ctx.db.select({ customerId: schema.surveys.customerId }).from(schema.surveys).where(eq(schema.surveys.id, e.surveyId)).get();
+    return survey ? worldOfSurvey(survey) : undefined;
+  }
+  if ("evaluationId" in e && (e.type === "evaluation.created" || e.type === "evaluation.approved")) {
+    const row = ctx.db.select({ surveyId: schema.evaluations.surveyId, chatId: schema.evaluations.chatId }).from(schema.evaluations).where(eq(schema.evaluations.id, e.evaluationId)).get();
+    return row ? worldOfEvaluation(ctx, row) : undefined;
+  }
   return undefined;
 }
 

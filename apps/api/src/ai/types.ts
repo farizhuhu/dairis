@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ArticulatorStyle, CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis", "articulate", "articulate_custom"] as const;
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "survey_reply", "playbook_draft", "context_analysis", "articulate", "articulate_custom"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -115,6 +115,24 @@ export interface PlayCustomerInput extends ScenarioInput {
 }
 export const PlayCustomerOut = z.object({ text: z.string().min(1).max(1000) });
 export type PlayCustomerOut = z.infer<typeof PlayCustomerOut>;
+
+// ---- Live mode: survey_reply (the AI customer answers Caira's survey email) ----
+export interface SurveyReplyInput {
+  /** The persona's id, so the Mock provider can read its surveyReply from live-ewallet.yaml. */
+  personaId: string;
+  world: "ewallet";
+  customerName: string;
+  persona: { label: string; type: string; goal: string; temperament: string; facts: string[]; brand: string; wallet: string };
+  /** How the chat ended: resolved, abuse_policy, pending_technician... */
+  closeReason: string;
+  ticketId: string;
+  /** The survey email the customer received (the body, not the subject). */
+  ask: string;
+  /** How the chat really went: the last messages, oldest first, personal values redacted. */
+  transcript: Array<{ sender: "customer" | "agent" | "airis"; text: string }>;
+}
+export const SurveyReplyOut = z.object({ score: z.number().int().min(1).max(5), text: z.string().min(1).max(1000) });
+export type SurveyReplyOut = z.infer<typeof SurveyReplyOut>;
 
 // ---- Gold Cases: playbook_draft ----
 export interface PlaybookDraftInput {

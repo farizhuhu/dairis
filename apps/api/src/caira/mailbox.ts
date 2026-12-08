@@ -1,24 +1,26 @@
 import { and, eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { caseIdFromSubject, type MailpitSummary } from "@dairis/mail";
-import { SurveyInsight, type MailboxReadResponse } from "@dairis/contracts";
+import { SurveyInsight, type MailboxReadResponse, type World } from "@dairis/contracts";
 import type { z } from "zod";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
 import { serialQueue } from "../quality/format.js";
 import { shouldEvaluate, startSurveyEvaluation } from "../quality/evaluations.js";
-import { displayName, mailOf } from "./index.js";
+import { worldOfSurvey } from "../live/world.js";
+import { displayName, liveChatOfSurvey, mailOf } from "./index.js";
 
-const toSurveyMailbox = (ctx: AppContext) => {
-  const from = mailOf(ctx).from.toLowerCase();
+/** Only mail addressed to this world's survey address. The Live address is not the Simulator one, so neither mailbox read sees the other's replies. */
+const toSurveyMailbox = (ctx: AppContext, world: World) => {
+  const from = mailOf(ctx, world).from.toLowerCase();
   return (m: MailpitSummary) => m.To.some((t) => t.Address.toLowerCase() === from);
 };
 
 /** Replies waiting unread in the survey mailbox. Never throws: a Mailpit that is down counts as zero unread. */
-export async function unreadReplies(ctx: AppContext): Promise<{ unread: number; available: boolean }> {
+export async function unreadReplies(ctx: AppContext, world: World = "telco"): Promise<{ unread: number; available: boolean }> {
   try {
-    const all = await mailOf(ctx).mailpit.list();
-    return { unread: all.filter(toSurveyMailbox(ctx)).filter((m) => !m.Read).length, available: true };
+    const all = await mailOf(ctx, world).mailpit.list();
+    return { unread: all.filter(toSurveyMailbox(ctx, world)).filter((m) => !m.Read).length, available: true };
   } catch {
     return { unread: 0, available: false };
   }
@@ -36,15 +38,18 @@ export function replyBody(text: string): string {
 
 const queue = serialQueue();
 
+/** The audit target of a mailbox read: "mailbox" for the Simulator (as always), "mailbox:ewallet" for Live. */
+export const mailboxTarget = (world: World) => (world === "ewallet" ? "mailbox:ewallet" : "mailbox");
+
 /**
  * POST /v1/surveys/mailbox/read: reads new replies from Mailpit, matches each to its survey by the case id in the subject,
  * stores the reply and the insight, and starts an evaluation when the score is 3 or below or the reply says the issue is unresolved.
  * One read at a time. A Mailpit that is down gives 503 and changes nothing.
  */
-export function readMailbox(ctx: AppContext, unreadOnly: boolean, actor: string): Promise<z.infer<typeof MailboxReadResponse>> {
+export function readMailbox(ctx: AppContext, unreadOnly: boolean, actor: string, world: World = "telco"): Promise<z.infer<typeof MailboxReadResponse>> {
   return queue(async () => {
-    const mail = mailOf(ctx);
-    const isSurveyMail = toSurveyMailbox(ctx);
+    const mail = mailOf(ctx, world);
+    const isSurveyMail = toSurveyMailbox(ctx, world);
     let listed: MailpitSummary[];
     try {
       listed = (await mail.mailpit.list()).filter(isSurveyMail);
@@ -64,7 +69,8 @@ export function readMailbox(ctx: AppContext, unreadOnly: boolean, actor: string)
       const caseId = caseIdFromSubject(m.Subject);
       const survey = caseId ? ctx.db.select().from(schema.surveys).where(and(eq(schema.surveys.ticketId, caseId), eq(schema.surveys.status, "sent"))).get() : undefined;
       handled.push(m.ID);
-      if (!survey) {
+      // A reply to a survey of the other world is not this mailbox's to read.
+      if (!survey || worldOfSurvey(survey) !== world) {
         unmatched++;
         continue;
       }
@@ -79,7 +85,9 @@ export function readMailbox(ctx: AppContext, unreadOnly: boolean, actor: string)
         unmatched++;
         continue;
       }
-      const ai = await ctx.ai.run("survey_insight", { surveyId: survey.id, text }, SurveyInsight, { actor });
+      // A Live survey runs on the Live provider (and is metered against the Live budget): the AI service picks it by the chat.
+      const chatId = world === "ewallet" ? liveChatOfSurvey(ctx, survey)?.id : undefined;
+      const ai = await ctx.ai.run("survey_insight", { surveyId: survey.id, text }, SurveyInsight, { actor, ...(chatId ? { chatId } : {}) });
       const leading = Number(text.match(/^\s*([1-5])\b/)?.[1]);
       const insight = { ...ai.output, score: Number.isInteger(leading) && leading >= 1 ? leading : ai.output.score };
       const receivedAt = new Date().toISOString();
@@ -111,10 +119,10 @@ export function readMailbox(ctx: AppContext, unreadOnly: boolean, actor: string)
     } catch {
       // a reply already stored is not stored twice (its survey is "replied"), so a failed mark is harmless
     }
-    const after = await unreadReplies(ctx);
+    const after = await unreadReplies(ctx, world);
     const readAt = new Date().toISOString();
-    const auditId = writeAudit(ctx.db, { actor, action: "survey.mailbox_read", target: "mailbox", payload: { read: replies.length, insights: insights.length, evaluations: evaluationsStarted.length, unmatched, unreadBefore } });
-    ctx.bus.publish({ type: "survey.mailbox_read", read: replies.length, insights: insights.length, evaluations: evaluationsStarted.length });
+    const auditId = writeAudit(ctx.db, { actor, action: "survey.mailbox_read", target: mailboxTarget(world), payload: { world, read: replies.length, insights: insights.length, evaluations: evaluationsStarted.length, unmatched, unreadBefore } });
+    ctx.bus.publish({ type: "survey.mailbox_read", read: replies.length, insights: insights.length, evaluations: evaluationsStarted.length, world });
     return { readAt, mailbox: { unreadBefore, unreadAfter: after.available ? after.unread : 0 }, replies, insights, evaluationsStarted, unmatched, auditId };
   });
 }

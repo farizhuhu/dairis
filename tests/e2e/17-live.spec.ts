@@ -7,7 +7,7 @@ import { LIVE_PASSWORD, LIVE_USER, LIVE_WEB, PORTS, startStack, type Stack } fro
 
 /**
  * Live mode (docs/live-ewallet.md section 5), on its own stack (live-stack.ts): the Mock provider, a throwaway username and password.
- * A wrong password shows the note; the right one opens the Workbench with the AI Customers pill and no Caira tab. Going Available brings
+ * A wrong password shows the note; the right one opens the Workbench with the AI Customers pill, the Caira tab and no simulation-only tabs. Going Available brings
  * Sutera Pay customers in (slots plus 1); the customer answers an agent reply with one of the persona's fixed lines; Open Article shows the
  * fictional-policy caption; a Simulator sign-in in a second browser context still sees the Kirana chats only. The browser may ask only this
  * machine and the page throws no errors. Screenshots (1366 x 768, deviceScaleFactor 2) go to <E2E_OUT_DIR>/live.
@@ -64,7 +64,7 @@ test("A wrong password shows the note, in the usual style and not in brand red",
   await shot("01-login");
 });
 
-test("The right password opens the Workbench: AI Customers pill, Workbench only, Sutera Pay Care", async () => {
+test("The right password opens the Workbench: AI Customers pill, Workbench and Caira only, Sutera Pay Care", async () => {
   await live.getByLabel("Password").fill(LIVE_PASSWORD);
   await live.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(live.getByRole("heading", { name: "My Chats" })).toBeVisible({ timeout: T });
@@ -72,7 +72,8 @@ test("The right password opens the Workbench: AI Customers pill, Workbench only,
   await expect(live.getByText("Simulated Data", { exact: true })).toHaveCount(0);
   const nav = live.getByRole("navigation", { name: "Screens" });
   await expect(nav.getByRole("link", { name: "Workbench", exact: true })).toBeVisible();
-  for (const gone of ["Caira Survey Insights", "Quality and ROI", "Gold Cases"]) await expect(nav.getByRole("link", { name: gone, exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Caira Survey Insights", exact: true })).toBeVisible();
+  for (const gone of ["Quality and ROI", "Gold Cases"]) await expect(nav.getByRole("link", { name: gone, exact: true })).toHaveCount(0);
   await expect(live.getByTestId("queue-label")).toHaveText("Sutera Pay Care");
   // The sign-in password never reaches the API bar.
   await expect(live.getByText(LIVE_PASSWORD)).toHaveCount(0);

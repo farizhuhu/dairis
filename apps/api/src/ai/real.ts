@@ -39,6 +39,7 @@ const FALLBACK_OUTPUT: Record<AirisTask, unknown> = {
   survey_insight: { score: 3, sentiment: "Mixed", themes: [], effort: { level: "medium", text: "Medium: not assessed" } },
   evaluate: { finding: "Needs Human Review", rationale: "The model did not give a usable answer.", evidence: [], recommendation: "Send to a human reviewer.", risk: "low" },
   play_customer: { text: "Sorry, could you say that again?" },
+  survey_reply: { score: 3, text: "Thank you for asking." },
   // No usable draft: the route sees zero steps and tells the reviewer to write it by hand.
   context_analysis: { summary: "", intent: "unknown", language: "English" },
   articulate: { versions: [] },

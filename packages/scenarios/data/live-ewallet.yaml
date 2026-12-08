@@ -11,7 +11,18 @@ brand:
   # The banner on a closed chat. A chat closed under the abuse policy shows the second one (the same wording as the Simulator).
   closeLabels:
     resolved: Chat Closed · Resolved
+    notResolved: Chat Closed · Not Resolved
     abusePolicy: Chat Closed by Airis · Abuse Policy
+  # Caira's survey in Live. Its own sender address keeps the Live mailbox apart from the Simulator one (a fictional .demo domain).
+  # ask: first line is the subject ({case} is the ticket id, which is how a reply is matched), then a blank line and the body ({first} is the customer's first name).
+  survey:
+    from: caira-survey@suterapay.demo
+    ask: |-
+      Subject: How did we do? (Case {case})
+
+      Hi {first}, thank you for contacting Sutera Pay Care. Your case is now closed. Reply to this email with a score from 1 (poor) to 5 (excellent) and tell us why in your own words.
+    heldReason: Held. The case is still open, so Caira sends no survey yet. The survey goes out when the case is resolved.
+    sent: Case resolved, so Caira emailed the Sutera Pay survey to the customer. Caira reads the reply from the Live survey mailbox and links the score and comments to this case.
 
 # Given names and family initials only; no public figures. 48 given names x 8 initials each gives 384 unique customers, well over the 40 needed.
 names:
@@ -96,6 +107,10 @@ personas:
       - Fine. What do I have to do to file the dispute?
       - How long will the investigation take?
       - Alright, I understand. Thank you for freezing the wallet.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 1
+      text: "You never reversed the RM 249.90 and I had to shout before anyone listened. My wallet is still not safe. Very bad service."
 
   - id: abusive_reload
     label: Failed Reload Charged
@@ -146,6 +161,10 @@ personas:
       - So when exactly will I get it back?
       - And if it does not come back by then?
       - Okay. Thank you. I will wait.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 2
+      text: "My RM 100 reload is still not back in the wallet and I had to ask three times. The agent was polite in the end but nothing is fixed."
 
   - id: inquiry_limit
     label: Raise Wallet Limit
@@ -196,6 +215,10 @@ personas:
       - And after that I can transfer RM 1,800 to my landlord?
       - Great, that is clear. Thank you!
       - Thanks, that is all I needed.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 5
+      text: "Clear steps for the MyKad upgrade and I can pay my rent now. Quick and easy, thank you."
 
   - id: inquiry_duitnow
     label: Pending DuitNow Transfer
@@ -246,6 +269,10 @@ personas:
       - Okay, please check it for me.
       - Thank you, I will tell my friend.
       - Thanks, that helps.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 4
+      text: "The agent explained the pending DuitNow transfer clearly. A bit slow at the start but I understand now."
 
   - id: inquiry_device
     label: New Phone Login
@@ -296,6 +323,10 @@ personas:
       - Why are transfers held for 24 hours?
       - Okay, I understand. Thank you for your help.
       - Thanks, I will try it now.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 4
+      text: "I could log in on my new phone after the agent told me what to do. Helpful and patient."
 
   - id: waiver_paylater
     label: PayLater Late Fee Waiver
@@ -346,6 +377,10 @@ personas:
       - Will I see the RM 10 back in my wallet?
       - Great, thank you so much.
       - Thanks, that is all.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 5
+      text: "The RM 10 late fee was waived and the agent was kind about it. I am happy with how this went."
 
   - id: waiver_reload_fee
     label: Credit Card Reload Fee Waiver
@@ -396,6 +431,10 @@ personas:
       - Thanks for checking.
       - Great, thank you!
       - Okay, thanks. That is all.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 4
+      text: "The RM 2.50 reload fee was sorted out quickly. Good service, thank you."
 
   - id: waiver_repeat
     label: Second Waiver Request
@@ -446,6 +485,10 @@ personas:
       - So what exactly do I need for a supervisor to approve it?
       - Okay. Please ask your supervisor then.
       - Alright, thank you for explaining.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 3
+      text: "I understand why the second waiver needs a supervisor, but I still have a fee on my account. Polite agent, not the answer I wanted."
 
   - id: scam_victim
     label: Transferred to a Scammer
@@ -496,3 +539,7 @@ personas:
       - Should I call the police?
       - Okay. I will call 997 now. Thank you.
       - Thanks for helping me quickly.
+    # The customer's answer to the Caira survey on the Mock provider (and the fallback when the model cannot answer). The score is put in front of the text.
+    surveyReply:
+      score: 3
+      text: "The agent froze my wallet fast and told me to call 997, which helped. I am still worried about getting my RM 1,200 back."

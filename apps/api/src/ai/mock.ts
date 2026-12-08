@@ -6,7 +6,7 @@ import { costRm } from "./prices.js";
 
 /** The system prompt shared by every chat task, in tokens: the stable part of a call is this plus the conversation summary. */
 export const STABLE_PROMPT_TOKENS = 110;
-import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, PlaybookDraftInput, ScenarioInput, SurveyInsightInput } from "./types.js";
+import type { AbuseInput, AirisModel, AirisRunResult, AirisTask, EvaluateInput, MessageCheckInput, PlayCustomerInput, PlaybookDraftInput, ScenarioInput, SurveyInsightInput, SurveyReplyInput } from "./types.js";
 import { mockPlaybookDraft } from "../gold/draft.js";
 
 /** Unconfirmed-promise phrases the demo policy blocks. */
@@ -18,7 +18,7 @@ const ABUSE_MARKER = "[abusive language removed]";
 const ABUSE_WORDS = /\b(idiots?|stupid|useless|morons?|shut up)\b/i;
 
 /** Fixed prompt overhead per task, so token counts look like a real system prompt plus the input. */
-const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, playbook_draft: 640, context_analysis: 220, articulate: 300, articulate_custom: 260 };
+const PROMPT_TOKENS: Record<AirisTask, number> = { handover_summary: 180, message_check: 320, abuse_detect: 150, emotion: 140, suggest_reply: 260, case_check: 380, survey_insight: 240, evaluate: 520, play_customer: 300, survey_reply: 280, playbook_draft: 640, context_analysis: 220, articulate: 300, articulate_custom: 260 };
 
 const norm = (s: string) => s.replace(/[’']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -159,6 +159,12 @@ export class MockAirisModel implements AirisModel {
         const lines = sc?.steps[pc.step]?.customerReplies ?? [];
         const line = lines[pc.repliesSoFar] ?? lines.at(-1);
         return { output: { text: line?.text ?? "Thanks, I will wait for your reply." }, confidence: 0.9 };
+      }
+      case "survey_reply": {
+        // Live: the persona's own survey answer from live-ewallet.yaml (it needs no network). The score comes first, as in the email the customer writes.
+        const persona = this.live?.personas.find((p) => p.id === (input as SurveyReplyInput).personaId);
+        if (!persona) throw new Error("The mock provider needs a Live persona to answer a survey.");
+        return { output: { score: persona.surveyReply.score, text: persona.surveyReply.text }, confidence: 0.9, exact: true };
       }
       case "playbook_draft": {
         if (!this.gold) throw new Error("The mock provider needs the Gold Cases fixtures (gold-cases.yaml) to draft a playbook.");

@@ -69,13 +69,15 @@ export async function closeChat(ctx: AppContext, chatId: string, reason: Reason,
   }
 
   // ---- survey ----
-  const scripted = ticketId ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined;
+  const scripted = ticketId && chat.world !== "ewallet" ? ctx.scenarios.surveys.surveys.find((v) => v.caseRef === ticketId && v.date === "Today") : undefined;
   // No case and no response: no ticket, so no survey row either (surveys.ticket_id is required). The close reports "not_sent".
-  const noSurvey = !ticketId || chat.world === "ewallet";
+  const noSurvey = !ticketId;
+  const ewallet = chat.world === "ewallet";
   const status = resolved ? "sent" : "held";
   let surveyId = scripted?.id ?? `S-${chatId}`;
   if (db.select().from(schema.surveys).where(eq(schema.surveys.id, surveyId)).get()) surveyId = `${surveyId}-${randomUUID().slice(0, 4)}`;
-  const heldReason = status === "held" && chat.world !== "ewallet" ? (noResponse ? ctx.scenarios.reminders.surveyHeldReason : (scripted?.heldReason ?? HELD_DEFAULT)) : null;
+  // Live (docs/live-ewallet.md): the same rules, with the held reason from live-ewallet.yaml.
+  const heldReason = status === "held" ? (ewallet ? ctx.scenarios.live.brand.survey.heldReason : noResponse ? ctx.scenarios.reminders.surveyHeldReason : (scripted?.heldReason ?? HELD_DEFAULT)) : null;
   if (!noSurvey) db.insert(schema.surveys).values({ id: surveyId, ticketId, customerId: chat.customerId, status, heldReason, sentAt: status === "sent" ? now : null }).run();
 
   // ---- the chat ----

@@ -23,6 +23,9 @@ export const worldOfChatId = (db: Db, chatId: string | null | undefined): World 
 export const LIVE_CUSTOMER_PREFIX = "cus-live-";
 export const worldOfCustomerId = (customerId: string): World => (customerId.startsWith(LIVE_CUSTOMER_PREFIX) ? "ewallet" : "telco");
 
+/** The world a survey belongs to: its customer's. Live customers have ids starting cus-live-. */
+export const worldOfSurvey = (survey: { customerId: string }): World => worldOfCustomerId(survey.customerId);
+
 const cache = new WeakMap<AppContext["scenarios"], Map<string, ChatScenario>>();
 
 const identityOf = (row: typeof schema.customers.$inferSelect): LiveIdentity => ({

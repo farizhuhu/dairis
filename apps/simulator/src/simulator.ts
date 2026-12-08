@@ -470,6 +470,34 @@ export function createSimulator(opts: SimulatorOptions) {
     surveyTimers.add(timer);
   }
 
+  /**
+   * A Live survey email went out: after SIM_SURVEY_REPLY_MS the AI customer answers it. The words come from the API (survey-reply: the model on the API side,
+   * or the persona's line from live-ewallet.yaml), and the reply goes by email to Mailpit, the same way as a scripted telco reply.
+   */
+  async function answerLiveSurvey(surveyId: string) {
+    const key = `live:${surveyId}`;
+    if (surveysAnswered.has(key)) return;
+    surveysAnswered.add(key);
+    const send = async () => {
+      try {
+        const res = await fetch(`${api}/v1/simulator/survey-reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ surveyId }) });
+        if (!res.ok) throw new Error(`the API answered ${res.status}`);
+        const r = (await res.json()) as { to: string; from: string; subject: string; text: string; inReplyTo: string };
+        await sendMail({ host: mail.smtpHost, port: mail.smtpPort }, { from: r.from, to: r.to, subject: r.subject, text: r.text, inReplyTo: r.inReplyTo });
+        log(`survey ${surveyId} · live customer replied by email`);
+      } catch (e) {
+        surveysAnswered.delete(key);
+        log(`survey ${surveyId} · live reply failed: ${(e as Error).message}`);
+      }
+    };
+    if (t.surveyReplyMs <= 0) return send();
+    const timer = setTimeout(() => {
+      surveyTimers.delete(timer);
+      void send();
+    }, t.surveyReplyMs);
+    surveyTimers.add(timer);
+  }
+
   /** A fresh database (pnpm db:reset) has no chats: forget what was sent so the run can start over. */
   async function reconcile() {
     try {
@@ -492,7 +520,7 @@ export function createSimulator(opts: SimulatorOptions) {
       firstConnect = null;
       return;
     }
-    let e: { type?: string; status?: string; chatId?: string; from?: string; text?: string; surveyId?: string; ticketId?: string };
+    let e: { type?: string; status?: string; chatId?: string; from?: string; text?: string; surveyId?: string; ticketId?: string; world?: string };
     try {
       e = JSON.parse(data);
     } catch {
@@ -509,6 +537,8 @@ export function createSimulator(opts: SimulatorOptions) {
       }
     } else if (type === "airis.updated" && e.chatId && skipped.has(e.chatId)) {
       void resumeSkipped();
+    } else if (type === "survey.sent" && e.surveyId && e.world === "ewallet") {
+      void answerLiveSurvey(e.surveyId).catch((err) => log(`live survey reply failed: ${(err as Error).message}`));
     } else if (type === "survey.sent" && e.surveyId && e.ticketId) {
       void answerSurvey(e.surveyId, e.ticketId).catch((err) => log(`survey reply failed: ${(err as Error).message}`));
     } else if (type === "message.received" && e.chatId && (e.from === "airis" || e.from === "agent")) {

@@ -4,7 +4,7 @@ import { CalibrationSummary, ReviewQueue, ReviewQueueItem, type ReviewSubmission
 import type { z } from "zod";
 import { writeAudit } from "../audit/index.js";
 import { HttpError, type AppContext } from "../context.js";
-import { evaluationView, mustEvaluation, reviewOf } from "./evaluations.js";
+import { evaluationView, mustEvaluation, reviewOf, worldOfEvaluation } from "./evaluations.js";
 import { fmt, round } from "./format.js";
 
 type EvalRow = typeof schema.evaluations.$inferSelect;
@@ -102,7 +102,8 @@ export function calibrationSummary(ctx: AppContext): z.infer<typeof CalibrationS
   });
 }
 
-const humanRows = (ctx: AppContext) => ctx.db.select().from(schema.evaluations).where(eq(schema.evaluations.route, "human_reviewer")).orderBy(asc(sql`rowid`)).all();
+/** The QA review queue is the Simulator's: a Live evaluation never joins it. */
+const humanRows = (ctx: AppContext) => ctx.db.select().from(schema.evaluations).where(eq(schema.evaluations.route, "human_reviewer")).orderBy(asc(sql`rowid`)).all().filter((r) => worldOfEvaluation(ctx, r) === "telco");
 const pendingReviews = (ctx: AppContext) => humanRows(ctx).filter((r) => !reviewOf(ctx, r.id));
 
 /** GET /v1/reviews?status=. Historical reviews (before the demo) are not cards; they sit in the baseline counts. */

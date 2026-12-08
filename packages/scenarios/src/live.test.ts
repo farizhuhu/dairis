@@ -43,6 +43,29 @@ describe("Live mode data (Sutera Pay, fictional)", () => {
     expect(s.kb.caption).toBe("Sutera Pay policy · Fictional, for the demo");
   });
 
+  it("gives every persona a survey answer (score 1 to 5, in its own words) and the brand a Live survey address and email", () => {
+    for (const p of s.live.personas) {
+      expect(p.surveyReply.score, p.id).toBeGreaterThanOrEqual(1);
+      expect(p.surveyReply.score, p.id).toBeLessThanOrEqual(5);
+      expect(Number.isInteger(p.surveyReply.score), p.id).toBe(true);
+      expect(p.surveyReply.text, p.id).not.toMatch(/^\s*\d/);
+      expect(p.surveyReply.text, p.id).not.toMatch(/kirana/i);
+    }
+    const byId = Object.fromEntries(s.live.personas.map((p) => [p.id, p.surveyReply.score]));
+    expect(byId.abusive_unauthorised).toBeLessThanOrEqual(2);
+    expect(byId.abusive_reload).toBeLessThanOrEqual(2);
+    expect(byId.waiver_repeat).toBe(3);
+    for (const id of ["inquiry_limit", "inquiry_duitnow", "inquiry_device"]) expect(byId[id], id).toBeGreaterThanOrEqual(4);
+    const { survey } = s.live.brand;
+    expect(survey.from).toBe("caira-survey@suterapay.demo");
+    expect(survey.from).not.toBe("caira-survey@kirana.demo");
+    expect(survey.ask).toMatch(/^Subject: .*\{case\}/);
+    expect(survey.ask).toContain("{first}");
+    expect(survey.ask).toContain("Sutera Pay");
+    expect(`${survey.ask} ${survey.heldReason} ${survey.sent}`).not.toMatch(/kirana/i);
+    expect(liveIssues(s.live, s.kb)).toEqual([]);
+  });
+
   it("has name pools for 40 or more unique customers", () => {
     const unique = s.live.names.reduce((a, g) => a + g.given.length * g.family.length, 0);
     expect(unique).toBeGreaterThanOrEqual(40);

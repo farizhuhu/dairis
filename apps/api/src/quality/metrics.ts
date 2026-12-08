@@ -1,10 +1,10 @@
-import { and, like, not } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, not, or } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { CoverageMetrics, ImprovementsMetrics, RoutingMetrics, SpendMetrics } from "@dairis/contracts";
 import type { z } from "zod";
 import { priceRmPer1K } from "../ai/prices.js";
 import { HttpError, type AppContext } from "../context.js";
-import { isLiveEvaluation } from "./evaluations.js";
+import { isLiveEvaluation, worldOfEvaluation } from "./evaluations.js";
 import { fmt, monthLabel, round } from "./format.js";
 
 const SIM_USAGE = "use-sim-";
@@ -20,7 +20,8 @@ function checkMonth(ctx: AppContext, month?: string) {
   return m;
 }
 
-const liveEvaluationCount = (ctx: AppContext) => ctx.db.select({ id: schema.evaluations.id }).from(schema.evaluations).all().filter((e) => isLiveEvaluation(e.id));
+/** Evaluations made through the API in the Simulator. A Live (ewallet) evaluation is never part of the simulated month, so Quality and ROI does not move for it. */
+const liveEvaluationCount = (ctx: AppContext) => ctx.db.select({ id: schema.evaluations.id, surveyId: schema.evaluations.surveyId, chatId: schema.evaluations.chatId }).from(schema.evaluations).all().filter((e) => isLiveEvaluation(e.id) && worldOfEvaluation(ctx, e) === "telco");
 
 /** Evaluations the month covers: the simulated count plus the ones made live. */
 function totalEvaluations(ctx: AppContext) {
@@ -57,7 +58,9 @@ export function spendMetrics(ctx: AppContext, query: { month?: string; qaCostPer
   const m = checkMonth(ctx, query.month);
   const sim = ctx.scenarios.metricsData.simulated;
   const headline = ctx.scenarios.metricsData.headline;
-  const rows = ctx.db.select().from(schema.aiUsage).where(and(not(like(schema.aiUsage.id, `${SEEDED_EVALUATION_USAGE}%`)), not(like(schema.aiUsage.id, `${WA_USAGE_PREFIX}%`)))).all();
+  // Usage of Live chats (their customers, checks, surveys and evaluations) is the Live budget's, not the simulated month's.
+  const ewalletChats = ctx.db.select({ id: schema.chats.id }).from(schema.chats).where(eq(schema.chats.world, "ewallet"));
+  const rows = ctx.db.select().from(schema.aiUsage).where(and(not(like(schema.aiUsage.id, `${SEEDED_EVALUATION_USAGE}%`)), not(like(schema.aiUsage.id, `${WA_USAGE_PREFIX}%`)), or(isNull(schema.aiUsage.chatId), not(inArray(schema.aiUsage.chatId, ewalletChats))))).all();
 
   // The month's lines: aggregate rows for the simulated month, plus the cost of rows made live, split into input, output and transcription.
   const cost = { input_tokens: 0, output_tokens: 0, voice_transcription: 0, infrastructure: 0 };
@@ -137,7 +140,7 @@ export function routingMetrics(ctx: AppContext, month?: string): z.infer<typeof 
   const m = checkMonth(ctx, month);
   const sim = ctx.scenarios.metricsData.simulated;
   const t = ctx.ai.threshold.toFixed(2);
-  const liveRoutes = ctx.db.select({ id: schema.evaluations.id, route: schema.evaluations.route }).from(schema.evaluations).all().filter((e) => isLiveEvaluation(e.id));
+  const liveRoutes = ctx.db.select({ id: schema.evaluations.id, route: schema.evaluations.route, surveyId: schema.evaluations.surveyId, chatId: schema.evaluations.chatId }).from(schema.evaluations).all().filter((e) => isLiveEvaluation(e.id) && worldOfEvaluation(ctx, e) === "telco");
   const keys = ["distilled_only", "reference_model", "human_reviewer"] as const;
   const counts = keys.map((k) => (sim.routing.find((r) => r.route === k)?.count ?? 0) + liveRoutes.filter((e) => e.route === k).length);
   const total = counts.reduce((a, b) => a + b, 0);

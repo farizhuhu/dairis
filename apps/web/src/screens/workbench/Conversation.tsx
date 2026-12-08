@@ -33,6 +33,12 @@ const REASONS: { id: CloseReason; label: string }[] = [
   { id: "abuse_policy", label: "Abuse Policy" },
   { id: "no_response", label: "No Response" },
 ];
+/** Live (Sutera Pay): Resolved sends the survey, Not Resolved leaves the case open (the survey is held) and No Response closes an unanswered chat. The abuse policy close stays Airis-only. */
+const LIVE_REASONS: { id: CloseReason; label: string }[] = [
+  { id: "resolved", label: "Resolved" },
+  { id: "pending_technician", label: "Not Resolved" },
+  { id: "no_response", label: "No Response" },
+];
 const EXTRA_ACTIONS = new Set(["Verify Identity", "Use Suggested Reply", "Close Chat"]);
 
 type Notice = { kind: "greeting_warning" | "greeting_blocked" | "waiting_note" | "exception"; title: string | null; text: string | null };
@@ -235,6 +241,7 @@ export function Conversation(props: {
   const pauseSec = detail.sendPausedUntil ? secondsLeft(detail.sendPausedUntil, pauseNow) : 0;
   const paused = pauseSec > 0;
   const [picking, setPicking] = useState(false);
+  const liveWorld = useSession()?.world === "ewallet";
   const [reason, setReason] = useState<CloseReason | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -260,7 +267,7 @@ export function Conversation(props: {
   const runExtra = () => {
     if (!extra || !p) return;
     if (extra === "Verify Identity") onAct("verify_identity", detail.activeInquiry);
-    else if (extra === "Close Chat") { setReason(initialCloseReason(p)); setPicking((v) => !v); }
+    else if (extra === "Close Chat") { setReason(initialCloseReason(p) ?? (liveWorld ? "resolved" : null)); setPicking((v) => !v); }
     else if (p.suggestedReply?.trim()) void onSend(p.suggestedReply);
   };
 
@@ -478,7 +485,7 @@ export function Conversation(props: {
         {picking && (
           <div role="menu" aria-label="Close reason" style={{ position: "absolute", right: 16, bottom: 64, zIndex: 10, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 4, minWidth: 220 }}>
             <span style={{ fontSize: 13, color: "var(--ink-muted)", padding: "2px 8px" }}>Choose the close reason</span>
-            {REASONS.map((r) => (
+            {(liveWorld ? LIVE_REASONS : REASONS).map((r) => (
               <button key={r.id} type="button" role="menuitemradio" aria-checked={reason === r.id} onClick={() => setReason(r.id)}
                 style={{ textAlign: "left", minHeight: 40, border: 0, borderRadius: 8, background: reason === r.id ? "var(--purple-100)" : "transparent", color: "var(--ink)", padding: "0 10px", fontSize: 15, fontWeight: 600 }}>
                 {r.label}

@@ -1,12 +1,13 @@
 import { asc, desc, eq, like, sql } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { ApprovalState, Evaluation, EvaluationDetail, type EvaluationStage, type StartEvaluation, type VoiceEvaluation } from "@dairis/contracts";
+import { ApprovalState, Evaluation, EvaluationDetail, type EvaluationStage, type StartEvaluation, type VoiceEvaluation, type World } from "@dairis/contracts";
 import type { z } from "zod";
 import { EvaluateOut } from "../ai/types.js";
 import { stateOf } from "../airis/state.js";
 import { writeAudit } from "../audit/index.js";
-import { displayName } from "../caira/index.js";
+import { displayName, liveChatOfSurvey } from "../caira/index.js";
 import { HttpError, type AppContext } from "../context.js";
+import { worldOfChatId, worldOfSurvey } from "../live/world.js";
 import { fmt, round, serialQueue, titleCase } from "./format.js";
 
 type EvalRow = typeof schema.evaluations.$inferSelect;
@@ -16,7 +17,16 @@ export const DISTILLED_VERSION = "airis-distilled v1.4";
 export const REFERENCE_VERSION = "airis-reference v2.1";
 export const ROUTE_LABEL: Record<Route, string> = { distilled_only: "No Escalation", reference_model: "Escalated to Reference Model", human_reviewer: "Escalated to Human Reviewer" };
 
-/** Evaluations made through the API get ids from EV-89001; everything below is the seeded start state and the simulated month. */
+/** The world an evaluation belongs to: its survey's customer, or its chat. Everything else (the simulated month, post-call voice) is the Simulator's. */
+export function worldOfEvaluation(ctx: AppContext, row: { surveyId: string | null; chatId: string | null }): World {
+  if (row.surveyId) {
+    const survey = ctx.db.select({ customerId: schema.surveys.customerId }).from(schema.surveys).where(eq(schema.surveys.id, row.surveyId)).get();
+    return survey ? worldOfSurvey(survey) : "telco";
+  }
+  return row.chatId ? worldOfChatId(ctx.db, row.chatId) : "telco";
+}
+
+/** An evaluation made through the API gets ids from EV-89001; ids below that are the seeded start state and the simulated month. */
 export const isLiveEvaluation = (id: string) => /^EV-89\d+$/.test(id);
 
 /** A survey reply starts an evaluation at a score of 3 or below, or when it says the issue is unresolved. */
@@ -209,12 +219,14 @@ export interface EvalSource {
   agentName: string | null;
   score: number | null;
   text: string;
+  /** A Live survey: the chat the AI runs are metered against, so the Live provider and the Live budget apply. Not stored on the evaluation. */
+  aiChatId?: string;
 }
 
 /** Runs the evaluate task with escalation, stores the evaluation and meters every call. */
 async function createEvaluation(ctx: AppContext, s: EvalSource, actor: string): Promise<{ row: EvalRow; auditId: string }> {
   const id = nextEvaluationId(ctx);
-  const out = await ctx.ai.run("evaluate", { surveyId: s.surveyId ?? null, source: s.source, channel: s.channel, ticketId: s.ticketId, score: s.score, text: s.text }, EvaluateOut, { evaluationId: id, actor });
+  const out = await ctx.ai.run("evaluate", { surveyId: s.surveyId ?? null, source: s.source, channel: s.channel, ticketId: s.ticketId, score: s.score, text: s.text }, EvaluateOut, { evaluationId: id, actor, ...(s.aiChatId ? { chatId: s.aiChatId } : {}) });
   const [first, second] = out.calls;
   const stages = [
     { stage: "distilled", model: DISTILLED_VERSION, confidence: first.confidence },
@@ -262,7 +274,8 @@ export function startSurveyEvaluation(ctx: AppContext, surveyId: string, actor: 
     const scripted = ctx.scenarios.surveys.surveys.find((v) => v.id === surveyId);
     const channel = scripted?.topic.split(" · ").at(-1)?.replace(/\s*\(.*\)$/, "") ?? (chat ? "WhatsApp" : "Email");
     const agent = chat?.agentId ? ctx.db.select().from(schema.agents).where(eq(schema.agents.id, chat.agentId)).get() : undefined;
-    const made = await createEvaluation(ctx, { source: "survey", surveyId, channel, ticketId: survey.ticketId, agentName: agent?.name ?? null, score: survey.score, text: survey.replyText ?? "" }, actor);
+    const aiChatId = liveChatOfSurvey(ctx, survey)?.id;
+    const made = await createEvaluation(ctx, { source: "survey", surveyId, channel, ticketId: survey.ticketId, agentName: agent?.name ?? null, score: survey.score, text: survey.replyText ?? "", aiChatId }, actor);
     return { row: made.row, duplicate: false, auditId: made.auditId };
   });
 }

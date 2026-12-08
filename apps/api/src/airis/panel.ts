@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { schema } from "@dairis/db";
 import { AirisPanel, Emotion } from "@dairis/contracts";
 import type { ChatScenario } from "@dairis/scenarios";
@@ -6,6 +6,7 @@ import type { AppContext } from "../context.js";
 import { airisOf, DEFAULTS, expectedReplies, parseHandover, parseScen, splitPair, suggestedCloseReason } from "./scripts.js";
 import { ticketStatusOf } from "./cases.js";
 import { stateOf } from "./state.js";
+import { nextStepEnabled } from "./nextStep.js";
 import { buildBrief } from "../gold/brief.js";
 import { buildReader } from "../articulator/service.js";
 import { inquiryBrief, inquiryViews, panelInquiry } from "./inquiries.js";
@@ -98,7 +99,7 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     ...base,
     handover: { ...(state.handover ?? parseHandover(sc.handoverSummary)), ...handoverExtras(ctx, chat, sc) },
     // Live: Use Suggested Reply is offered only while there is a suggestion (it is cleared when the agent sends, and made again for the next customer message).
-    nextAgentAction: turn && !(chat.world === "ewallet" && live!.nextAgentAction === "Use Suggested Reply" && !state.suggestion?.trim()) ? live!.nextAgentAction! : null,
+    nextAgentAction: turn ? liveAction(ctx, chat, state, live!.nextAgentAction!) : null,
     agentDraft: turn ? (live!.agentDraft ?? null) : null,
     task: taskPair ? { title: taskPair[0], detail: taskPair[1] } : null,
     suggestedReply: !ended && replied ? state.suggestion : null,
@@ -106,13 +107,34 @@ export function buildPanel(ctx: AppContext, chat: ChatRow): AirisPanel {
     abuse: abuse && abuse.length >= 3 ? { title: abuse[0], status: abuse[1], detail: abuse[2], warnings: state.warnings, incidentId: state.close?.incidentId ?? incidentFor(ctx, chat.id) } : null,
     support,
     ticketDraft: ticket,
-    closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : chat.world === "ewallet" && chat.closeReason === "abuse_policy" ? ctx.scenarios.live.brand.closeLabels.abusePolicy : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
-    surveyOnClose: ended && chat.world !== "ewallet" ? (chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason, state.close?.surveyStatus === "not_sent") : surveyCard(sc, state.close)) : null,
+    closed: ended ? { label: chat.closeReason === "no_response" ? ctx.scenarios.reminders.closeLabel : chat.world === "ewallet" && chat.closeReason === "abuse_policy" ? ctx.scenarios.live.brand.closeLabels.abusePolicy : chat.world === "ewallet" && chat.closeReason !== "resolved" ? ctx.scenarios.live.brand.closeLabels.notResolved : sc.closeLabel, reason: (chat.closeReason ?? "resolved") as never, caseAction: (chat.caseAction ?? null) as never, ticketId: state.close?.ticketId ?? null, linkedTicket: state.close?.linkedTicket ?? null, incidentId: state.close?.incidentId ?? null } : null,
+    surveyOnClose: ended ? (chat.world === "ewallet" ? liveSurveyCard(ctx, chat.closeReason, state.close) : chat.closeReason === "no_response" ? NO_RESPONSE_CARD(state.close?.surveyReason ?? ctx.scenarios.reminders.surveyHeldReason, state.close?.surveyStatus === "not_sent") : surveyCard(sc, state.close)) : null,
   };
   return withBrief(out);
 }
 
 const incidentFor = (ctx: AppContext, chatId: string) => ctx.db.select({ id: schema.incidents.id }).from(schema.incidents).where(eq(schema.incidents.chatId, chatId)).get()?.id ?? null;
+
+/**
+ * Live: once the customer is verified and the next step has been given (or, with the next-step check off, the agent has replied after verification),
+ * the action is Close Chat in place of Use Suggested Reply, so the agent can close the chat and Caira can survey it.
+ * Before that, Use Suggested Reply shows only while a suggestion exists. Simulator chats keep the scripted action.
+ */
+function liveAction(ctx: AppContext, chat: ChatRow, state: ReturnType<typeof stateOf>, scripted: string): string | null {
+  if (chat.world !== "ewallet" || scripted !== "Use Suggested Reply") return scripted;
+  const agentReplied = !!ctx.db.select({ id: schema.messages.id }).from(schema.messages).where(and(eq(schema.messages.chatId, chat.id), eq(schema.messages.sender, "agent"))).get();
+  const given = state.nextStepGiven || (!nextStepEnabled(ctx) && agentReplied);
+  if (chat.verified && given) return "Close Chat";
+  return state.suggestion?.trim() ? scripted : null;
+}
+
+/** Live: the Survey On Close card from what the close really did, worded by live-ewallet.yaml. Sent, held while the case is open, or not sent (no case, so no ticket to survey). */
+function liveSurveyCard(ctx: AppContext, closeReason: string | null, close: ReturnType<typeof stateOf>["close"]) {
+  const survey = ctx.scenarios.live.brand.survey;
+  if (close?.surveyStatus === "sent") return { status: "Sent by Email", tone: "ok", explanation: survey.sent };
+  if (close?.surveyStatus === "held") return { status: "Held · Case Open", tone: "amber", explanation: close.surveyReason ?? survey.heldReason };
+  return { status: "Not Sent", tone: "neutral", explanation: closeReason === "no_response" ? "The customer did not reply and no case was opened, so Caira sends no survey for this chat." : "No case was opened for this chat, so there is no ticket to send a survey about." };
+}
 
 /** The scenario's survey card, unless the real outcome (sent or held) differs from what the script assumed. */
 function surveyCard(sc: ChatScenario, close: ReturnType<typeof stateOf>["close"]) {

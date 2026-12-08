@@ -88,13 +88,13 @@ export const Event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("airis.supervisor_alerted"), chatId: z.string(), reason: z.string() }),
   z.object({ type: z.literal("airis.updated"), chatId: z.string(), emotion: Emotion.optional(), caseCheck: CaseCheck.optional() }),
   z.object({ type: z.literal("chat.closed"), chatId: z.string(), reason: CloseChat.shape.reason, incidentId: z.string().optional() }),
-  z.object({ type: z.literal("survey.sent"), surveyId: z.string(), ticketId: z.string() }),
+  z.object({ type: z.literal("survey.sent"), surveyId: z.string(), ticketId: z.string(), world: World.optional() }),
   z.object({ type: z.literal("survey.replied"), surveyId: z.string(), score: z.number() }),
   z.object({ type: z.literal("evaluation.created"), evaluationId: z.string(), route: EvaluationRoute }),
   z.object({ type: z.literal("review.completed"), reviewId: z.string(), outcome: ReviewOutcome.shape.outcome }),
   // Added in Phase 5 and 6 (new members only; nothing above changed). Payload schemas live in the Phase 5 and 6 block below.
   z.object({ type: z.literal("survey.held"), surveyId: z.string(), ticketId: z.string(), reason: z.string() }),
-  z.object({ type: z.literal("survey.mailbox_read"), read: z.number().int().nonnegative(), insights: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative() }),
+  z.object({ type: z.literal("survey.mailbox_read"), read: z.number().int().nonnegative(), insights: z.number().int().nonnegative(), evaluations: z.number().int().nonnegative(), world: World.optional() }),
   z.object({ type: z.literal("insight.created"), surveyId: z.string(), score: z.number().int().min(1).max(5), sentiment: z.enum(["Positive", "Mixed", "Neutral", "Negative"]), evaluationId: z.string().nullable() }),
   z.object({ type: z.literal("evaluation.approved"), evaluationId: z.string(), approver: z.string(), auditId: z.string() }),
   // Added for Gold Cases and Playbooks: live guidance changed (approve, withdraw, suspend). Open Workbenches refetch the Airis panel.
@@ -131,6 +131,26 @@ export const Meta = z.object({
 export const CustomerTurnRequest = z.object({ chatId: z.string().min(1) });
 /** For an e-wallet (Live) chat the answer also carries what the simulator needs to post the line through the webhook. Fictional values only. */
 export const CustomerTurnResponse = z.object({ text: z.string().min(1).max(1000), from: z.string().optional(), name: z.string().optional(), pace: z.enum(["fast", "normal", "slow"]).optional() });
+/**
+ * POST /v1/simulator/survey-reply (Live only). The simulator asks what a Live customer writes back to Caira's survey email and sends it by email to Mailpit.
+ * The model runs on the API side; the answer holds fictional values only (a synthetic address, the customer's own words, the score first).
+ */
+export const SurveyReplyRequest = z.object({ surveyId: z.string().min(1) });
+export const SurveyReplyResponse = z.object({
+  /** Caira's Live survey address. */
+  to: z.string(),
+  /** The customer's synthetic address. */
+  from: z.string(),
+  subject: z.string(),
+  /** Starts with the score, 1 to 5. */
+  text: z.string().min(1).max(1200),
+  /** The Message-ID of the survey email being answered. */
+  inReplyTo: z.string(),
+  score: z.number().int().min(1).max(5),
+  /** model: the Live provider wrote it; fallback: live-ewallet.yaml (the Mock provider, a failure or a spent budget). */
+  source: z.enum(["model", "fallback"]),
+});
+export type SurveyReplyResponse = z.infer<typeof SurveyReplyResponse>;
 /** POST /v1/simulator/live/next: the API created a Live customer and chat; the simulator posts the opener through the WhatsApp webhook. 204 when none is due. */
 export const LiveNextResponse = z.object({ chatId: z.string(), opener: z.string().min(1).max(1000), from: z.string(), name: z.string(), pace: z.enum(["fast", "normal", "slow"]) });
 
