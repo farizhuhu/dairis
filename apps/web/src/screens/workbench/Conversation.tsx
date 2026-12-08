@@ -451,8 +451,9 @@ export function Conversation(props: {
           placeholder={closed ? "Chat closed." : waiting ? "Waiting for a free slot." : "Type a reply"}
           onChange={(e) => typed(e.target.value)}
           style={{ minHeight: 62, boxSizing: "border-box", border: "1.5px solid var(--ink)", borderRadius: 9, padding: "9px 12px", color: "var(--ink)", fontFamily: "inherit", fontSize: 15, resize: "none", background: canType ? "#fff" : "var(--grey-100)" }} />
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        {/* The Waiting toggle and Send stay together on one line; when the row is short of room, the other buttons wrap above them. */}
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <span style={{ flex: "1 1 180px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <span style={{ fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
               {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
             </span>
@@ -465,12 +466,14 @@ export function Conversation(props: {
             </Button>
           )}
           {canType && extra && <Button variant="primary" disabled={busy || (paused && extra === "Use Suggested Reply")} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
+          <span data-send-group style={{ display: "inline-flex", gap: 10, alignItems: "center", flex: "none" }}>
           <WaitingToggle waitingOn={detail.waitingOn} busy={busy} onSet={onSetWaiting} />
           {canType && (
             <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked || paused} aria-busy={checking || undefined} aria-label={paused ? `Send, paused for ${pauseSec} ${pauseSec === 1 ? "second" : "seconds"}` : undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>
               {paused ? `Send · ${clockLabel(pauseSec)}` : checking ? "Checking" : <>Send <SendIcon /></>}
             </Button>
           )}
+          </span>
         </div>
         {picking && (
           <div role="menu" aria-label="Close reason" style={{ position: "absolute", right: 16, bottom: 64, zIndex: 10, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 8, boxShadow: "0 12px 32px rgba(32,20,90,0.18)", display: "flex", flexDirection: "column", gap: 4, minWidth: 220 }}>
