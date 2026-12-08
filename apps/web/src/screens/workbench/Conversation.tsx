@@ -15,6 +15,8 @@ import { QUEUE_NAME } from "./airisView";
 import { Check, ChannelIcon, channelName, SentimentIcon, Sparkle, SendIcon, Warn } from "./icons";
 import { buildTranscript, verificationCardChip, type TranscriptEntry } from "./transcript";
 import { ArticulatorStrip } from "./ArticulatorStrip";
+import { ArticulatePanel } from "./ArticulatePanel";
+import { useArticulate } from "./useArticulate";
 import { WaitingSwitch } from "./WaitingSwitch";
 import { InquiryBar } from "./InquiryBar";
 import { inquiryCardChip } from "./inquiryView";
@@ -184,6 +186,7 @@ export function Conversation(props: {
   const p = panel.data;
   const closedNow = !!p?.closed || detail.section === "ended";
   const d = useDraft(detail.id, p, busy, detail.consolidationOn, !closedNow && detail.agentId !== null, onKeep, !closedNow && detail.agentId !== null && !!detail.nextStepDemoDraft);
+  const art = useArticulate(detail.id, d.text);
   const hold = detail.hold;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Reply consolidation notice from the last send, and the Send lock (LM5). Both clear when the agent edits or changes chat.
@@ -432,7 +435,12 @@ export function Conversation(props: {
             <Button disabled={busy} onClick={() => { d.fill(appendQuestions(d.text, bundled.missing)); composerRef.current?.focus(); }} style={{ borderRadius: 999, padding: "0 18px" }}>Add Questions</Button>
           </div>
         )}
-        {canType && d.articulator && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
+        {canType && art.open && (
+          <ArticulatePanel result={art.result} loading={art.loading} error={art.error} busy={busy} onPick={art.pick} onClose={art.close}
+            onUse={(t) => { art.close(); setNotice(null); d.fill(t, "articulate"); composerRef.current?.focus(); }}
+            onKeep={(h) => { art.close(); onKeep(h); composerRef.current?.focus(); }} />
+        )}
+        {canType && !art.open && d.articulator && <ArticulatorStrip a={d.articulator} selected={d.articulatorSelected} busy={busy} onSelect={d.selectChip} onUse={d.useVersion} onKeep={d.keepMine} />}
         {canType && paused && (
           <div role="status" data-send-pause style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13.5, color: "var(--ink-muted)" }}>
             <StatusPill tone="ok"><Check size={12} />Message Sent</StatusPill>
@@ -447,6 +455,12 @@ export function Conversation(props: {
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: actionNote ? "var(--status-watch-ink)" : "var(--ink-muted)" }}>
             {actionNote ?? (panel.state === "unavailable" ? "Not available yet" : "")}
           </span>
+          {canType && (
+            <Button variant="secondary" aria-expanded={art.open} disabled={busy || !d.text.trim()} onClick={art.open ? art.close : art.start}
+              style={{ borderRadius: 999, padding: "0 18px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Sparkle size={15} />Articulate
+            </Button>
+          )}
           {canType && extra && <Button variant="primary" disabled={busy || (paused && extra === "Use Suggested Reply")} onClick={runExtra} style={{ borderRadius: 999, padding: "0 22px" }}>{extra}</Button>}
           {canType && (
             <Button variant={extra ? "secondary" : "primary"} disabled={!d.canSend || locked || paused} aria-busy={checking || undefined} aria-label={paused ? `Send, paused for ${pauseSec} ${pauseSec === 1 ? "second" : "seconds"}` : undefined} onClick={() => void submit()} style={{ borderRadius: 999, padding: "0 22px", display: "inline-flex", alignItems: "center", gap: 8 }}>

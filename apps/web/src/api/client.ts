@@ -4,13 +4,13 @@ import {
   AgentStatusResponse, AgentView, AirisPanel, ChatActionResponse, ChatDetail, ChatList, CloseChatResponse, DisplaySettings, CheckDraftResponse, OpenCaseResponse, DisplaySettingsUpdate, CaseAction, Health, Journey, Meta,
   ChatTimingSettings, SimulatorQuietResponse, AccountSearchResponse, SimulatorAnotherAccountResponse, RevealResponse, SendMessageResponse, Session, WebhookResponse,
   ApproveRecommendationResponse, CoverageMetrics, EvaluationDetail, EvaluationList, ImprovementsMetrics, MailboxReadResponse, ReviewQueue, ReviewResponse,
-  ArticulatorKeepResponse, ArticulatorQuality, SetWaitingResponse, ChatAuditTrail, NextStepDetails,
+  ArticulateResponse, ArticulatorKeepResponse, ArticulatorQuality, SetWaitingResponse, ChatAuditTrail, NextStepDetails,
   DemoUsers, GoldTaxonomy, GoldSourceList, GoldPrefill, GoldCaseList, GoldCaseDetail, GoldWriteResponse, GoldQueue, PlaybookList, PlaybookDetail, PlaybookDraftResponse,
   type GoldCaseSubmission, type ReviewDecision, type PlaybookContent, 
   RoutingMetrics, SendSurveyResponse, SpendMetrics, StartEvaluationResponse, SurveyDetailResponse, SurveyInsightsView,
   HoldSendResponse, HoldCancelResponse, AdviseDraftResponse, ReplyConsolidationSettings, WaOverview, WaRoi, WaBaseline, WaReconciliation, WaInterventionList, WaLlmCallList, WaServiceMessageList,
   type EvaluationListQuery, type ReviewSubmission, type SendSurvey, type StartEvaluation,
-  type AccountSearch, type AddInquiry, type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type LiveSignIn, type Intervention, type WhatsAppWebhook,
+  type ArticulateRequest, type AccountSearch, type AddInquiry, type ChatAction, type CloseChat,  type RevealField, type SendMessage, type SetAgentStatus, type DemoSignIn, type LiveSignIn, type Intervention, type WhatsAppWebhook,
 } from "@dairis/contracts";
 import { getSession } from "./session";
 import { recordCall, redact, shortBody } from "./lastCall";
@@ -87,6 +87,8 @@ export const putSettings = (s: z.infer<typeof DisplaySettingsUpdate>) => call("/
 // ---------- Workbench Option 1 routes ----------
 export const checkDraft = (id: string, text: string) => post(`/v1/chats/${enc(id)}/messages/check`, { text }, CheckDraftResponse);
 export const keepArticulator = (id: string, draftHash: string) => post(`/v1/chats/${enc(id)}/articulator/keep`, { draftHash }, ArticulatorKeepResponse);
+/** Articulate (docs/articulate-button.md): the draft rewritten in the chosen language, tone and level. */
+export const articulateDraft = (id: string, body: ArticulateRequest) => post(`/v1/chats/${enc(id)}/articulator/articulate`, body, ArticulateResponse);
 /** Waiting for Agent / Waiting for Customer switch: the API stores it and returns whose turn it is now. */
 export const setWaiting = (id: string, waitingOn: "agent" | "customer") => post(`/v1/chats/${enc(id)}/waiting`, { waitingOn }, SetWaitingResponse);
 export const getArticulatorQuality = () => call("/v1/quality/articulator", { schema: ArticulatorQuality });

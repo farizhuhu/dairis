@@ -42,6 +42,7 @@ const FALLBACK_OUTPUT: Record<AirisTask, unknown> = {
   // No usable draft: the route sees zero steps and tells the reviewer to write it by hand.
   context_analysis: { summary: "", intent: "unknown", language: "English" },
   articulate: { versions: [] },
+  articulate_custom: { text: "" },
   playbook_draft: { draft: { categoryId: "", scenarioId: "", title: "Draft Unavailable", goldCaseIds: [], appliesWhen: "", verify: [], steps: [], escalateWhen: "", closeWhen: "" }, differences: [] },
 };
 

@@ -85,7 +85,7 @@ export function plainText(text: string, file: ArticulatorFile): string {
 }
 
 /** Sentences over 20 words are split at ", so " or "; ". */
-function splitLong(text: string): string {
+export function splitLong(text: string): string {
   return sentencesOf(text)
     .map((s) => (wordCount(s) > 20 ? s.replace(/,\s+so\s+/gi, ". So ").replace(/;\s+/g, ". ").replace(/\.\s+([a-z])/g, (_m, c: string) => `. ${c.toUpperCase()}`) : s))
     .join(" ");

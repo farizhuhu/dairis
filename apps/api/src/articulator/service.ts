@@ -1,8 +1,8 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { schema } from "@dairis/db";
-import { ArticulatorCheck, ReaderProfile, type ArticulatorStyle } from "@dairis/contracts";
+import { ArticulateResponse, ArticulatorCheck, ReaderProfile, type ArticulateOptions, type ArticulateRequest, type ArticulatorStyle } from "@dairis/contracts";
 import { normText, wordCount, type LevelId } from "@dairis/scenarios";
-import { ArticulateOut } from "../ai/types.js";
+import { ArticulateCustomOut, ArticulateOut } from "../ai/types.js";
 import { redact, writeAudit } from "../audit/index.js";
 import { scenarioOf } from "../airis/panel.js";
 import { parseHandover } from "../airis/scripts.js";
@@ -10,6 +10,7 @@ import { patchArticulator, stateOf } from "../airis/state.js";
 import type { AppContext } from "../context.js";
 import { chatMeta, customerMessageCount } from "../replies/context.js";
 import { draftHash, firstSentence, fill, hardWordsIn, hintFor, lowerLevel, readerName, ruleCheck, verdictOf, withVersions, type ReaderCtx } from "./rules.js";
+import { choicesOf, defaultsFor, detectLanguage, glossaryFor, hintFor as articulateHint, labelFor, languageModelName, levelGuide, offlineRewrite, titleFor, toneGuide, type ArticulateReader } from "./articulate.js";
 
 type ChatRow = typeof schema.chats.$inferSelect;
 const IDENTITY_ANSWER = /^\[answer:[^\]]*\]$/i;
@@ -100,9 +101,12 @@ async function modelVersions(ctx: AppContext, chat: ChatRow, text: string, check
 export async function articulatorCheck(ctx: AppContext, chat: ChatRow, text: string, actor: string, useModel = true): Promise<ArticulatorCheck | null> {
   const r = readerOf(ctx, chat);
   if (!r) return null;
-  const { check: ruled, canned } = ruleCheck(text, r.file, r.reader, r.art, matchArticulated(chat, text) === "explain");
+  // Airis's own wording (an Explain Simply text or an Articulate rewrite) reads as easy: Airis never flags words it chose.
+  const own = matchArticulated(chat, text);
+  const { check: ruled, canned } = ruleCheck(text, r.file, r.reader, r.art, own === "explain" || own === "articulate");
   let check = ruled;
-  if (useModel && check.fit !== "easy" && !canned && ctx.ai.provider !== "mock") {
+  // The chat's own provider decides (AI_PROVIDER_LIVE for Live chats).
+  if (useModel && check.fit !== "easy" && !canned && ctx.ai.providerFor(chat.id) !== "mock") {
     const versions = await modelVersions(ctx, chat, text, check, r);
     if (versions) check = withVersions(check, text, r.file, r.reader, versions);
   }
@@ -116,8 +120,14 @@ export async function articulatorCheck(ctx: AppContext, chat: ChatRow, text: str
   return ArticulatorCheck.parse(check);
 }
 
+/** The offered entry a sent text matches (a strip version or an Articulate rewrite), else null. */
+export function offeredFor(chat: ChatRow, text: string) {
+  const h = draftHash(text);
+  return stateOf(chat).articulator.offered.find((o) => o.hash === h) ?? null;
+}
+
 /** Whether a sent text is one the agent was offered (or the current Explain Simply text). Returns the style, else null. */
-export function matchArticulated(chat: ChatRow, text: string): ArticulatorStyle | "explain" | null {
+export function matchArticulated(chat: ChatRow, text: string): ArticulatorStyle | "explain" | "articulate" | null {
   const a = stateOf(chat).articulator;
   const h = draftHash(text);
   const offered = a.offered.find((o) => o.hash === h);
@@ -163,4 +173,93 @@ export function recordFeedback(ctx: AppContext, chat: ChatRow, messageId: string
   writeAudit(ctx.db, { actor: AIRIS, action: "articulator.reply_not_understood", target: chat.id, payload: { agentMessageId: agent.id, term: hint.term } });
   if (lowered) writeAudit(ctx.db, { actor: AIRIS, action: "articulator.level_lowered", target: chat.id, payload: { from: r.reader.level, to } });
   return true;
+}
+
+// ---------- Articulate: rewrite a reply on demand (docs/articulate-button.md section 4) ----------
+
+const MAX_CUSTOM = 20;
+
+/** The reader as Articulate sees it. A chat with no reader gets the fallback name, Everyday and English. */
+function articulateReader(ctx: AppContext, chat: ChatRow): ArticulateReader {
+  const r = readerOf(ctx, chat);
+  if (!r) return { name: ctx.scenarios.articulator.copy.readerFallback, masked: true, level: "everyday", emotion: chat.emotion ?? null, language: "English" };
+  return { ...r.reader, language: r.language };
+}
+
+/** The real provider's rewrite, or null when it could not give a usable one. */
+async function modelRewrite(ctx: AppContext, chat: ChatRow, text: string, o: ArticulateOptions, reader: ArticulateReader): Promise<string | null> {
+  const file = ctx.scenarios.articulate;
+  const f = { file, articulator: ctx.scenarios.articulator };
+  const mood = reader.emotion ? { emotion: reader.emotion, advice: ctx.scenarios.articulator.moodAdvice[reader.emotion] ?? null } : null;
+  const input = {
+    scenarioId: chat.scenarioId,
+    step: chat.step,
+    draft: redact(text),
+    reader: { name: reader.name, language: reader.language, mood },
+    target: { language: languageModelName(file, o.language), tone: o.tone, toneGuide: toneGuide(file, o.tone), level: o.level, levelGuide: levelGuide(file, o.level) },
+    hardWords: glossaryFor(f, text, o.language),
+  };
+  const run = await ctx.ai.run("articulate_custom", input, ArticulateCustomOut, chatMeta(ctx, chat));
+  const out = run.output.text.trim();
+  return run.confidence > 0 && out ? out : null;
+}
+
+/**
+ * POST /v1/chats/:id/articulator/articulate. The chat's real provider writes the rewrite (cached by draft hash and the three choices);
+ * with the Mock provider, offline or after a failed answer, the rules of section 5 do, with no model call. A returned text is offered,
+ * so sending it is tagged. Audits articulator.articulated with the choices, never the text.
+ */
+export async function articulateDraft(ctx: AppContext, chat: ChatRow, body: ArticulateRequest, actor: string): Promise<ArticulateResponse> {
+  const file = ctx.scenarios.articulate;
+  const f = { file, articulator: ctx.scenarios.articulator };
+  const reader = articulateReader(ctx, chat);
+  const defaults = defaultsFor(file, reader);
+  const options: ArticulateOptions = { language: body.language ?? defaults.language, tone: body.tone ?? defaults.tone, level: body.level ?? defaults.level };
+  const text = body.text;
+  const hash = draftHash(text);
+  const key = `${hash}:${options.language}:${options.tone}:${options.level}`;
+  const from = detectLanguage(text, file);
+
+  let out: string | null = null;
+  let by: "model" | "rules" = "rules";
+  const st = stateOf(chat);
+  if (ctx.ai.providerFor(chat.id) !== "mock") {
+    const hit = st.articulator.custom[key];
+    if (hit) {
+      ctx.ai.recordCacheHit("articulate_custom", { ...chatMeta(ctx, chat), version: st.analysis?.version ?? customerMessageCount(ctx, chat.id) });
+      out = hit;
+      by = "model";
+    } else {
+      out = await modelRewrite(ctx, chat, text, options, reader);
+      if (out) {
+        by = "model";
+        patchArticulator(ctx.db, chat.id, (a) => {
+          const custom = { ...a.custom, [key]: out! };
+          for (const k of Object.keys(custom).slice(0, Math.max(0, Object.keys(custom).length - MAX_CUSTOM))) delete custom[k];
+          return { custom };
+        });
+      }
+    }
+  }
+  if (!out) out = offlineRewrite(f, text, options, reader).text;
+
+  if (out) {
+    const h = draftHash(out);
+    patchArticulator(ctx.db, chat.id, (a) => ({ offered: [...a.offered.filter((o) => o.hash !== h), { hash: h, style: "articulate" as const, options }].slice(-MAX_OFFERED) }));
+  }
+  writeAudit(ctx.db, { actor, action: "articulator.articulated", target: chat.id, payload: { ...options, by, translated: from !== options.language, ok: !!out, draftHash: hash } });
+  return ArticulateResponse.parse({
+    chatId: chat.id,
+    draftHash: hash,
+    options,
+    defaults,
+    choices: choicesOf(file),
+    from,
+    label: labelFor(file, options),
+    title: titleFor(file, reader),
+    hint: articulateHint(file, options, reader),
+    text: out,
+    note: out ? null : file.copy.offline,
+    by,
+  });
 }

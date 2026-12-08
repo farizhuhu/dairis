@@ -1846,7 +1846,7 @@ export const ArticulatorCheck = z.object({
 export type ArticulatorCheck = z.infer<typeof ArticulatorCheck>;
 
 /** POST /v1/chats/{id}/messages: the version the agent used. explain is the Explain Simply text of a hint. */
-export const ArticulatedSend = z.object({ style: z.enum(["simpler", "warmer", "shorter", "bm", "explain"]) });
+export const ArticulatedSend = z.object({ style: z.enum(["simpler", "warmer", "shorter", "bm", "explain", "articulate"]) });
 export type ArticulatedSend = z.infer<typeof ArticulatedSend>;
 
 /** POST /v1/chats/{id}/articulator/keep: Keep Mine. */
@@ -1897,8 +1897,51 @@ export const ArticulatorQuality = z.object({
   understood: z.number().int().nonnegative(),
   notUnderstood: z.number().int().nonnegative(),
   explained: z.number().int().nonnegative(),
+  /** Articulate button requests (articulator.articulated). */
+  articulated: z.number().int().nonnegative().default(0),
 });
 export type ArticulatorQuality = z.infer<typeof ArticulatorQuality>;
+
+// ---------- Articulate: rewrite a reply on demand (docs/articulate-button.md section 4) ----------
+
+export const ArticulateLanguage = z.enum(["en", "bm", "zh"]);
+export type ArticulateLanguage = z.infer<typeof ArticulateLanguage>;
+export const ArticulateTone = z.enum(["empathetic", "supportive", "assertive"]);
+export type ArticulateTone = z.infer<typeof ArticulateTone>;
+/** The same ids as the reader levels: very_simple is shown as Non-Technical. */
+export const ArticulateLevel = z.enum(["very_simple", "everyday", "technical"]);
+export type ArticulateLevel = z.infer<typeof ArticulateLevel>;
+export const ArticulateOptions = z.object({ language: ArticulateLanguage, tone: ArticulateTone, level: ArticulateLevel });
+export type ArticulateOptions = z.infer<typeof ArticulateOptions>;
+
+/** POST /v1/chats/{id}/articulator/articulate. A missing choice takes Airis's first choice for this reader. */
+export const ArticulateRequest = z.object({ text: z.string().min(1).max(4000), language: ArticulateLanguage.optional(), tone: ArticulateTone.optional(), level: ArticulateLevel.optional() });
+export type ArticulateRequest = z.infer<typeof ArticulateRequest>;
+
+const Choice = <T extends z.ZodTypeAny>(id: T) => z.object({ id, label: z.string() });
+/**
+ * The rewrite and everything the panel shows. Every label and line comes from articulate.yaml. text is null when the offline rules cannot
+ * translate the draft; note then says why. by says who wrote it: the chat's real provider, or the rules (Mock or offline).
+ */
+export const ArticulateResponse = z.object({
+  chatId: z.string(),
+  draftHash: z.string(),
+  options: ArticulateOptions,
+  defaults: ArticulateOptions,
+  choices: z.object({ language: z.array(Choice(ArticulateLanguage)), tone: z.array(Choice(ArticulateTone)), level: z.array(Choice(ArticulateLevel)) }),
+  /** The draft's language, by the rules. */
+  from: ArticulateLanguage,
+  /** "Mandarin · Empathetic · Non-Technical". */
+  label: z.string(),
+  /** "Rewrite this reply for Mei Ling." */
+  title: z.string(),
+  /** The tone and level hint, sentence case. */
+  hint: z.string(),
+  text: z.string().nullable(),
+  note: z.string().nullable(),
+  by: z.enum(["model", "rules"]),
+});
+export type ArticulateResponse = z.infer<typeof ArticulateResponse>;
 
 // ---------- Chat Audit Trail (docs/next-step-audit-trail.md section 3) ----------
 

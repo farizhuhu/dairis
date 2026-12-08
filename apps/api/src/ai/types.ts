@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ArticulatorStyle, CaseCheck, Emotion, MessageCheck, PlaybookDifference, PlaybookDraft, Risk, SurveyInsight } from "@dairis/contracts";
 
 /** Every Airis judgement is one of these tasks. survey_insight and evaluate are Phase 5; play_customer is Phase 7 (free-text mode). */
-export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis", "articulate"] as const;
+export const AIRIS_TASKS = ["handover_summary", "message_check", "abuse_detect", "emotion", "suggest_reply", "case_check", "survey_insight", "evaluate", "play_customer", "playbook_draft", "context_analysis", "articulate", "articulate_custom"] as const;
 export type AirisTask = (typeof AIRIS_TASKS)[number];
 
 export type AirisRoute = "distilled_only" | "reference_model" | "human_reviewer";
@@ -59,6 +59,9 @@ export type ContextAnalysisOut = z.infer<typeof ContextAnalysisOut>;
 /** Articulator AI: versions of an agent draft written for how this customer reads. The real provider only; the Mock provider uses the rules. */
 export const ArticulateOut = z.object({ versions: z.array(z.object({ style: ArticulatorStyle, text: z.string() })) });
 export type ArticulateOut = z.infer<typeof ArticulateOut>;
+/** Articulate (docs/articulate-button.md section 6): the agent's draft rewritten in the chosen language, tone and level. The real provider only. */
+export const ArticulateCustomOut = z.object({ text: z.string() });
+export type ArticulateCustomOut = z.infer<typeof ArticulateCustomOut>;
 export const CaseCheckOut = CaseCheck.extend({ verdict: z.string(), tone: z.string() });
 export type CaseCheckOut = z.infer<typeof CaseCheckOut>;
 

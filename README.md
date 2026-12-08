@@ -147,6 +147,15 @@ Airis coaches how the agent writes, matched to how the customer reads, and learn
   6. Open Quality and ROI: the Articulator AI card shows today's six counts.
 - **Check it.** `tests/e2e/13-articulator.spec.ts` runs on its own stack (ports 4025, 4125 and 5188) and writes nine screenshots to `<E2E_OUT_DIR>/articulator/`.
 
+### Articulate: Rewrite a Reply on Demand
+
+The **Articulate** button sits beside Send in both Simulator and Live mode. It rewrites the reply in English, Bahasa Malaysia or Mandarin, in an Empathetic, Supportive or Assertive tone, at a Non-Technical, Everyday or Technical level. Airis picks the first choices from the customer's language, mood and reading level. The design is in `docs/articulate-button.md`; the tone lines, translations and phrase book are in `packages/scenarios/data/articulate.yaml`.
+
+- **Offline (Mock provider).** Every demo line is translated by the phrase book, with no network. Any other text gets the note "Offline mode translates the demo lines only. Turn on the AI model to translate any message."
+- **With a model key.** The chat's own provider writes the rewrite (`AI_PROVIDER` for Simulator chats, `AI_PROVIDER_LIVE` for Live chats). It is metered, cached and audited like every AI task.
+- **Demo walk.** Open Mei Ling, choose the ⋮ menu, Agent Types a Technical Reply (Demo), then Articulate. Pick Mandarin and Non-Technical, then Use This Version and Send. The bubble reads "Adjusted by Articulator AI".
+- **Check it.** `tests/e2e/18-articulate.spec.ts` runs on its own stack with Live switched on (ports 4031, 4131 and 5194) and writes eight screenshots to `<E2E_OUT_DIR>/articulate/`.
+
 ## Workbench Design Notes (Option 1, Enterprise Split)
 
 - Surfaces: midnight indigo `#1C1748` for the global header and chat inbox (`#28225E` section rows and hover), violet `#5D3FD3` for the selected chat and nav item, lavender-grey `#F4F3F9` for the conversation, muted lavender `#ECE9F8` for the Airis column. Tokens are in `apps/web/src/brand/tokens.css`.

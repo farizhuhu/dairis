@@ -45,6 +45,10 @@ Task: articulate. An agent typed a draft reply to a customer on WhatsApp. The in
 Styles: simpler (replace hard words with the plain words, short sentences, keep every fact); warmer (same words, with a warm opening that fits the mood); shorter (the same facts in at most two short sentences); bm (the same message in natural Bahasa Malaysia).
 Keep every time, date, amount and promise exactly as the draft states it. Never invent a promise. Write for the customer to read, in the language of the draft (bm is Bahasa Malaysia). Refer to the customer by the reader name or by "you", never by a pronoun such as he or she. Leave out a style that would equal the draft.`,
 
+  articulate_custom: `${COMMON}
+Task: articulate_custom. An agent typed a draft reply to a customer on WhatsApp and asked for it to be rewritten. The input holds the draft, the reader (name, language, mood), the target (language, tone with its guide, level with its guide) and the hard words found in the draft with their plain words in the target language. Return output {text}: the draft rewritten in the target language, tone and level, short enough for a chat.
+Keep every fact, time, date, amount and promise exactly as the draft states it, and keep any promise the draft makes as a promise: never add, soften or remove one. Never invent a fact, a step or an offer. At level very_simple use the plain words instead of the hard words; at level everyday keep a hard word only once, with its plain words in brackets; at level technical keep the terms. Write Mandarin in Simplified Chinese as used in Malaysia, and Bahasa Malaysia as used in Malaysia. Keep names, product names, amounts such as RM 38 and numbers such as 997 as written. Refer to the customer by the reader name or by "you", never by a pronoun such as he or she.`,
+
   context_analysis: `${COMMON}
 Task: context_analysis. Keep a rolling summary of a WhatsApp chat. The input holds the earlier summary (empty for the first message), the last four customer-facing messages and the newest customer message. Return output {summary, intent, language}: summary is at most three short sentences that fold the newest message into the earlier summary and keep every fact an agent needs (what the customer wants, what was tried, what was promised); intent is a snake_case label such as roaming_activation; language is the language name. Never include full NRICs or phone numbers.`,
 
@@ -104,6 +108,7 @@ const OUTPUT: Record<PromptTask, J> = {
   play_customer: obj({ text: str }),
   context_analysis: obj({ summary: str, intent: str, language: str }),
   articulate: obj({ versions: arr(obj({ style: en("simpler", "warmer", "shorter", "bm"), text: str })) }),
+  articulate_custom: obj({ text: str }),
   playbook_draft: obj({
     draft: obj({
       categoryId: str,

@@ -15,7 +15,13 @@ actions:
       passed: { outcome: Passed, tone: ok }
       blocked: { outcome: Blocked, tone: stop }
   articulator.draft_flagged: { decision: Hard to Follow, outcome: Articulator offered plainer versions, tone: warn }
-  articulator.version_used: { decision: Plainer Version Used, outcome: Sent as offered, tone: ok }
+  articulator.version_used:
+    decision: Plainer Version Used
+    outcome: Sent as offered
+    tone: ok
+    byResult:
+      articulate: { decision: Articulate Version Used, outcome: Sent as rewritten, tone: ok }
+  articulator.articulated: { decision: Reply Rewritten, outcome: Articulate offered a new version, tone: info }
   articulator.version_kept: { decision: Own Wording Kept, outcome: Agent kept the draft as written, tone: info }
   chat.message_held: { decision: Reply Held, outcome: Merged into one WhatsApp message, tone: info }
   chat.hold_sent: { decision: Held Reply Sent, outcome: Delivered as one message, tone: ok }
